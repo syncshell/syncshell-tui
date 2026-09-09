@@ -1,0 +1,58 @@
+version: 2
+
+project_name: syncshell-tui
+
+builds:
+  - id: syncshell-tui
+    main: ./cmd/syncshell-tui
+    binary: syncshell-tui
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - linux
+    goarch:
+      - amd64
+      - arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - >-
+        -s -w
+        -X main.version={{.Version}}
+
+archives:
+  - ids:
+      - syncshell-tui
+    formats:
+      - tar.gz
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - LICENSE
+      - README.md
+      - COMPATIBILITY.md
+      - PARITY.md
+
+checksum:
+  name_template: checksums.txt
+
+nfpms:
+  - id: syncshell-tui
+    ids:
+      - syncshell-tui
+    package_name: syncshell-tui-bin
+    vendor: Syncshell
+    homepage: https://syncshell.ai/
+    maintainer: Syncshell Authors
+    description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    bindir: /usr/bin
+    formats:
+      - archlinux
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'

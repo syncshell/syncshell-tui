@@ -1,0 +1,181 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package syncthing
+
+import (
+	"context"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const testAPIKey = "test-only-api-key"
+
+func TestDiscoverCurrentConfigAndExplicitPrecedence(t *testing.T) {
+	t.Setenv("STCONFDIR", "")
+	t.Setenv("STHOMEDIR", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	home := t.TempDir()
+	current := filepath.Join(home, ".local", "state", "syncthing", "config.xml")
+	writeConfig(t, current, "127.0.0.1:8384", false)
+	target, err := Discover(context.Background(), DiscoveryOptions{Home: home,
+		SyncthingBinary: filepath.Join(home, "missing")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !target.Automatic || target.ConfigPath != current ||
+		target.Endpoint != "http://127.0.0.1:8384" {
+		t.Fatalf("automatic target = %#v", target)
+	}
+
+	explicit := filepath.Join(home, "selected.xml")
+	writeConfig(t, explicit, "127.0.0.1:9384", false)
+	target, err = Discover(context.Background(), DiscoveryOptions{
+		ConfigPath: explicit, Endpoint: "http://invalid.example", CredentialFile: "missing",
+	})
+	if err != nil || target.Automatic || target.Endpoint != "http://127.0.0.1:9384" {
+		t.Fatalf("explicit target = %#v, %v", target, err)
+	}
+}
+
+func TestDiscoverRejectsUnprotectedCredential(t *testing.T) {
+	credential := filepath.Join(t.TempDir(), "credential")
+	if err := os.WriteFile(credential, []byte(testAPIKey), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Discover(context.Background(), DiscoveryOptions{
+		Endpoint: "http://127.0.0.1:8384", CredentialFile: credential,
+	})
+	assertErrorKind(t, err, ErrorCredential)
+}
+
+func TestExplicitTargetDoesNotRequireSyncthingBinary(t *testing.T) {
+	directory := t.TempDir()
+	credential := filepath.Join(directory, "credential")
+	if err := os.WriteFile(credential, []byte(testAPIKey), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target, err := Discover(context.Background(), DiscoveryOptions{
+		Endpoint: "https://remote.example/syncthing", CredentialFile: credential,
+		SyncthingBinary: filepath.Join(directory, "missing-syncthing"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if target.Local || target.apiKey != testAPIKey ||
+		target.Endpoint != "https://remote.example:443/syncthing" {
+		t.Fatalf("explicit target = %#v", target)
+	}
+}
+
+func TestNormalizeEndpoint(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name     string
+		value    string
+		tls      bool
+		endpoint string
+		socket   string
+		local    bool
+	}{
+		{"IPv4", "127.0.0.1:8384", false, "http://127.0.0.1:8384", "", true},
+		{"IPv6", "[::1]:8384", true, "https://[::1]:8384", "", true},
+		{"wildcard", "0.0.0.0:8384", false, "http://127.0.0.1:8384", "", true},
+		{"remote prefix", "https://example.test/syncthing", false,
+			"https://example.test:443/syncthing", "", false},
+		{"Unix path", "/run/user/1000/syncthing.sock", false,
+			"unix:///run/user/1000/syncthing.sock", "/run/user/1000/syncthing.sock", true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			endpoint, socket, local, err := normalizeEndpoint(test.value, test.tls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if endpoint != test.endpoint || socket != test.socket || local != test.local {
+				t.Fatalf("got (%q, %q, %t), want (%q, %q, %t)",
+					endpoint, socket, local, test.endpoint, test.socket, test.local)
+			}
+		})
+	}
+}
+
+func TestNormalizeEndpointRejectsUnsafeURLParts(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{
+		"https://user@example.test/syncthing",
+		"https://example.test/a/../syncthing",
+		"https://example.test/%2e%2e/syncthing",
+		"https://example.test/syncthing?key=value",
+	} {
+		if _, _, _, err := normalizeEndpoint(value, false); err == nil {
+			t.Errorf("accepted unsafe endpoint %q", value)
+		}
+	}
+}
+
+func TestExplicitCertificateRequiresTLS(t *testing.T) {
+	directory := t.TempDir()
+	credential := filepath.Join(directory, "credential")
+	certificate := filepath.Join(directory, "certificate")
+	if err := os.WriteFile(credential, []byte(testAPIKey), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certificate, []byte("not used"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Discover(context.Background(), DiscoveryOptions{
+		Endpoint: "http://127.0.0.1:8384", CredentialFile: credential,
+		TLSCertificate: certificate,
+	})
+	assertErrorKind(t, err, ErrorTLS)
+}
+
+func TestClientFormattingDoesNotExposeCredential(t *testing.T) {
+	t.Parallel()
+	client, err := NewClient(Target{Endpoint: "http://127.0.0.1:8384", apiKey: testAPIKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	formatted := fmt.Sprintf("%v %#v", client, client)
+	if strings.Contains(formatted, testAPIKey) {
+		t.Fatal("formatted client exposed the API key")
+	}
+}
+
+func FuzzConfigXML(f *testing.F) {
+	f.Add([]byte(`<configuration><gui tls="false">` +
+		`<address>127.0.0.1:8384</address><apikey>x</apikey></gui></configuration>`))
+	f.Add([]byte(`<configuration>`))
+	f.Fuzz(func(t *testing.T, contents []byte) {
+		var config configXML
+		_ = xml.Unmarshal(contents, &config)
+	})
+}
+
+func assertErrorKind(t *testing.T, err error, kind ErrorKind) {
+	t.Helper()
+	var target *Error
+	if !errors.As(err, &target) || target.Kind != kind {
+		t.Fatalf("error = %v, want kind %s", err, kind)
+	}
+}
+
+func writeConfig(t *testing.T, path, address string, tls bool) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	contents := fmt.Sprintf(
+		`<configuration><gui tls="%t"><address>%s</address><apikey>%s</apikey></gui></configuration>`,
+		tls, address, testAPIKey)
+	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -1,0 +1,404 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package syncthing
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+func TestHydrateReadsSnapshotAndPreservesTargetIdentity(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	paths := make(map[string]int)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Header.Get("X-API-Key") != "secret" {
+			t.Errorf("API key header = %q", request.Header.Get("X-API-Key"))
+		}
+		mu.Lock()
+		paths[request.URL.Path]++
+		mu.Unlock()
+		response.Header().Set("Content-Type", "application/json")
+		switch request.URL.Path {
+		case "/proxy/rest/config":
+			io.WriteString(response, `{"folders":[{"id":"alpha","label":"Alpha"}],"devices":[{"deviceID":"LOCAL"}]}`)
+		case "/proxy/rest/system/status":
+			io.WriteString(response, `{"myID":"LOCAL"}`)
+		case "/proxy/rest/system/version":
+			io.WriteString(response, `{"version":"v2.1.3"}`)
+		case "/proxy/rest/system/connections":
+			io.WriteString(response, `{"connections":{}}`)
+		case "/proxy/rest/stats/folder", "/proxy/rest/stats/device",
+			"/proxy/rest/cluster/pending/devices", "/proxy/rest/cluster/pending/folders":
+			io.WriteString(response, `{}`)
+		case "/proxy/rest/system/error":
+			io.WriteString(response, `{"errors":[]}`)
+		case "/proxy/rest/system/discovery":
+			io.WriteString(response,
+				`{"REMOTE":{"addresses":["tcp://host:22000/?token=secret"]}}`)
+		case "/proxy/rest/db/status":
+			if request.URL.Query().Get("folder") != "alpha" {
+				t.Errorf("folder query = %q", request.URL.RawQuery)
+			}
+			io.WriteString(response, `{"state":"idle","globalFiles":3}`)
+		case "/proxy/rest/events":
+			io.WriteString(response, `[{"id":42,"type":"StateChanged"}]`)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	client, err := NewClient(Target{
+		Endpoint:         server.URL + "/proxy",
+		ExpectedDeviceID: "LOCAL",
+		apiKey:           "secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	snapshot, err := client.Hydrate(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snapshot.Cursor != 42 || snapshot.FolderStatus["alpha"].GlobalFiles != 3 {
+		t.Fatalf("snapshot = %#v", snapshot)
+	}
+	if len(snapshot.Warnings) == 0 {
+		t.Fatal("optional endpoint failures were not retained as warnings")
+	}
+	if addresses := snapshot.Discovery["REMOTE"].Addresses; len(addresses) != 1 || addresses[0] != "tcp://host:22000" {
+		t.Fatalf("discovery addresses = %#v", addresses)
+	}
+	if paths["/proxy/rest/config"] != 1 || paths["/proxy/rest/db/status"] != 1 {
+		t.Fatalf("request counts = %#v", paths)
+	}
+}
+
+func TestHydrateRejectsUnexpectedIdentity(t *testing.T) {
+	t.Parallel()
+	server := snapshotServer(t, "ACTUAL")
+	defer server.Close()
+	client, err := NewClient(Target{
+		Endpoint:         server.URL,
+		ExpectedDeviceID: "EXPECTED",
+		apiKey:           "secret",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	_, err = client.Hydrate(context.Background())
+	var requestError *Error
+	if !strings.Contains(err.Error(), "identity") || !errors.As(err, &requestError) ||
+		requestError.Kind != ErrorIdentity {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestGranularMutations(t *testing.T) {
+	t.Parallel()
+	type observed struct {
+		method string
+		path   string
+		query  string
+		body   map[string]any
+	}
+	requests := make(chan observed, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		var body map[string]any
+		if request.Body != nil {
+			_ = json.NewDecoder(request.Body).Decode(&body)
+		}
+		requests <- observed{request.Method, request.URL.EscapedPath(), request.URL.RawQuery, body}
+		response.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	if err := client.SetFolderPaused(context.Background(), "folder one", true); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.SetDevicePaused(context.Background(), "DEVICE/ID", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := client.Scan(context.Background(), "folder one", "sub dir"); err != nil {
+		t.Fatal(err)
+	}
+
+	folder := <-requests
+	device := <-requests
+	scan := <-requests
+	if folder.method != http.MethodPatch || folder.path != "/rest/config/folders/folder%20one" ||
+		folder.body["paused"] != true {
+		t.Fatalf("folder request = %#v", folder)
+	}
+	if device.method != http.MethodPatch ||
+		device.path != "/rest/config/devices/DEVICE%2FID" || device.body["paused"] != false {
+		t.Fatalf("device request = %#v", device)
+	}
+	if scan.method != http.MethodPost || scan.path != "/rest/db/scan" ||
+		scan.query != "folder=folder+one&sub=sub+dir" {
+		t.Fatalf("scan request = %#v", scan)
+	}
+}
+
+func TestRequestCancellation(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		<-request.Context().Done()
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	_, err = client.Events(ctx, 0, 1, 30, nil)
+	var requestError *Error
+	if !errors.As(err, &requestError) || requestError.Kind != ErrorTimeout {
+		t.Fatalf("error = %#v", err)
+	}
+}
+
+func TestSaveSupportBundleIsPrivateAndDoesNotReplace(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/rest/debug/support" || request.Header.Get("X-API-Key") != "secret" {
+			http.NotFound(response, request)
+			return
+		}
+		response.Header().Set("Content-Type", "application/zip")
+		io.WriteString(response, "fixture bundle")
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	path := filepath.Join(t.TempDir(), "support.zip")
+	if err := client.SaveSupportBundle(context.Background(), path); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("support bundle permissions = %#v, %v", info, err)
+	}
+	if err := client.SaveSupportBundle(context.Background(), path); err == nil {
+		t.Fatal("existing support bundle was replaced")
+	}
+	contents, err := os.ReadFile(path)
+	if err != nil || string(contents) != "fixture bundle" {
+		t.Fatal("support bundle contents changed")
+	}
+}
+
+func TestRunRequestsBoundsConcurrency(t *testing.T) {
+	t.Parallel()
+	const limit = 4
+	started := make(chan struct{}, 20)
+	release := make(chan struct{})
+	var active atomic.Int64
+	var maximum atomic.Int64
+	requests := make([]func() error, 20)
+	for index := range requests {
+		requests[index] = func() error {
+			current := active.Add(1)
+			for {
+				previous := maximum.Load()
+				if current <= previous || maximum.CompareAndSwap(previous, current) {
+					break
+				}
+			}
+			started <- struct{}{}
+			<-release
+			active.Add(-1)
+			return nil
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		runRequests(requests, limit)
+		close(done)
+	}()
+	for range limit {
+		<-started
+	}
+	select {
+	case <-started:
+		t.Fatal("more than four requests started concurrently")
+	default:
+	}
+	close(release)
+	<-done
+	if maximum.Load() != limit {
+		t.Fatalf("maximum concurrency = %d", maximum.Load())
+	}
+}
+
+func TestAcknowledgeNotificationPreservesOtherNotices(t *testing.T) {
+	t.Parallel()
+	patched := make(chan map[string]any, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		switch {
+		case request.Method == http.MethodGet && request.URL.Path == "/rest/config/options":
+			io.WriteString(response,
+				`{"unackedNotificationIDs":["first","selected","last"]}`)
+		case request.Method == http.MethodPatch && request.URL.Path == "/rest/config/options":
+			var body map[string]any
+			if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+				t.Error(err)
+			}
+			patched <- body
+			response.WriteHeader(http.StatusNoContent)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if err := client.AcknowledgeNotification(context.Background(), "selected"); err != nil {
+		t.Fatal(err)
+	}
+	values, ok := (<-patched)["unackedNotificationIDs"].([]any)
+	if !ok || len(values) != 2 || values[0] != "first" || values[1] != "last" {
+		t.Fatalf("remaining notices = %#v", values)
+	}
+}
+
+func TestRedirectCannotEscapeReverseProxyPrefix(t *testing.T) {
+	t.Parallel()
+	outsideCredential := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/proxy/rest/system/version" {
+			http.Redirect(response, request, "/outside", http.StatusFound)
+			return
+		}
+		if request.URL.Path == "/outside" {
+			outsideCredential <- request.Header.Get("X-API-Key")
+		}
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL + "/proxy", apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var version Version
+	if err := client.get(context.Background(), "system/version", nil, &version); err == nil {
+		t.Fatal("redirect outside prefix was followed")
+	}
+	select {
+	case credential := <-outsideCredential:
+		t.Fatalf("outside path received credential %q", credential)
+	default:
+	}
+}
+
+func TestHTTPErrorRedactsCredentialAndControls(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusBadRequest)
+		io.WriteString(response, "invalid secret\nvalue")
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var result any
+	err = client.get(context.Background(), "test", nil, &result)
+	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "\n") ||
+		!strings.Contains(err.Error(), "invalid [redacted] value") {
+		t.Fatalf("error = %q", err)
+	}
+}
+
+func TestSystemActionsUseExplicitPOSTEndpoints(t *testing.T) {
+	t.Parallel()
+	paths := make(chan string, 3)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.Method != http.MethodPost || request.Header.Get("X-API-Key") != "secret" {
+			http.Error(response, "invalid request", http.StatusBadRequest)
+			return
+		}
+		paths <- request.URL.Path
+		response.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for _, action := range []string{"restart", "shutdown", "upgrade"} {
+		if err := client.SystemAction(context.Background(), action); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, expected := range []string{
+		"/rest/system/restart", "/rest/system/shutdown", "/rest/system/upgrade",
+	} {
+		if actual := <-paths; actual != expected {
+			t.Fatalf("action path = %q, want %q", actual, expected)
+		}
+	}
+	if err := client.SystemAction(context.Background(), "reset"); err == nil {
+		t.Fatal("unsupported system action was accepted")
+	}
+}
+
+func snapshotServer(t *testing.T, deviceID string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		response.Header().Set("Content-Type", "application/json")
+		switch request.URL.Path {
+		case "/rest/config":
+			io.WriteString(response, `{"folders":[],"devices":[]}`)
+		case "/rest/system/status":
+			fmtJSON(response, map[string]string{"myID": deviceID})
+		case "/rest/system/version":
+			io.WriteString(response, `{}`)
+		case "/rest/system/connections":
+			io.WriteString(response, `{"connections":{}}`)
+		case "/rest/stats/folder", "/rest/stats/device", "/rest/cluster/pending/devices",
+			"/rest/cluster/pending/folders":
+			io.WriteString(response, `{}`)
+		case "/rest/system/error":
+			io.WriteString(response, `{"errors":[]}`)
+		case "/rest/events":
+			io.WriteString(response, `[]`)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+}
+
+func fmtJSON(writer io.Writer, value any) {
+	_ = json.NewEncoder(writer).Encode(value)
+}
