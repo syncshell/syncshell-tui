@@ -13,6 +13,21 @@ import (
 	"sync"
 )
 
+// ConfigDocument reads the complete configuration without dropping unknown fields.
+func (c *Client) ConfigDocument(ctx context.Context) (json.RawMessage, error) {
+	var document json.RawMessage
+	err := c.get(ctx, "config", nil, &document)
+	return document, err
+}
+
+// ReplaceConfigDocument writes one complete configuration document.
+func (c *Client) ReplaceConfigDocument(
+	ctx context.Context,
+	document json.RawMessage,
+) error {
+	return c.rawRequest(ctx, http.MethodPut, "config", nil, document, nil)
+}
+
 // Resource reads one complete folder or device configuration document.
 func (c *Client) Resource(ctx context.Context, kind ResourceKind, id string) (json.RawMessage, error) {
 	path, err := resourcePath(kind, id)

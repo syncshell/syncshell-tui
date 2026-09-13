@@ -15,25 +15,6 @@ import (
 	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
 )
 
-type actionEntry struct {
-	label  string
-	action string
-}
-
-type actionMenu struct {
-	title   string
-	entries []actionEntry
-	index   int
-}
-
-type confirmState struct {
-	title  string
-	detail string
-	action string
-	target string
-	busy   bool
-}
-
 func (m Model) openContextMenu() Model {
 	if m.activeTab == notificationsTab {
 		return m.openNoticeMenu()
@@ -75,6 +56,7 @@ func (m Model) openContextMenu() Model {
 			entries = append(entries, actionEntry{"Revert local changes", "revert"})
 		}
 		entries = append(entries, actionEntry{"Remove folder", "remove-folder"})
+		m.setTaskSurface(surfaceMenu)
 		m.menu = &actionMenu{title: name, entries: entries}
 		return m
 	}
@@ -86,7 +68,15 @@ func (m Model) openContextMenu() Model {
 	if name == "" {
 		name = shortID(device.DeviceID)
 	}
-	entries := []actionEntry{{"Edit device", "edit-device"}, {"Add device", "add-device"}}
+	entries := []actionEntry{
+		{"Identification", "identification"},
+	}
+	if device.DeviceID == m.snapshot.System.MyID {
+		entries = append(entries, actionEntry{"Settings", "settings"})
+	} else {
+		entries = append(entries, actionEntry{"Edit device", "edit-device"})
+	}
+	entries = append(entries, actionEntry{"Add device", "add-device"})
 	for _, folder := range m.snapshot.Config.Folders {
 		name := folder.Label
 		if name == "" {
@@ -102,6 +92,7 @@ func (m Model) openContextMenu() Model {
 			actionEntry{"Remote needed items", "remote-needed"},
 			actionEntry{"Remove device", "remove-device"})
 	}
+	m.setTaskSurface(surfaceMenu)
 	m.menu = &actionMenu{title: name, entries: entries}
 	return m
 }
@@ -110,8 +101,15 @@ func (m Model) openGlobalMenu() Model {
 	entries := []actionEntry{
 		{"Add folder", "add-folder"},
 		{"Add remote device", "add-device"},
-		{"General settings", "settings-options"},
-		{"GUI settings", "settings-gui"},
+		{"Settings", "settings"},
+	}
+	if m.themes != nil {
+		entries = append(entries, actionEntry{
+			"TUI theme: " + m.themes.ActiveLabel(), "tui-theme",
+		})
+	}
+	entries = append(entries, []actionEntry{
+		{"Advanced configuration", "advanced-settings"},
 		{"LDAP settings", "settings-ldap"},
 		{"Default folder", "default-folder"},
 		{"Default device", "default-device"},
@@ -128,12 +126,14 @@ func (m Model) openGlobalMenu() Model {
 		{"Logging levels", "log-levels"},
 		{"Usage report", "usage-report"},
 		{"Save support bundle", "support-bundle"},
+		{"About", "about"},
 		{"Restart Syncthing", "restart"},
 		{"Shut down Syncthing", "shutdown"},
-	}
+	}...)
 	if m.snapshot.Upgrade != nil && m.snapshot.Upgrade.Newer {
 		entries = append(entries, actionEntry{"Upgrade Syncthing", "upgrade"})
 	}
+	m.setTaskSurface(surfaceMenu)
 	m.menu = &actionMenu{title: "Global actions", entries: entries}
 	return m
 }
@@ -143,21 +143,24 @@ func (m Model) updateMenu(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	switch message.String() {
-	case "esc", "q":
-		m.menu = nil
+	case "esc":
+		m.closeTaskSurface(surfaceMenu)
 	case "up", "k":
 		m.menu.index = wrapIndex(m.menu.index-1, len(m.menu.entries))
 	case "down", "j":
 		m.menu.index = wrapIndex(m.menu.index+1, len(m.menu.entries))
 	case "enter":
 		entry := m.menu.entries[m.menu.index]
-		m.menu = nil
+		m.closeTaskSurface(surfaceMenu)
 		return m.dispatchAction(entry.action)
 	}
 	return m, nil
 }
 
 func (m Model) dispatchAction(action string) (Model, tea.Cmd) {
+	if strings.HasPrefix(action, "theme-select:") {
+		return m.selectTUITheme(strings.TrimPrefix(action, "theme-select:"))
+	}
 	if strings.HasPrefix(action, "restore-conflict-") {
 		return m.confirmConflictRestore(action)
 	}
@@ -183,6 +186,14 @@ func (m Model) dispatchAction(action string) (Model, tea.Cmd) {
 
 func (m Model) dispatchEditorAction(action string) (Model, tea.Cmd, bool) {
 	switch action {
+	case "tui-theme":
+		return m.openThemeMenu(), nil, true
+	case "settings":
+		updated, command := m.openSettingsEditor("General")
+		return updated, command, true
+	case "advanced-settings":
+		updated, command := m.openAdvancedEditor()
+		return updated, command, true
 	case "edit-folder":
 		folder, ok := m.selectedFolder()
 		if ok {
@@ -200,12 +211,6 @@ func (m Model) dispatchEditorAction(action string) (Model, tea.Cmd, bool) {
 		}
 	case "add-device":
 		updated, command := m.openResourceEditor(syncthing.ResourceDevice, "", true)
-		return updated, command, true
-	case "settings-options":
-		updated, command := m.openSectionEditor(syncthing.SectionOptions)
-		return updated, command, true
-	case "settings-gui":
-		updated, command := m.openSectionEditor(syncthing.SectionGUI)
 		return updated, command, true
 	case "settings-ldap":
 		updated, command := m.openSectionEditor(syncthing.SectionLDAP)
@@ -253,6 +258,17 @@ func (m Model) dispatchContentAction(action string) (Model, tea.Cmd, bool) {
 	case "recent-changes", "diagnostics", "logs", "usage-report":
 		updated, command := m.openViewer(action)
 		return updated, command, true
+	case "about":
+		updated, command := m.openViewer("about")
+		return updated, command, true
+	case "identification":
+		device, ok := m.selectedDevice()
+		if !ok {
+			return m, nil, true
+		}
+		updated, _ := m.openViewer("identification")
+		updated.viewer.target = device.DeviceID
+		return updated, updated.loadViewerCmd(), true
 	case "support-bundle":
 		updated, command := m.openSupportPrompt()
 		return updated, command, true
@@ -299,6 +315,7 @@ func (m Model) dispatchConfirmationAction(action string) (Model, tea.Cmd, bool) 
 			if name == "" {
 				name = folder.ID
 			}
+			m.setTaskSurface(surfaceConfirm)
 			m.confirm = &confirmState{
 				title:  "Remove folder " + name + "?",
 				detail: "The Syncthing folder record will be removed. Files remain on disk.",
@@ -308,6 +325,7 @@ func (m Model) dispatchConfirmationAction(action string) (Model, tea.Cmd, bool) 
 		}
 	case "remove-device":
 		if device, ok := m.selectedDevice(); ok {
+			m.setTaskSurface(surfaceConfirm)
 			m.confirm = &confirmState{
 				title: "Remove device " + shortID(device.DeviceID) + "?",
 				detail: "Device " + device.DeviceID +
@@ -318,6 +336,7 @@ func (m Model) dispatchConfirmationAction(action string) (Model, tea.Cmd, bool) 
 		}
 	case "override":
 		if folder, ok := m.selectedFolder(); ok {
+			m.setTaskSurface(surfaceConfirm)
 			m.confirm = &confirmState{
 				title:  "Override remote changes for " + folder.ID + "?",
 				detail: "Other devices will be overwritten to match this device; remote-only files may be deleted.",
@@ -327,6 +346,7 @@ func (m Model) dispatchConfirmationAction(action string) (Model, tea.Cmd, bool) 
 		}
 	case "revert":
 		if folder, ok := m.selectedFolder(); ok {
+			m.setTaskSurface(surfaceConfirm)
 			m.confirm = &confirmState{
 				title:  "Revert local changes for " + folder.ID + "?",
 				detail: "Local content will be overwritten to match peers; local-only files may be deleted.",
@@ -335,6 +355,7 @@ func (m Model) dispatchConfirmationAction(action string) (Model, tea.Cmd, bool) 
 			}
 		}
 	case "restart", "shutdown", "upgrade":
+		m.setTaskSurface(surfaceConfirm)
 		m.confirm = &confirmState{
 			title:  strings.ToUpper(action[:1]) + action[1:] + " Syncthing?",
 			detail: "The selected daemon will " + action + ".",
@@ -422,11 +443,11 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	switch message.String() {
 	case "n", "N", "esc":
-		m.confirm = nil
+		m.closeTaskSurface(surfaceConfirm)
 	case "y", "Y":
 		if strings.HasPrefix(m.confirm.action, "restore-conflict-") {
 			action := m.confirm.action
-			m.confirm = nil
+			m.closeTaskSurface(surfaceConfirm)
 			return m.restoreConflictAction(action)
 		}
 		m.confirm.busy = true

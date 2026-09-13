@@ -59,6 +59,7 @@ func (m Model) openFolderItems(kind syncthing.ItemKind) (Model, tea.Cmd) {
 	case syncthing.ItemsLocalChanges:
 		total = status.ReceiveOnlyTotalItems
 	}
+	m.setTaskSurface(surfaceItems)
 	m.items = &itemsState{
 		kind:      kind,
 		title:     titles[kind],
@@ -92,6 +93,7 @@ func (m Model) openRemoteItems() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.beginViewContext()
+	m.setTaskSurface(surfaceItems)
 	m.items = &itemsState{
 		kind:      syncthing.ItemsRemoteNeeded,
 		title:     "Remote needed items",
@@ -146,9 +148,9 @@ func (m Model) updateItems(msg itemsMsg) (Model, tea.Cmd) {
 
 func (m Model) updateItemsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
-	case "esc", "q":
+	case "esc":
 		m.closeViewContext()
-		m.items = nil
+		m.closeTaskSurface(surfaceItems)
 	case "up", "k":
 		m.items.selected = wrapIndex(m.items.selected-1, len(m.items.items))
 	case "down", "j":

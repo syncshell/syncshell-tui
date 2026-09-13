@@ -63,6 +63,7 @@ func (m Model) openConflictMenu() Model {
 		}
 		return m
 	}
+	m.setTaskSurface(surfaceMenu)
 	m.menu = &actionMenu{title: group.Path, entries: entries}
 	return m
 }
@@ -133,6 +134,7 @@ func (m Model) confirmConflictRestore(action string) (Model, tea.Cmd) {
 		return m, nil
 	}
 	file := group.Copies[index]
+	m.setTaskSurface(surfaceConfirm)
 	m.confirm = &confirmState{
 		title: "Restore original name?",
 		detail: "From: " + group.Root + "/" + file.Path +

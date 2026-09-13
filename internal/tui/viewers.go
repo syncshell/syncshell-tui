@@ -25,6 +25,8 @@ type viewerState struct {
 	err           error
 	reportVersion int
 	reportDiff    bool
+	target        string
+	page          int
 }
 
 type viewerMsg struct {
@@ -55,7 +57,10 @@ func (m Model) openViewer(kind string) (Model, tea.Cmd) {
 		"diagnostics":    "Connection diagnostics",
 		"logs":           "Syncthing logs",
 		"usage-report":   "Anonymous usage report",
+		"about":          "About",
+		"identification": "Device identification",
 	}
+	m.setTaskSurface(surfaceViewer)
 	m.viewer = &viewerState{
 		kind:      kind,
 		title:     titles[kind],
@@ -125,6 +130,18 @@ func (m Model) loadViewerCmd() tea.Cmd {
 					content = output.String()
 				}
 			}
+		case "about":
+			pages := []string{
+				"Syncshell TUI\n\nOne Syncthing, every interface.\n\n" +
+					"Syncthing " + sanitize(m.snapshot.Version.Version) + "\n" +
+					"https://syncthing.net/\nhttps://github.com/omarchy-QOL/syncshell-tui",
+				"License\n\nSyncshell TUI is licensed under MPL-2.0.\n\n" +
+					"Syncthing is distributed under MPL-2.0.",
+			}
+			content = pages[wrapIndex(state.page, len(pages))]
+		case "identification":
+			content = "Device ID\n\n" + sanitize(state.target) +
+				"\n\nTerminal QR output is intentionally not bundled; use the full ID above."
 		}
 		return viewerMsg{m.generation, state.requestID, content, err}
 	}
@@ -147,9 +164,9 @@ func (m Model) updateViewer(msg viewerMsg) (Model, tea.Cmd) {
 
 func (m Model) updateViewerKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
-	case "esc", "q":
+	case "esc":
 		m.closeViewContext()
-		m.viewer = nil
+		m.closeTaskSurface(surfaceViewer)
 		return m, nil
 	case "r":
 		if !m.viewer.loading {
@@ -163,10 +180,18 @@ func (m Model) updateViewerKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.viewer.reportVersion--
 			return m.reloadViewer()
 		}
+		if m.viewer.kind == "about" {
+			m.viewer.page = wrapIndex(m.viewer.page-1, 2)
+			return m.reloadViewer()
+		}
 	case "right", "l":
 		maximum := max(2, m.snapshot.System.URVersionMax)
 		if m.viewer.kind == "usage-report" && m.viewer.reportVersion < maximum && !m.viewer.loading {
 			m.viewer.reportVersion++
+			return m.reloadViewer()
+		}
+		if m.viewer.kind == "about" {
+			m.viewer.page = wrapIndex(m.viewer.page+1, 2)
 			return m.reloadViewer()
 		}
 	case "d":
@@ -202,6 +227,10 @@ func (m Model) viewerView() string {
 			title += " changes only"
 		}
 	}
+	if m.viewer.kind == "about" {
+		pages := []string{"General", "License"}
+		title += " · " + pages[wrapIndex(m.viewer.page, len(pages))]
+	}
 	lines := []string{selectedStyle.Render(title), ""}
 	if m.viewer.loading {
 		lines = append(lines, "Loading...")
@@ -214,6 +243,9 @@ func (m Model) viewerView() string {
 	if m.viewer.kind == "usage-report" {
 		help = "j/k scroll  h/l report version  d changes only  r refresh  Esc close"
 	}
+	if m.viewer.kind == "about" {
+		help = "h/l tabs  j/k scroll  Esc close"
+	}
 	lines = append(lines, "", dimStyle.Render(help))
 	return strings.Join(lines, "\n")
 }
@@ -223,6 +255,7 @@ func (m Model) openSupportPrompt() (Model, tea.Cmd) {
 	input := textinput.New()
 	input.Prompt = "Path: "
 	input.SetValue("syncshell-support-" + time.Now().Format("20060102-150405") + ".zip")
+	m.setTaskSurface(surfaceSupport)
 	m.support = &supportPrompt{input: input, requestID: 1}
 	return m, input.Focus()
 }
@@ -234,7 +267,7 @@ func (m Model) updateSupportKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
 	case "esc":
 		m.closeViewContext()
-		m.support = nil
+		m.closeTaskSurface(surfaceSupport)
 		return m, nil
 	case "enter":
 		path := strings.TrimSpace(m.support.input.Value())
@@ -269,7 +302,7 @@ func (m Model) updateSupportSaved(msg supportSavedMsg) (Model, tea.Cmd) {
 		m.support.err = msg.err
 		return m, nil
 	}
-	m.support = nil
+	m.closeTaskSurface(surfaceSupport)
 	m.closeViewContext()
 	m.feedback = "Support bundle saved to " + msg.path
 	return m, nil

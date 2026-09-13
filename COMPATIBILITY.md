@@ -46,6 +46,42 @@ enable, or control an operating-system service.
 The `gui.theme` setting changes Syncthing's browser interface. Syncshell TUI
 uses terminal palette roles and does not reuse the browser theme.
 
+## Terminal presentation
+
+The minimum supported terminal size is 60 columns by 16 rows. Wide terminals
+show persistent master/detail panes; compact terminals show one pane at a time.
+Mouse clicks are supported for main and form tabs, the Overview selector,
+visible resource rows, detail disclosures, and form controls. Every mouse
+route has a keyboard equivalent.
+
+`-icons unicode` is the portable default. `-icons nerd` requires a configured
+Nerd Font, while `-icons ascii` avoids non-ASCII glyphs. Syncshell does not try
+to detect the active terminal font.
+
+`-theme auto` is the default and emits semantic ANSI roles, allowing the
+terminal to own appearance. Omarchy is detected through `/etc/os-release` and
+its current state directory only to label the active choice and discover its
+fixed palettes. Shipped themes come from `/usr/share/omarchy/themes`; user
+themes come from `~/.config/omarchy/themes`. A theme must provide
+`colors.toml`. `-theme terminal` remains available on every operating system.
+
+Named Omarchy themes use exact RGB values and paint the TUI background. They
+work best in a true-color terminal and degrade through the terminal's color
+profile when fewer colors are available. Fixed themes do not change when the
+desktop theme changes. Auto mode follows live terminal palette changes and
+accepts `SIGUSR2` as a redraw hint, matching OpenCode's Omarchy integration.
+
+Bubble Tea normally detects and downsamples the terminal color profile.
+`-color auto` honors `NO_COLOR`; `-color always` is the per-application
+override, and `-color never` locks styling to monochrome. This follows the
+`NO_COLOR` convention that command-line and application configuration may
+override the environment default.
+
+Status and notification colors use the terminal's native ANSI roles. Success,
+warning, danger, and cyan/teal therefore follow the terminal theme rather than
+hard-coded RGB values. Text and symbols remain present when colors are muted or
+unavailable.
+
 Support-bundle saving depends on `/rest/debug/support`. A tested Arch Linux
 Syncthing 2.1.3 package closed that endpoint without a response; Syncshell TUI
 reports the daemon failure and does not substitute another collection path.

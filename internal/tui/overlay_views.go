@@ -7,15 +7,19 @@ import "strings"
 
 func (m Model) helpView() string {
 	return strings.Join([]string{
-		selectedStyle.Render("Keyboard help"),
-		"  1 / 2 / 3     select main tab",
-		"  Tab           switch folder/device focus",
-		"  j / k         move selection",
+		defaultStyles.accent.Render("Keyboard help"),
+		"  1 / 2 / 3     select workspace",
+		"  Tab / S-Tab   next / previous workspace",
+		"  h / l         move through horizontal choices",
+		"  j / k         move through vertical choices",
+		"  Enter         open details or choose",
+		"  Esc           return one level",
+		"  /             filter the current list",
 		"  p             pause or resume selection",
 		"  s             scan selected folder",
 		"  r             refresh",
 		"  a             selected item actions",
-		"  g             global actions",
+		"  Ctrl-P        global commands",
 		"  ? / Esc       close help",
 		"  q / Ctrl-C    quit",
 	}, "\n")
@@ -76,27 +80,16 @@ func (m Model) editorView() string {
 			"Press y to discard or n to continue editing.")
 		return strings.Join(lines, "\n")
 	}
-	lines = append(lines, m.editor.area.View(), "")
-	status := "Ctrl-S save  Esc close"
-	if m.editor.saving {
-		status = "Saving configuration..."
+	if m.editor.form == nil {
+		lines = append(lines, "No editable form is available.", "",
+			dimStyle.Render("Esc close"))
+		return strings.Join(lines, "\n")
 	}
-	lines = append(lines, dimStyle.Render(status),
-		"Secret values shown as "+secretPlaceholder+" remain unchanged.")
+	lines = append(lines, m.editor.form.view(max(24, m.width-2), max(5, m.height-9)))
+	lines = append(lines, "", "Secret values shown as "+secretPlaceholder+
+		" remain unchanged.")
 	if len(m.editor.hints) > 0 {
 		lines = append(lines, "Hints: "+strings.Join(m.editor.hints, " | "))
 	}
 	return strings.Join(lines, "\n")
-}
-
-func (m Model) footer() string {
-	status := m.helpBubble.View(footerKeys(m.activeTab, m.width < 100))
-	if m.operation != "" {
-		status += "\n" + accentStyle.Render(m.operation+" in progress")
-	} else if m.err != nil {
-		status += "\n" + errorStyle.Render(sanitize(m.err.Error()))
-	} else if m.feedback != "" {
-		status += "\n" + accentStyle.Render(sanitize(m.feedback))
-	}
-	return status
 }

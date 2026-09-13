@@ -20,18 +20,26 @@ type Config struct {
 type Folder struct {
 	ID               string           `json:"id"`
 	Label            string           `json:"label"`
+	Group            string           `json:"group"`
 	Path             string           `json:"path"`
 	Type             string           `json:"type"`
 	Paused           bool             `json:"paused"`
 	FSWatcherEnabled bool             `json:"fsWatcherEnabled"`
 	RescanIntervalS  int              `json:"rescanIntervalS"`
+	IgnoreDelete     bool             `json:"ignoreDelete"`
+	IgnorePerms      bool             `json:"ignorePerms"`
+	BlockIndexing    bool             `json:"blockIndexing"`
+	Order            string           `json:"order"`
 	Devices          []FolderDevice   `json:"devices"`
 	Versioning       FolderVersioning `json:"versioning"`
 }
 
 // FolderVersioning contains the configured versioner type.
 type FolderVersioning struct {
-	Type string `json:"type"`
+	Type             string            `json:"type"`
+	Params           map[string]string `json:"params"`
+	CleanupIntervalS int               `json:"cleanupIntervalS"`
+	FSPath           string            `json:"fsPath"`
 }
 
 // FolderDevice is one folder-sharing relationship.
@@ -42,11 +50,21 @@ type FolderDevice struct {
 
 // Device is a configured peer.
 type Device struct {
-	DeviceID  string   `json:"deviceID"`
-	Name      string   `json:"name"`
-	Paused    bool     `json:"paused"`
-	Untrusted bool     `json:"untrusted"`
-	Addresses []string `json:"addresses"`
+	DeviceID          string   `json:"deviceID"`
+	Name              string   `json:"name"`
+	Group             string   `json:"group"`
+	Paused            bool     `json:"paused"`
+	Untrusted         bool     `json:"untrusted"`
+	Addresses         []string `json:"addresses"`
+	IntroducedBy      string   `json:"introducedBy"`
+	Compression       string   `json:"compression"`
+	AllowedNetworks   []string `json:"allowedNetworks"`
+	Introducer        bool     `json:"introducer"`
+	AutoAcceptFolders bool     `json:"autoAcceptFolders"`
+	RemoteGUIPort     int      `json:"remoteGUIPort"`
+	MaxRecvKbps       int      `json:"maxRecvKbps"`
+	MaxSendKbps       int      `json:"maxSendKbps"`
+	NumConnections    int      `json:"numConnections"`
 }
 
 // SystemStatus contains identity and current aggregate daemon state.
@@ -81,22 +99,23 @@ type Version struct {
 
 // FolderStatus is the current indexed folder summary.
 type FolderStatus struct {
-	State                 string `json:"state"`
-	Error                 string `json:"error"`
-	Errors                int    `json:"errors"`
-	PullErrors            int    `json:"pullErrors"`
-	NeedTotalItems        int    `json:"needTotalItems"`
-	NeedBytes             int64  `json:"needBytes"`
-	GlobalFiles           int    `json:"globalFiles"`
-	GlobalDirectories     int    `json:"globalDirectories"`
-	GlobalBytes           int64  `json:"globalBytes"`
-	LocalFiles            int    `json:"localFiles"`
-	LocalDirectories      int    `json:"localDirectories"`
-	LocalBytes            int64  `json:"localBytes"`
-	InSyncFiles           int    `json:"inSyncFiles"`
-	InSyncBytes           int64  `json:"inSyncBytes"`
-	ReceiveOnlyTotalItems int    `json:"receiveOnlyTotalItems"`
-	WatchError            string `json:"watchError"`
+	State                   string `json:"state"`
+	Error                   string `json:"error"`
+	Errors                  int    `json:"errors"`
+	PullErrors              int    `json:"pullErrors"`
+	NeedTotalItems          int    `json:"needTotalItems"`
+	NeedBytes               int64  `json:"needBytes"`
+	GlobalFiles             int    `json:"globalFiles"`
+	GlobalDirectories       int    `json:"globalDirectories"`
+	GlobalBytes             int64  `json:"globalBytes"`
+	LocalFiles              int    `json:"localFiles"`
+	LocalDirectories        int    `json:"localDirectories"`
+	LocalBytes              int64  `json:"localBytes"`
+	InSyncFiles             int    `json:"inSyncFiles"`
+	InSyncBytes             int64  `json:"inSyncBytes"`
+	ReceiveOnlyTotalItems   int    `json:"receiveOnlyTotalItems"`
+	ReceiveOnlyChangedBytes int64  `json:"receiveOnlyChangedBytes"`
+	WatchError              string `json:"watchError"`
 }
 
 // Connections is the daemon's current peer connection state.
@@ -107,14 +126,16 @@ type Connections struct {
 
 // Connection describes one peer connection.
 type Connection struct {
-	Connected     bool      `json:"connected"`
-	Paused        bool      `json:"paused"`
-	Address       string    `json:"address"`
-	Type          string    `json:"type"`
-	ClientVersion string    `json:"clientVersion"`
-	At            time.Time `json:"at"`
-	InBytesTotal  int64     `json:"inBytesTotal"`
-	OutBytesTotal int64     `json:"outBytesTotal"`
+	Connected     bool         `json:"connected"`
+	Paused        bool         `json:"paused"`
+	IsLocal       bool         `json:"isLocal"`
+	Address       string       `json:"address"`
+	Type          string       `json:"type"`
+	ClientVersion string       `json:"clientVersion"`
+	At            time.Time    `json:"at"`
+	InBytesTotal  int64        `json:"inBytesTotal"`
+	OutBytesTotal int64        `json:"outBytesTotal"`
+	Secondary     []Connection `json:"secondary"`
 }
 
 // ConnectionTotals is the aggregate traffic counter.
@@ -126,7 +147,15 @@ type ConnectionTotals struct {
 
 // FolderStats contains timestamps for one folder.
 type FolderStats struct {
-	LastScan time.Time `json:"lastScan"`
+	LastScan time.Time       `json:"lastScan"`
+	LastFile *LastFileChange `json:"lastFile"`
+}
+
+// LastFileChange describes the latest indexed change in a folder.
+type LastFileChange struct {
+	Filename string    `json:"filename"`
+	At       time.Time `json:"at"`
+	Deleted  bool      `json:"deleted"`
 }
 
 // DeviceStats contains last-seen state for one device.

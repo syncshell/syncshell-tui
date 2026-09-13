@@ -11,18 +11,6 @@ import (
 	"strings"
 )
 
-func displayJSON(document json.RawMessage) (string, error) {
-	masked, err := transformSecrets(document, nil)
-	if err != nil {
-		return "", err
-	}
-	var output bytes.Buffer
-	if err := json.Indent(&output, masked, "", "  "); err != nil {
-		return "", errors.New("syncthing returned invalid configuration JSON")
-	}
-	return output.String(), nil
-}
-
 func restoreSecrets(document, baseline json.RawMessage) (json.RawMessage, error) {
 	if !json.Valid(document) {
 		return nil, errors.New("configuration must be valid JSON")
@@ -66,12 +54,34 @@ func transformSecretValue(value, original any, restoring bool) {
 		baseline, _ := original.([]any)
 		for index, child := range current {
 			var originalChild any
-			if index < len(baseline) {
+			if restoring {
+				originalChild = matchingArrayValue(child, baseline)
+			} else if index < len(baseline) {
 				originalChild = baseline[index]
 			}
 			transformSecretValue(child, originalChild, restoring)
 		}
 	}
+}
+
+func matchingArrayValue(value any, baseline []any) any {
+	object, ok := value.(map[string]any)
+	if !ok {
+		return nil
+	}
+	for _, key := range []string{"deviceID", "id"} {
+		identity, ok := object[key]
+		if !ok {
+			continue
+		}
+		for _, candidate := range baseline {
+			original, _ := candidate.(map[string]any)
+			if original[key] == identity {
+				return candidate
+			}
+		}
+	}
+	return nil
 }
 
 func secretKey(key string) bool {
@@ -111,14 +121,6 @@ func sameJSON(left, right json.RawMessage) bool {
 	return leftErr == nil && rightErr == nil && bytes.Equal(leftJSON, rightJSON)
 }
 
-func ignoreLines(value string) []string {
-	lines := strings.Split(strings.ReplaceAll(value, "\r\n", "\n"), "\n")
-	for len(lines) > 0 && strings.TrimSpace(lines[len(lines)-1]) == "" {
-		lines = lines[:len(lines)-1]
-	}
-	return lines
-}
-
 func connectionFieldsChanged(baseline, document json.RawMessage) bool {
 	var before, after map[string]any
 	if json.Unmarshal(baseline, &before) != nil || json.Unmarshal(document, &after) != nil {
@@ -132,6 +134,14 @@ func connectionFieldsChanged(baseline, document json.RawMessage) bool {
 		}
 	}
 	return false
+}
+
+func settingsConnectionFieldsChanged(baseline, document json.RawMessage) bool {
+	var before, after map[string]json.RawMessage
+	if json.Unmarshal(baseline, &before) != nil || json.Unmarshal(document, &after) != nil {
+		return true
+	}
+	return connectionFieldsChanged(before["gui"], after["gui"])
 }
 
 func appendFolderMember(folder map[string]any, deviceID string) {

@@ -31,6 +31,14 @@ func (m Model) validateEditorFields(editor editorState, document json.RawMessage
 	if err := json.Unmarshal(document, &object); err != nil || object == nil {
 		return errors.New("configuration must be a JSON object")
 	}
+	if editor.fullConfig() {
+		options, _ := object["options"].(map[string]any)
+		if err := validateOptions(options); err != nil {
+			return err
+		}
+		gui, _ := object["gui"].(map[string]any)
+		return validateGUI(gui)
+	}
 	if editor.resourceKind == syncthing.ResourceFolder {
 		if err := m.validateFolderFields(editor, object); err != nil {
 			return err
@@ -42,14 +50,21 @@ func (m Model) validateEditorFields(editor editorState, document json.RawMessage
 		}
 	}
 	if editor.section == syncthing.SectionOptions {
-		for _, path := range [][]string{{"maxRecvKbps"}, {"maxSendKbps"}, {"minHomeDiskFree", "value"}} {
-			if value, ok := numberAt(object, path...); ok && value < 0 {
-				return fmt.Errorf("%s must be non-negative", strings.Join(path, "."))
-			}
-		}
+		return validateOptions(object)
 	}
 	if editor.section == syncthing.SectionGUI {
 		return validateGUI(object)
+	}
+	return nil
+}
+
+func validateOptions(options map[string]any) error {
+	for _, path := range [][]string{
+		{"maxRecvKbps"}, {"maxSendKbps"}, {"minHomeDiskFree", "value"},
+	} {
+		if value, ok := numberAt(options, path...); ok && value < 0 {
+			return fmt.Errorf("%s must be non-negative", strings.Join(path, "."))
+		}
 	}
 	return nil
 }
@@ -110,7 +125,7 @@ func (m Model) validateDeviceFields(editor editorState, device map[string]any) e
 		}
 	}
 	untrusted, _ := device["untrusted"].(bool)
-	if !untrusted {
+	if !untrusted || len(editor.configBaseline) > 0 {
 		return nil
 	}
 	for _, folder := range m.snapshot.Config.Folders {
@@ -121,6 +136,42 @@ func (m Model) validateDeviceFields(editor editorState, device map[string]any) e
 			if member.DeviceID == deviceID && strings.TrimSpace(member.EncryptionPassword) == "" {
 				return fmt.Errorf("set an encryption password in folder %s before marking this device untrusted",
 					folder.ID)
+			}
+		}
+	}
+	return nil
+}
+
+func (m Model) validateDeviceConfigSharing(
+	deviceID string,
+	document json.RawMessage,
+) error {
+	var config map[string]any
+	if err := json.Unmarshal(document, &config); err != nil {
+		return err
+	}
+	var untrusted bool
+	for _, value := range anySlice(config["devices"]) {
+		device, _ := value.(map[string]any)
+		if device["deviceID"] == deviceID {
+			untrusted, _ = device["untrusted"].(bool)
+			break
+		}
+	}
+	for _, value := range anySlice(config["folders"]) {
+		folder, _ := value.(map[string]any)
+		if textField(folder, "type") == "receiveencrypted" {
+			continue
+		}
+		folderID := textField(folder, "id")
+		for _, memberValue := range anySlice(folder["devices"]) {
+			member, _ := memberValue.(map[string]any)
+			if member["deviceID"] != deviceID {
+				continue
+			}
+			if (untrusted || m.requiresEncryption(folderID, deviceID)) &&
+				textField(member, "encryptionPassword") == "" {
+				return fmt.Errorf("encryption password is required for folder %s", folderID)
 			}
 		}
 	}

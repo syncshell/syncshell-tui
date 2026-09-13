@@ -18,7 +18,7 @@ import (
 func TestOfferedFolderEditorPreservesOfferIdentityAndSharing(t *testing.T) {
 	t.Parallel()
 	client := &recordingClient{fakeClient: &fakeClient{}}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model.snapshot = syncthing.Snapshot{
 		System: syncthing.SystemStatus{MyID: "LOCAL"},
@@ -38,18 +38,7 @@ func TestOfferedFolderEditorPreservesOfferIdentityAndSharing(t *testing.T) {
 	}
 	loaded := command().(editorLoadedMsg)
 	model, _ = model.updateEditorLoaded(loaded)
-	document, err := restoreSecrets([]byte(model.editor.area.Value()), model.editor.baseline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var folder map[string]any
-	if err := json.Unmarshal(document, &folder); err != nil {
-		t.Fatal(err)
-	}
-	folder["path"] = "/data/offered"
-	document, _ = json.Marshal(folder)
-	display, _ := displayJSON(document)
-	model.editor.area.SetValue(display)
+	setFormField(t, model.editor.form, "path", "/data/offered")
 	model, command = model.saveEditor()
 	if command == nil {
 		t.Fatalf("offered folder was not saveable: %v", model.editor.err)
@@ -77,8 +66,9 @@ func TestVersionRestoreKeepsOnlyPartialFailuresSelected(t *testing.T) {
 		fakeClient: &fakeClient{},
 		failures:   syncthing.RestoreFailures{"failed.txt": "permission denied"},
 	}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
+	model.surface = surfaceVersions
 	model.versions = &versionsState{
 		folderID: "folder",
 		selection: syncthing.RestoreSelection{
@@ -104,20 +94,11 @@ func TestResourceEditorPreservesUnknownFields(t *testing.T) {
 		resource: json.RawMessage(
 			`{"id":"folder","path":"/data","label":"Old","future":{"enabled":true}}`),
 	}}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model, command := model.openResourceEditor(syncthing.ResourceFolder, "folder", false)
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	document, err := restoreSecrets([]byte(model.editor.area.Value()), model.editor.baseline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var folder map[string]any
-	_ = json.Unmarshal(document, &folder)
-	folder["label"] = "New"
-	document, _ = json.Marshal(folder)
-	display, _ := displayJSON(document)
-	model.editor.area.SetValue(display)
+	setFormField(t, model.editor.form, "label", "New")
 	model, command = model.saveEditor()
 	result := command().(editorSavedMsg)
 	if result.err != nil {
@@ -133,9 +114,76 @@ func TestResourceEditorPreservesUnknownFields(t *testing.T) {
 	}
 }
 
+func TestSettingsEditorSavesTypedFullConfiguration(t *testing.T) {
+	t.Parallel()
+	client := &fakeClient{configDocument: json.RawMessage(`{
+		"future":{"enabled":true},
+		"folders":[],
+		"devices":[{"deviceID":"LOCAL","name":"Old"}],
+		"options":{"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":-1},
+		"gui":{"address":"127.0.0.1:8384","apiKey":"secret"}
+	}`)}
+	model := New(context.Background(), client, Options{})
+	model.loading = false
+	model.snapshot.System.MyID = "LOCAL"
+	model, command := model.openSettingsEditor("General")
+	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+	setFormField(t, model.editor.form, "devices.0.name", "Local")
+	model, command = model.saveEditor()
+	if command == nil {
+		t.Fatalf("settings were not saveable: %v", model.editor.err)
+	}
+	result := command().(editorSavedMsg)
+	if result.err != nil || result.stale {
+		t.Fatalf("save result = %#v", result)
+	}
+	client.mu.Lock()
+	written := append(json.RawMessage(nil), client.replacedConfig...)
+	client.mu.Unlock()
+	if !strings.Contains(string(written), `"name":"Local"`) ||
+		!strings.Contains(string(written), `"apiKey":"secret"`) ||
+		!strings.Contains(string(written), `"future":{"enabled":true}`) {
+		t.Fatalf("saved settings = %s", written)
+	}
+}
+
+func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
+	t.Parallel()
+	client := &fakeClient{
+		resource: json.RawMessage(`{"deviceID":"REMOTE","name":"Remote"}`),
+		configDocument: json.RawMessage(`{
+			"folders":[{"id":"docs","label":"Documents","devices":[]}],
+			"devices":[{"deviceID":"REMOTE","name":"Remote"}],
+			"options":{},"gui":{"address":"127.0.0.1:8384"}
+		}`),
+	}
+	model := New(context.Background(), client, Options{})
+	model.loading = false
+	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE", false)
+	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+	share := findFolderMembership(t, model.editor.form, "docs")
+	share.boolValue = true
+	share.changed = true
+	model, command = model.saveEditor()
+	if command == nil {
+		t.Fatalf("device was not saveable: %v", model.editor.err)
+	}
+	result := command().(editorSavedMsg)
+	if result.err != nil || result.stale {
+		t.Fatalf("save result = %#v", result)
+	}
+	client.mu.Lock()
+	written := append(json.RawMessage(nil), client.replacedConfig...)
+	client.mu.Unlock()
+	if !strings.Contains(string(written), `"id":"docs"`) ||
+		!strings.Contains(string(written), `"deviceID":"REMOTE"`) {
+		t.Fatalf("saved config = %s", written)
+	}
+}
+
 func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.polling = true
 	model.online = true
@@ -171,7 +219,7 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 func TestNavigationRemainsResponsiveDuringFolderMutation(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model.online = true
 	model.folderID = "folder"
@@ -197,7 +245,7 @@ func TestNavigationRemainsResponsiveDuringFolderMutation(t *testing.T) {
 func TestScanSuccessDoesNotClaimSynchronization(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model.online = true
 	model.folderID = "folder"
@@ -218,7 +266,7 @@ func TestScanSuccessDoesNotClaimSynchronization(t *testing.T) {
 
 func TestConflictRestoreRequiresExactPathConfirmation(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.host = localfiles.Capabilities{Restore: true}
 	model.conflicts.groups = []conflictdomain.Group{{
 		ID: "group", FolderID: "folder", Root: "/data", Path: "notes.txt",
@@ -290,4 +338,21 @@ func hasMember(devices []syncthing.FolderDevice, deviceID string) bool {
 		}
 	}
 	return false
+}
+
+func setFormField(t *testing.T, form *formState, path, value string) {
+	t.Helper()
+	if form == nil {
+		t.Fatal("editor form is unavailable")
+	}
+	for _, tab := range form.tabs {
+		for _, field := range tab.fields {
+			if field.spec.path == path {
+				field.input.SetValue(value)
+				field.changed = true
+				return
+			}
+		}
+	}
+	t.Fatalf("form field %q not found", path)
 }

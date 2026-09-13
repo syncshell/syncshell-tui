@@ -19,11 +19,11 @@ func (m Model) dispatchNoticeAction(action string) (Model, tea.Cmd, bool) {
 	item, selected := m.selectedNotice()
 	switch action {
 	case "notice-settings":
-		section := syncthing.SectionGUI
+		tab := "GUI"
 		if selected && item.id == "channelNotification" {
-			section = syncthing.SectionOptions
+			tab = "General"
 		}
-		updated, command := m.openSectionEditor(section)
+		updated, command := m.openSettingsEditor(tab)
 		return updated, command, true
 	case "notice-restart":
 		updated, command, _ := m.dispatchConfirmationAction("restart")

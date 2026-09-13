@@ -40,6 +40,10 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 	flags.StringVar(&options.TLSCertificate, "tls-certificate", "", "pinned TLS certificate")
 	flags.StringVar(&options.ExpectedDeviceID, "expected-device-id", "", "required daemon device ID")
 	flags.BoolVar(&options.InsecureTLS, "insecure-tls", false, "disable TLS verification for this target")
+	iconProfileName := flags.String("icons", "unicode", "icon profile: unicode, nerd, or ascii")
+	colorMode := flags.String("color", "auto", "color mode: auto, always, or never")
+	themeName := flags.String("theme", tui.ThemeAuto,
+		"TUI theme: auto, terminal, or an Omarchy theme name")
 	showVersion := flags.Bool("version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -51,6 +55,18 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		fmt.Fprintln(output, version)
 		return nil
 	}
+	iconProfile, err := tui.ParseIconProfile(*iconProfileName)
+	if err != nil {
+		return err
+	}
+	themes, err := tui.NewThemeCatalog(*themeName)
+	if err != nil {
+		return err
+	}
+	colorPolicy, err := resolveColorPolicy(*colorMode, os.Environ())
+	if err != nil {
+		return err
+	}
 	target, err := syncthing.Discover(ctx, options)
 	if err != nil {
 		return err
@@ -61,7 +77,28 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 	}
 	defer client.Close()
 
-	program := tea.NewProgram(tui.New(ctx, client), tea.WithInput(input), tea.WithOutput(output))
+	programOptions := []tea.ProgramOption{
+		tea.WithInput(input),
+		tea.WithOutput(output),
+	}
+	if colorPolicy.force {
+		programOptions = append(programOptions,
+			tea.WithColorProfile(colorPolicy.profile))
+	}
+	program := tea.NewProgram(
+		tui.New(ctx, client, tui.Options{
+			Icons: iconProfile, Themes: themes,
+			PreferredColorProfile: colorPolicy.profile,
+			ColorLocked:           colorPolicy.locked,
+		}),
+		programOptions...,
+	)
+	themeSignals := make(chan os.Signal, 1)
+	signal.Notify(themeSignals, syscall.SIGUSR2)
+	defer signal.Stop(themeSignals)
+	themeContext, cancelThemeRelay := context.WithCancel(ctx)
+	defer cancelThemeRelay()
+	go relayThemeSignals(themeContext, program, themeSignals)
 	final, err := program.Run()
 	if err != nil {
 		return fmt.Errorf("run terminal interface: %w", err)
@@ -71,4 +108,19 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return errors.New("terminal interface returned invalid state")
 	}
 	return model.Err()
+}
+
+func relayThemeSignals(
+	ctx context.Context,
+	program *tea.Program,
+	signals <-chan os.Signal,
+) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-signals:
+			program.Send(tui.ThemeReloadMsg{})
+		}
+	}
 }

@@ -35,7 +35,7 @@ func TestProgramHandlesPTYResizeAndRestoresTerminal(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	client := &fakeClient{blockEvents: true, eventStarted: make(chan struct{}, 1)}
-	program := tea.NewProgram(New(ctx, client),
+	program := tea.NewProgram(New(ctx, client, Options{}),
 		tea.WithInput(terminal), tea.WithOutput(terminal))
 	done := make(chan error, 1)
 	go func() {

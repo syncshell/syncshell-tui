@@ -112,11 +112,15 @@ func (m Model) updateConflictKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool)
 	case "/":
 		return m, m.conflicts.filter.Focus(), true
 	case "up", "k":
-		m.moveConflict(-1)
-		return m, nil, true
+		if m.region == focusMaster {
+			m.moveConflict(-1)
+			return m, nil, true
+		}
 	case "down", "j":
-		m.moveConflict(1)
-		return m, nil, true
+		if m.region == focusMaster {
+			m.moveConflict(1)
+			return m, nil, true
+		}
 	case "r":
 		updated, command := m.loadConflicts("")
 		return updated, command, true

@@ -296,11 +296,15 @@ func (m Model) updateNoticeKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 	}
 	switch message.String() {
 	case "up", "k":
-		m.moveNotice(-1)
-		return m, nil, true
+		if m.region == focusMaster {
+			m.moveNotice(-1)
+			return m, nil, true
+		}
 	case "down", "j":
-		m.moveNotice(1)
-		return m, nil, true
+		if m.region == focusMaster {
+			m.moveNotice(1)
+			return m, nil, true
+		}
 	case "enter":
 		m = m.openNoticeMenu()
 		return m, nil, true
@@ -319,6 +323,7 @@ func (m Model) openNoticeMenu() Model {
 			label: action, action: "notice-" + strings.ToLower(strings.ReplaceAll(action, " ", "-")),
 		})
 	}
+	m.setTaskSurface(surfaceMenu)
 	m.menu = &actionMenu{title: item.title, entries: entries}
 	return m
 }

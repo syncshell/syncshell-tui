@@ -1,0 +1,226 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+)
+
+func (m Model) folderDetailView(width, height int) string {
+	folder, ok := m.selectedFolder()
+	if !ok {
+		return defaultStyles.muted.Render(" Select a folder to see details")
+	}
+	status := m.snapshot.FolderStatus[folder.ID]
+	key := "folder:" + folder.ID
+	lines := []string{" " + defaultStyles.warning.Bold(true).Render(
+		sanitize(folderName(folder)))}
+	lines = m.appendDetailSection(lines, key, 0, "Current activity",
+		m.folderActivityRows(folder, status, width))
+	lines = m.appendDetailSection(lines, key, 1, "Configuration",
+		m.folderConfigurationRows(folder, width))
+	lines = m.appendDetailSection(lines, key, 2, "Folder information",
+		m.folderInformationRows(folder, width))
+	return fillBlock(strings.Join(lines, "\n"), width, height)
+}
+
+func (m Model) folderActivityRows(
+	folder syncthing.Folder,
+	status syncthing.FolderStatus,
+	width int,
+) []string {
+	lines := []string{m.folderStateRow(status, folder, width)}
+	if folderStateDetails(folder, status) {
+		lines = append(lines,
+			fieldRow("  "+m.icon("globe"), "Global State",
+				stateCounts(status.GlobalFiles, status.GlobalBytes), width),
+			fieldRow("  "+m.icon("house"), "Local State",
+				stateCounts(status.LocalFiles, status.LocalBytes), width),
+		)
+	}
+	if status.NeedTotalItems > 0 {
+		lines = append(lines, fieldRow(m.icon("cloud-download"),
+			"Out of Sync Items", fmt.Sprintf("%s · %s",
+				formatCount(status.NeedTotalItems), formatBytes(status.NeedBytes)), width))
+	}
+	if folder.IgnoreDelete {
+		lines = append(lines, defaultStyles.warning.Render(
+			"   "+m.icon("triangle-alert")+" Altered by ignoring deletes"))
+	}
+	if lastScan := m.snapshot.FolderStats[folder.ID].LastScan; !lastScan.IsZero() {
+		lines = append(lines, fieldRow(m.icon("clock"), "Last Scan",
+			lastScan.Local().Format("2006-01-02 15:04"), width))
+	}
+	if status.Error != "" {
+		lines = append(lines, fieldRow(m.icon("circle-alert"), "Error",
+			defaultStyles.danger.Render(sanitize(status.Error)), width))
+	}
+	if status.PullErrors > 0 || status.Errors > 0 {
+		lines = append(lines, fieldRow(m.icon("circle-alert"), "Failed Items",
+			formatCount(max(status.PullErrors, status.Errors)), width))
+	}
+	if status.ReceiveOnlyTotalItems > 0 {
+		lines = append(lines, fieldRow(m.icon("arrow-down-up"),
+			"Locally Changed Items", fmt.Sprintf("%s · %s",
+				formatCount(status.ReceiveOnlyTotalItems),
+				formatBytes(status.ReceiveOnlyChangedBytes)), width))
+	}
+	if change := m.snapshot.FolderStats[folder.ID].LastFile; change != nil {
+		lines = append(lines, fieldRow(m.icon("shuffle"), "Latest Change",
+			sanitize(change.Filename), width))
+	}
+	return lines
+}
+
+func (m Model) folderConfigurationRows(folder syncthing.Folder, width int) []string {
+	rows := []string{fieldRow(m.icon("clock"), "Rescans",
+		rescanDescription(folder), width)}
+	if folder.Versioning.Type != "" {
+		rows = append(rows, fieldRow(m.icon("archive"), "File Versioning",
+			versioningLabel(folder.Versioning.Type), width))
+	}
+	if folder.IgnorePerms {
+		rows = append(rows, fieldRow(m.icon("shield-user"),
+			"Ignore Permissions", "Yes", width))
+	}
+	return rows
+}
+
+func (m Model) folderInformationRows(folder syncthing.Folder, width int) []string {
+	types := map[string]string{
+		"sendreceive":      "Send & Receive",
+		"sendonly":         "Send Only",
+		"receiveonly":      "Receive Only",
+		"receiveencrypted": "Receive Encrypted",
+	}
+	rows := []string{
+		fieldRow(m.icon("folder-open"), "Folder Path", sanitize(folder.Path), width),
+		fieldRow(m.icon("arrow-left-right"), "Folder Type", types[folder.Type], width),
+	}
+	if folder.Label != "" {
+		rows = append(rows, fieldRow(m.icon("tag"), "Folder ID",
+			sanitize(folder.ID), width))
+	}
+	rows = append(rows, fieldRow(m.icon("archive"), "Block Indexing",
+		yesNo(folder.BlockIndexing), width))
+	if folder.Type != "sendonly" {
+		rows = append(rows, fieldRow(m.icon("shuffle"), "File Pull Order",
+			pullOrderLabel(folder.Order), width))
+	}
+	return rows
+}
+
+func (m Model) folderStateRow(status syncthing.FolderStatus, folder syncthing.Folder, width int) string {
+	state := folderState(folder, status)
+	value := stateCounts(status.GlobalFiles, status.GlobalBytes) + " · " + state
+	return fieldRow(m.icon("dot"), "Global/local State", value, width)
+}
+
+func folderStateDetails(folder syncthing.Folder, status syncthing.FolderStatus) bool {
+	return !folder.Paused && (status.GlobalFiles != status.LocalFiles ||
+		status.GlobalDirectories != status.LocalDirectories ||
+		status.GlobalBytes != status.LocalBytes)
+}
+
+func (m Model) sectionTitle(title string, open, selected bool) string {
+	marker := m.icons.glyph("disclosure-closed")
+	if open {
+		marker = m.icons.glyph("disclosure-open")
+	}
+	line := " " + marker + " " + title
+	if selected {
+		return selectedStyle.Render(line)
+	}
+	switch title {
+	case "Current activity":
+		return defaultStyles.success.Render(line)
+	case "Configuration", "Connectivity":
+		return defaultStyles.warning.Bold(true).Render(line)
+	default:
+		return defaultStyles.info.Render(line)
+	}
+}
+
+func fieldRow(icon, label, value string, width int) string {
+	left := "   " + icon + " " + defaultStyles.info.Render(label)
+	return edgeCell(left, value+" ", width)
+}
+
+func topLevelFieldRow(icon, label, value string, width int) string {
+	left := " " + icon + " " + defaultStyles.info.Render(label)
+	return edgeCell(left, value+" ", width)
+}
+
+func stateCounts(files int, bytes int64) string {
+	return formatCount(files) + " files · " + formatBytes(bytes)
+}
+
+func formatCount(value int) string {
+	if value < 1000 {
+		return fmt.Sprintf("%d", value)
+	}
+	amount := float64(value)
+	unit := "k"
+	divisor := 1000.0
+	if value >= 1_000_000_000 {
+		unit, divisor = "B", 1_000_000_000
+	} else if value >= 1_000_000 {
+		unit, divisor = "M", 1_000_000
+	}
+	truncated := float64(int(amount/divisor*10)) / 10
+	return fmt.Sprintf("%.1f%s", truncated, unit)
+}
+
+func rescanDescription(folder syncthing.Folder) string {
+	interval := "Disabled"
+	if folder.RescanIntervalS > 0 {
+		interval = (time.Duration(folder.RescanIntervalS) * time.Second).String()
+	}
+	watcher := "watch disabled"
+	if folder.FSWatcherEnabled {
+		watcher = "watch enabled"
+	}
+	return interval + " · " + watcher
+}
+
+func yesNo(value bool) string {
+	if value {
+		return "Yes"
+	}
+	return "No"
+}
+
+func pullOrderLabel(value string) string {
+	labels := map[string]string{
+		"random":        "Random",
+		"alphabetic":    "Alphabetic",
+		"smallestFirst": "Smallest First",
+		"largestFirst":  "Largest First",
+		"oldestFirst":   "Oldest First",
+		"newestFirst":   "Newest First",
+	}
+	if label := labels[value]; label != "" {
+		return label
+	}
+	return titleCase(value)
+}
+
+func versioningLabel(value string) string {
+	switch value {
+	case "trashcan":
+		return "Trash Can"
+	case "simple":
+		return "Simple"
+	case "staggered":
+		return "Staggered"
+	case "external":
+		return "External"
+	default:
+		return titleCase(value)
+	}
+}

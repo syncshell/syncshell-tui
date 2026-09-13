@@ -12,7 +12,7 @@ import (
 )
 
 func BenchmarkOverviewViewManyFolders(b *testing.B) {
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.online = true
 	model.width = 120

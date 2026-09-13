@@ -29,6 +29,8 @@ type conflictClient interface {
 }
 
 type configClient interface {
+	ConfigDocument(context.Context) (json.RawMessage, error)
+	ReplaceConfigDocument(context.Context, json.RawMessage) error
 	Resource(context.Context, syncthing.ResourceKind, string) (json.RawMessage, error)
 	DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error)
 	AddResource(context.Context, syncthing.ResourceKind, json.RawMessage) error

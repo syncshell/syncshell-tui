@@ -1,0 +1,395 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+)
+
+func TestFormPreservesUnknownAndAbsentFields(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentForm(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{
+		"id":"folder","path":"/data","future":{"enabled":true}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(document, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := decoded["label"]; ok {
+		t.Fatalf("absent form field was introduced: %s", document)
+	}
+	future, _ := decoded["future"].(map[string]any)
+	if future["enabled"] != true {
+		t.Fatalf("unknown field was not preserved: %s", document)
+	}
+}
+
+func TestFormSerializesTypedChanges(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentForm(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{
+		"id":"folder","path":"/data","fsWatcherEnabled":false,
+		"type":"sendreceive"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	watcher := findFormField(t, form, "fsWatcherEnabled")
+	watcher.boolValue = true
+	watcher.changed = true
+	folderType := findFormField(t, form, "type")
+	folderType.selectIndex = 1
+	folderType.changed = true
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(document, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded["fsWatcherEnabled"] != true || decoded["type"] != "sendonly" {
+		t.Fatalf("typed changes = %s", document)
+	}
+}
+
+func TestFormNavigationAndInputOwnership(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentForm(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{"id":"folder","path":"/data"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	form.update(keyPress('l'))
+	if form.tab != 1 {
+		t.Fatalf("tab = %d", form.tab)
+	}
+	form.update(keyPress('h'))
+	form.update(tea.KeyPressMsg(tea.Key{Code: tea.KeyDown}))
+	if form.selected != 1 {
+		t.Fatalf("selected field = %d", form.selected)
+	}
+	form.update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
+	if !form.inputFocused() {
+		t.Fatal("text field did not take focus")
+	}
+	before := form.activeFields()[form.selected].input.Value()
+	form.update(keyPress('1'))
+	if value := form.activeFields()[form.selected].input.Value(); value != before+"1" {
+		t.Fatalf("input value = %q", value)
+	}
+	if form.tab != 0 {
+		t.Fatalf("character input changed tab to %d", form.tab)
+	}
+}
+
+func TestFormRejectsInvalidNumber(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentForm(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{"id":"folder","path":"/data"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	field := findFormField(t, form, "rescanIntervalS")
+	field.input.SetValue("many")
+	field.changed = true
+	_, err = form.document()
+	if err == nil || !strings.Contains(err.Error(), "Full Rescan Interval") {
+		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestFormPasswordPlaceholderRestoresSecret(t *testing.T) {
+	t.Parallel()
+	baseline := json.RawMessage(`{
+		"user":"me","password":"secret","address":"127.0.0.1:8384"
+	}`)
+	form, err := newDocumentForm(editorState{
+		section: syncthing.SectionGUI,
+	}, baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := findFormField(t, form, "password").displayValue(); got != secretPlaceholder {
+		t.Fatalf("password display = %q", got)
+	}
+	masked, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := restoreSecrets(masked, baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sameJSON(restored, baseline) {
+		t.Fatalf("restored = %s", restored)
+	}
+}
+
+func TestFolderSharingPreservesSecretsByDeviceIdentity(t *testing.T) {
+	t.Parallel()
+	baseline := json.RawMessage(`{
+		"id":"folder","path":"/data","devices":[
+			{"deviceID":"LOCAL"},
+			{"deviceID":"FIRST","encryptionPassword":"first-secret"},
+			{"deviceID":"SECOND","encryptionPassword":"second-secret"}
+		]
+	}`)
+	form, err := newDocumentFormWithContext(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, baseline, formContext{
+		myID: "LOCAL",
+		devices: []syncthing.Device{
+			{DeviceID: "LOCAL"}, {DeviceID: "FIRST"}, {DeviceID: "SECOND"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := findFormField(t, form, "devices")
+	first.boolValue = false
+	first.changed = true
+	masked, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored, err := restoreSecrets(masked, baseline)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Devices []syncthing.FolderDevice `json:"devices"`
+	}
+	if err := json.Unmarshal(restored, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if hasMember(decoded.Devices, "FIRST") || !hasMember(decoded.Devices, "SECOND") {
+		t.Fatalf("members = %#v", decoded.Devices)
+	}
+	for _, member := range decoded.Devices {
+		if member.DeviceID == "SECOND" && member.EncryptionPassword != "second-secret" {
+			t.Fatalf("second member = %#v", member)
+		}
+	}
+}
+
+func TestFolderFormUsesWebUITabOrder(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentFormWithContext(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[]}`),
+		formContext{
+			devices:        []syncthing.Device{{DeviceID: "REMOTE"}},
+			includeIgnores: true,
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tab := range form.tabs {
+		names = append(names, tab.name)
+	}
+	want := []string{
+		"General", "Sharing", "File Versioning", "Ignore Patterns", "Advanced",
+	}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("tabs = %#v", names)
+	}
+}
+
+func TestIgnorePatternsAreExternalToFolderDocument(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentFormWithContext(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{
+		ignorePatterns: []string{"*.tmp", "(?d)cache"},
+		includeIgnores: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(document), "__ignorePatterns") {
+		t.Fatalf("external field leaked into folder document: %s", document)
+	}
+	field := findFormField(t, form, "__ignorePatterns")
+	field.area.SetValue("*.tmp\ncache")
+	patterns, changed := form.multilineValue("__ignorePatterns")
+	if !changed || strings.Join(patterns, ",") != "*.tmp,cache" || !form.dirty() {
+		t.Fatalf("patterns = %#v changed = %t dirty = %t", patterns, changed, form.dirty())
+	}
+}
+
+func TestSettingsFormUsesWebUITabsAndArrayPaths(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentFormWithContext(editorState{settings: true}, json.RawMessage(`{
+		"devices":[{"deviceID":"LOCAL","name":"Old"}],
+		"options":{"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":-1},
+		"gui":{"address":"127.0.0.1:8384","theme":"default"}
+	}`), formContext{myID: "LOCAL", themes: []string{"default", "dark"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tab := range form.tabs {
+		names = append(names, tab.name)
+	}
+	want := []string{"General", "GUI", "Connections", "Ignored Devices", "Ignored Folders"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Fatalf("tabs = %#v", names)
+	}
+	name := findFormField(t, form, "devices.0.name")
+	name.input.SetValue("Local")
+	name.changed = true
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Devices []syncthing.Device `json:"devices"`
+	}
+	if err := json.Unmarshal(document, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Devices[0].Name != "Local" {
+		t.Fatalf("settings document = %s", document)
+	}
+}
+
+func TestSettingsFormRemovesOnlySelectedIgnoredEntries(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentFormWithContext(editorState{settings: true}, json.RawMessage(`{
+		"remoteIgnoredDevices":[
+			{"deviceID":"FIRST","name":"First"},{"deviceID":"SECOND","name":"Second"}
+		],
+		"devices":[{"deviceID":"REMOTE","ignoredFolders":[
+			{"id":"alpha"},{"id":"beta"}
+		]}],"options":{},"gui":{}
+	}`), formContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tab := range form.tabs {
+		for _, field := range tab.fields {
+			if field.spec.memberID == "FIRST" || field.spec.folderID == "alpha" {
+				field.boolValue = false
+				field.changed = true
+			}
+		}
+	}
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(document), "FIRST") || strings.Contains(string(document), "alpha") ||
+		!strings.Contains(string(document), "SECOND") || !strings.Contains(string(document), "beta") {
+		t.Fatalf("settings document = %s", document)
+	}
+}
+
+func TestDeviceSharingWritesOneCompleteConfig(t *testing.T) {
+	t.Parallel()
+	baseline := json.RawMessage(`{
+		"future":"keep",
+		"devices":[{"deviceID":"REMOTE","name":"Old"}],
+		"folders":[
+			{"id":"alpha","devices":[{"deviceID":"REMOTE","encryptionPassword":"secret"}]},
+			{"id":"beta","devices":[]}
+		]
+	}`)
+	maskedConfig, err := transformSecrets(baseline, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal(maskedConfig, &config); err != nil {
+		t.Fatal(err)
+	}
+	device := json.RawMessage(`{"deviceID":"REMOTE","name":"Old"}`)
+	form, err := newDocumentFormWithContext(editorState{
+		resourceKind: syncthing.ResourceDevice,
+	}, device, formContext{config: config})
+	if err != nil {
+		t.Fatal(err)
+	}
+	alpha := findFolderMembership(t, form, "alpha")
+	alpha.boolValue = false
+	alpha.changed = true
+	beta := findFolderMembership(t, form, "beta")
+	beta.boolValue = true
+	beta.input.SetValue("new-secret")
+	beta.changed = true
+	name := findFormField(t, form, "name")
+	name.input.SetValue("New")
+	name.changed = true
+	maskedDevice, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	document, err := form.deviceConfigDocument(baseline, maskedDevice, "REMOTE")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded map[string]any
+	if err := json.Unmarshal(document, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	folders := anySlice(decoded["folders"])
+	alphaFolder, _ := folders[0].(map[string]any)
+	betaFolder, _ := folders[1].(map[string]any)
+	devices := anySlice(decoded["devices"])
+	updatedDevice, _ := devices[0].(map[string]any)
+	_, betaPassword := folderMemberState(betaFolder, "REMOTE")
+	if decoded["future"] != "keep" || updatedDevice["name"] != "New" ||
+		len(anySlice(alphaFolder["devices"])) != 0 || betaPassword != "new-secret" {
+		t.Fatalf("configuration = %s", document)
+	}
+}
+
+func findFormField(t *testing.T, form *formState, path string) *formField {
+	t.Helper()
+	for _, tab := range form.tabs {
+		for _, field := range tab.fields {
+			if field.spec.path == path {
+				return field
+			}
+		}
+	}
+	t.Fatalf("form field %q not found", path)
+	return nil
+}
+
+func findFolderMembership(t *testing.T, form *formState, folderID string) *formField {
+	t.Helper()
+	for _, tab := range form.tabs {
+		for _, field := range tab.fields {
+			if field.spec.kind == fieldFolderMembership && field.spec.folderID == folderID {
+				return field
+			}
+		}
+	}
+	t.Fatalf("folder membership %q not found", folderID)
+	return nil
+}

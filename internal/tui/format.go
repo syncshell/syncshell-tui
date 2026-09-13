@@ -73,20 +73,6 @@ func titleCase(value string) string {
 	return string(runes)
 }
 
-func fitLines(content string, width, height int) string {
-	if width <= 0 || height <= 0 {
-		return content
-	}
-	lines := strings.Split(content, "\n")
-	if len(lines) > height {
-		lines = lines[:height]
-	}
-	for index := range lines {
-		lines[index] = ansi.Truncate(lines[index], width, "")
-	}
-	return strings.Join(lines, "\n")
-}
-
 func visibleSlice[T any](items []T, selected, limit int) ([]T, int) {
 	if limit <= 0 || len(items) <= limit {
 		return items, 0

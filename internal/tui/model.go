@@ -9,8 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 
 	"github.com/omarchy-QOL/syncshell-tui/internal/localfiles"
 	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
@@ -33,28 +35,36 @@ type Model struct {
 	cancel context.CancelFunc
 	client client
 
-	generation  int64
-	hydrationID int64
-	reconcileID int64
-	snapshot    syncthing.Snapshot
-	activeTab   int
-	focus       int
-	folderID    string
-	deviceID    string
-	width       int
-	height      int
+	generation     int64
+	hydrationID    int64
+	reconcileID    int64
+	snapshot       syncthing.Snapshot
+	activeTab      int
+	focus          int
+	region         focusRegion
+	overviewFilter textinput.Model
+	detailSection  int
+	disclosures    map[string]uint8
+	folderID       string
+	deviceID       string
+	width          int
+	height         int
 
 	loading           bool
 	dirty             bool
 	polling           bool
 	online            bool
 	stale             bool
-	help              bool
-	helpBubble        help.Model
+	loadingSpinner    spinner.Model
+	icons             iconSet
+	themes            *ThemeCatalog
+	preferredColor    colorprofile.Profile
+	colorLocked       bool
 	operation         string
 	feedback          string
 	err               error
 	updatedAt         time.Time
+	surface           taskSurfaceKind
 	conflicts         conflictState
 	menu              *actionMenu
 	editor            *editorState
@@ -71,6 +81,7 @@ type Model struct {
 	ignored           *ignoredState
 	reconnectRequired bool
 	shutdownComplete  bool
+	connectionDetails bool
 	lifecycle         string
 	lifecycleStart    time.Time
 	lifecycleDeadline time.Time
@@ -78,11 +89,27 @@ type Model struct {
 	viewCancel        context.CancelFunc
 }
 
+// Options controls terminal presentation choices.
+type Options struct {
+	Icons                 IconProfile
+	Themes                *ThemeCatalog
+	PreferredColorProfile colorprofile.Profile
+	ColorLocked           bool
+}
+
 // New creates a root model for one selected Syncthing instance.
-func New(parent context.Context, selected client) Model {
+func New(parent context.Context, selected client, options Options) Model {
 	ctx, cancel := context.WithCancel(parent)
-	helpBubble := help.New()
-	helpBubble.SetWidth(80)
+	if options.Themes != nil {
+		applyPalette(options.Themes.active.palette)
+	}
+	loadingSpinner := spinner.New(
+		spinner.WithSpinner(spinner.Dot),
+		spinner.WithStyle(defaultStyles.accent),
+	)
+	overviewFilter := textinput.New()
+	overviewFilter.Prompt = ""
+	overviewFilter.Placeholder = "folder or device"
 	return Model{
 		ctx:              ctx,
 		cancel:           cancel,
@@ -90,17 +117,27 @@ func New(parent context.Context, selected client) Model {
 		generation:       1,
 		hydrationID:      1,
 		loading:          true,
+		region:           focusMaster,
+		overviewFilter:   overviewFilter,
+		disclosures:      make(map[string]uint8),
 		width:            80,
 		height:           24,
 		conflicts:        newConflictState(),
-		helpBubble:       helpBubble,
+		loadingSpinner:   loadingSpinner,
+		icons:            newIconSet(options.Icons),
+		themes:           options.Themes,
+		preferredColor:   options.PreferredColorProfile,
+		colorLocked:      options.ColorLocked,
 		downloadProgress: make(map[string]map[string]transferProgress),
 	}
 }
 
 // Init begins hydration without blocking terminal input.
 func (m Model) Init() tea.Cmd {
-	return hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID)
+	return tea.Batch(
+		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
+		m.loadingSpinner.Tick,
+	)
 }
 
 // Update applies terminal input and asynchronous operation results.
@@ -108,12 +145,24 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := message.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.helpBubble.SetWidth(msg.Width)
+		m.overviewFilter.SetWidth(max(12, msg.Width/3))
 		m.resizeEditor()
 		m.resizeViewer()
 		return m, nil
 	case tea.KeyPressMsg:
 		return m.updateKey(msg)
+	case tea.MouseClickMsg:
+		return m.updateMouseClick(msg)
+	case ThemeReloadMsg:
+		m.reloadTheme()
+		return m, nil
+	case spinner.TickMsg:
+		if m.loading && m.updatedAt.IsZero() {
+			var command tea.Cmd
+			m.loadingSpinner, command = m.loadingSpinner.Update(msg)
+			return m, command
+		}
+		return m, nil
 	case hydrationMsg:
 		return m.updateHydration(msg)
 	case eventsMsg:
@@ -168,6 +217,9 @@ func (m Model) updateHydration(msg hydrationMsg) (tea.Model, tea.Cmd) {
 		m.online = false
 		m.stale = !m.updatedAt.IsZero()
 		m.err = msg.err
+		if m.updatedAt.IsZero() {
+			return m, nil
+		}
 		return m.scheduleReconcile(2 * time.Second)
 	}
 	m.snapshot = msg.snapshot
@@ -252,7 +304,7 @@ func (m Model) updateOperation(msg operationMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.operation = ""
-	m.confirm = nil
+	m.closeTaskSurface(surfaceConfirm)
 	if msg.err != nil {
 		m.err = msg.err
 		m.feedback = msg.name + " failed"
@@ -292,9 +344,13 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 		m.dirty = true
 		return m, nil
 	}
+	m.err = nil
 	m.loading = true
 	m.hydrationID++
-	return m, hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID)
+	return m, tea.Batch(
+		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
+		m.loadingSpinner.Tick,
+	)
 }
 
 func (m Model) scheduleReconcile(delay time.Duration) (Model, tea.Cmd) {
@@ -340,15 +396,23 @@ func (m *Model) moveSelection(delta int) {
 		return
 	}
 	if m.focus == foldersFocus {
-		m.folderID = moveFolder(m.snapshot.Config.Folders, m.folderID, delta)
+		m.folderID = moveFolder(m.filteredFolders(), m.folderID, delta)
 		return
 	}
-	m.deviceID = moveDevice(m.snapshot.Config.Devices, m.deviceID, delta)
+	m.deviceID = moveDevice(
+		m.filteredDevices(),
+		m.deviceID,
+		delta,
+	)
 }
 
 func (m *Model) keepSelections() {
-	m.folderID = moveFolder(m.snapshot.Config.Folders, m.folderID, 0)
-	m.deviceID = moveDevice(m.snapshot.Config.Devices, m.deviceID, 0)
+	m.folderID = moveFolder(m.filteredFolders(), m.folderID, 0)
+	m.deviceID = moveDevice(
+		m.filteredDevices(),
+		m.deviceID,
+		0,
+	)
 }
 
 func moveFolder(items []syncthing.Folder, selected string, delta int) string {

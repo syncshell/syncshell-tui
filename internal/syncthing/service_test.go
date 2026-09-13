@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 )
 
@@ -44,6 +45,43 @@ func TestShareFolderPreservesExistingMembersAndUnknownFields(t *testing.T) {
 		devices[1].(map[string]any)["deviceID"] != "REMOTE" {
 		t.Fatalf("shared devices = %#v", devices)
 	}
+}
+
+func TestCompleteConfigRoundTripUsesConfigEndpoint(t *testing.T) {
+	t.Parallel()
+	written := make(chan json.RawMessage, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path != "/rest/config" {
+			t.Errorf("config path = %q", request.URL.Path)
+		}
+		switch request.Method {
+		case http.MethodGet:
+			io.WriteString(response, `{"future":{"enabled":true}}`)
+		case http.MethodPut:
+			body, _ := io.ReadAll(request.Body)
+			written <- body
+			response.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer server.Close()
+	client := newTestClient(t, server.URL)
+	document, err := client.ConfigDocument(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := client.ReplaceConfigDocument(context.Background(), document); err != nil {
+		t.Fatal(err)
+	}
+	if !sameDocument(document, <-written) {
+		t.Fatalf("written config differs: %s", document)
+	}
+}
+
+func sameDocument(left, right json.RawMessage) bool {
+	var leftValue, rightValue any
+	return json.Unmarshal(left, &leftValue) == nil &&
+		json.Unmarshal(right, &rightValue) == nil &&
+		reflect.DeepEqual(leftValue, rightValue)
 }
 
 func TestIgnorePendingFolderPreservesOtherIgnoredOffers(t *testing.T) {

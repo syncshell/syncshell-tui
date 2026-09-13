@@ -46,6 +46,7 @@ type unignoredMsg struct {
 
 func (m Model) openIgnored() (Model, tea.Cmd) {
 	m.beginViewContext()
+	m.setTaskSurface(surfaceIgnored)
 	m.ignored = &ignoredState{loading: true, requestID: 1}
 	return m, m.loadIgnoredCmd()
 }
@@ -107,9 +108,9 @@ func (m Model) updateIgnored(msg ignoredMsg) (Model, tea.Cmd) {
 
 func (m Model) updateIgnoredKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
-	case "esc", "q":
+	case "esc":
 		m.closeViewContext()
-		m.ignored = nil
+		m.closeTaskSurface(surfaceIgnored)
 	case "up", "k":
 		m.ignored.selected = wrapIndex(m.ignored.selected-1, len(m.ignored.items))
 	case "down", "j":

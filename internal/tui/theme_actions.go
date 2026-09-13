@@ -1,0 +1,50 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+)
+
+func (m Model) openThemeMenu() Model {
+	if m.themes == nil {
+		return m
+	}
+	choices := m.themes.Choices()
+	entries := make([]actionEntry, 0, len(choices))
+	selected := m.themes.Selection()
+	index := 0
+	for choiceIndex, choice := range choices {
+		label := choice.Label
+		if choice.ID == selected {
+			label = "* " + label
+			index = choiceIndex
+		}
+		entries = append(entries, actionEntry{
+			label: label, action: "theme-select:" + choice.ID,
+		})
+	}
+	m.setTaskSurface(surfaceMenu)
+	m.menu = &actionMenu{title: "TUI theme", entries: entries, index: index}
+	return m
+}
+
+func (m Model) selectTUITheme(theme string) (Model, tea.Cmd) {
+	if m.themes == nil {
+		return m, nil
+	}
+	if err := m.themes.selectTheme(theme); err != nil {
+		m.err = err
+		return m, nil
+	}
+	m.loadingSpinner.Style = defaultStyles.accent
+	if !m.colorLocked && m.preferredColor > colorprofile.ASCII {
+		profile := m.preferredColor
+		return m, func() tea.Msg {
+			return tea.ColorProfileMsg{Profile: profile}
+		}
+	}
+	return m, nil
+}

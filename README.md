@@ -13,7 +13,7 @@ workflows without requiring a browser handoff.
 
 - Go 1.25 or newer for source builds
 - a running Syncthing instance with REST API access
-- a terminal that supports an alternate screen
+- a terminal at least 60 columns by 16 rows that supports an alternate screen
 
 ## Run
 
@@ -29,6 +29,40 @@ Select a local configuration explicitly when more than one exists:
 ```sh
 go run ./cmd/syncshell-tui -config /path/to/config.xml
 ```
+
+Choose portable Unicode icons, Nerd Font icons, or ASCII symbols explicitly:
+
+```sh
+go run ./cmd/syncshell-tui -icons nerd
+```
+
+The default is `unicode`. Font detection is intentionally not guessed.
+
+The default `auto` TUI theme uses semantic ANSI colors from the active
+terminal. On Omarchy this follows the current theme immediately because the
+theme switcher updates running terminal palettes. Choose a fixed shipped or
+user Omarchy palette without changing the desktop theme:
+
+```sh
+go run ./cmd/syncshell-tui -theme nord
+```
+
+Use `-theme terminal` to force the portable terminal palette. `Ctrl-P` ->
+`TUI theme` switches among Follow terminal / Omarchy, Terminal palette, and
+every discovered `colors.toml` theme for the current run. `SIGUSR2` is accepted
+as an OpenCode-compatible redraw hint; normal Omarchy following does not
+require a custom hook.
+
+Color output follows the standard `NO_COLOR` convention in `-color auto`
+mode. An explicit application choice overrides that environment default:
+
+```sh
+go run ./cmd/syncshell-tui -color always
+```
+
+The complete policy is `-color auto|always|never`. Choosing a theme from inside
+the TUI also counts as an explicit color choice unless `-color never` locked
+color off.
 
 Remote endpoints require an API key in a private regular file:
 
@@ -55,6 +89,17 @@ make build
 Release builds use the pinned Charm v2 dependencies in `go.mod`. GoReleaser
 produces checksummed Linux AMD64 and ARM64 archives from version tags.
 
+On Omarchy, launch a dedicated tiled terminal through the canonical TUI
+launcher so Hyprland applies its terminal rules:
+
+```sh
+omarchy launch or focus tui --app-id=org.omarchy.syncshell-tui \
+  "$(pwd)/bin/syncshell-tui" -icons nerd -color always
+```
+
+Using an arbitrary terminal app-id bypasses Omarchy's `TUI.*` and
+`org.omarchy.*` window matching and can produce inconsistent tiling behavior.
+
 The real-daemon checks reuse the two-peer disposable Web UI fixture. After it
 creates its marked runtime, run:
 
@@ -68,12 +113,20 @@ mutation or local-file test.
 
 ## Workflows
 
-The Overview tab displays compact folder/device lists and exact details for the
-selected item. Press `a` for contextual actions. Folder and device editors use
-the daemon's complete JSON resource documents so advanced and newly introduced
-fields are not discarded. Secret values are masked as `[unchanged]`. Press
-`Ctrl-S` to save or `Esc` to close; discarding a changed draft requires an
-explicit confirmation.
+Overview uses a Folders/Devices selector, a compact resource list, and details
+for the selected item. Press `h`/`l` or left/right to switch resource types,
+then `j`/`k` or up/down to move through the list. Press `/` before typing to
+filter locally and `a` for contextual actions. Folder and device editors use
+typed, tabbed forms while retaining the daemon's complete resource documents
+as private baselines, so unknown fields are not discarded. Sharing and ignore
+patterns live in the same forms. Secret values are masked as `[unchanged]`.
+Press `Ctrl-S` to save or `Esc` to close; discarding a changed draft requires
+an explicit confirmation.
+
+Settings uses the same tabs as Syncshell Web: General, GUI, Connections,
+Ignored Devices, and Ignored Folders. Advanced Configuration exposes typed
+sections for the full daemon configuration. Full-config saves re-read the
+daemon state first and refuse to overwrite a concurrent external change.
 
 The conflict tab discovers indexed Syncthing conflict names. Press `/` to
 filter, `s` to scan the selected directory, or `S` to scan every folder. Local
@@ -82,25 +135,43 @@ copy never replaces an existing original.
 
 The Notifications tab does not treat viewing as acknowledgement. Select a card
 and press `Enter` to acknowledge it or apply its specific action. Other cards
-remain pending.
+remain pending. Its parenthesized count uses the terminal's native success,
+warning, or danger color for the highest displayed severity.
 
-Press `g` for settings/defaults, bulk pause/resume and scans, ignored offers,
-recent changes, listener/discovery diagnostics, logs and log levels, usage
-report preview, support-bundle export, restart, shutdown, and supported
+Press `Ctrl-P` for settings/defaults, bulk pause/resume and scans, ignored
+offers, recent changes, listener/discovery diagnostics, logs and log levels,
+usage report preview, support-bundle export, restart, shutdown, and supported
 self-upgrades.
 
 ## Keyboard
 
 - `1`, `2`, `3`: switch tabs
-- `Tab`: switch folder/device focus
-- `j`, `k` or arrows: move selection
+- `Tab`, `Shift-Tab`: switch main workspaces forward or backward
+- `h`, `l` or left/right: move through horizontal choices
+- `j`, `k` or up/down: move through vertical choices
+- `Enter`: open details, toggle a checkbox/share, or edit the selected field
+- `Esc`: return one level
+- `/`: filter the current list
 - `p`: pause or resume the selected folder or remote device
 - `s`: scan the selected folder
 - `r`: refresh
 - `a`: actions for the selected folder, device, conflict, or notice
-- `g`: global actions
+- `Ctrl-P`: global commands
+- `Ctrl-S`: save the open form
+- `e`: edit an encryption password on a selected sharing row
 - `?`: contextual help
 - `q` or `Ctrl-C`: quit
+
+Mouse clicks cover main and form tabs, the Overview selector, resource rows,
+detail disclosures, and typed form controls. Every mouse route has a keyboard
+equivalent.
+
+Icons are font glyphs rather than embedded multicolor images. Syncshell colors
+them by semantic role: folders and time use yellow, healthy/local/LAN states
+use green, internet and information use cyan, relays and uploads use magenta,
+offline devices use muted text, and errors use red. Those roles follow the
+active terminal or fixed Omarchy palette. The Overview selector's `[` and `]`
+also use its yellow role.
 
 ## License
 

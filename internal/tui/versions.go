@@ -69,6 +69,7 @@ func (m Model) openVersions() (Model, tea.Cmd) {
 	toInput := textinput.New()
 	toInput.Prompt = ""
 	toInput.Placeholder = "YYYY-MM-DD"
+	m.setTaskSurface(surfaceVersions)
 	m.versions = &versionsState{
 		folderID: folder.ID, filter: filter, fromInput: fromInput, toInput: toInput,
 		selection: make(syncthing.RestoreSelection),
@@ -151,9 +152,9 @@ func (m Model) updateVersionsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 	}
 	switch message.String() {
-	case "esc", "q":
+	case "esc":
 		m.closeViewContext()
-		m.versions = nil
+		m.closeTaskSurface(surfaceVersions)
 	case "/":
 		state.inputMode = "path"
 		return m, state.filter.Focus()
@@ -327,7 +328,7 @@ func (m Model) updateVersionsRestored(msg versionsRestoredMsg) (Model, tea.Cmd) 
 	}
 	if len(msg.failures) == 0 {
 		m.closeViewContext()
-		m.versions = nil
+		m.closeTaskSurface(surfaceVersions)
 		m.feedback = "Selected versions restored"
 		return m.startHydration()
 	}

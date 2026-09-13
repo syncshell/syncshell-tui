@@ -13,24 +13,27 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
 )
 
 type fakeClient struct {
-	mu            sync.Mutex
-	snapshot      syncthing.Snapshot
-	pausedFolders []string
-	pausedDevices []string
-	scans         []string
-	resource      json.RawMessage
-	replacements  int
-	blockEvents   bool
-	eventActive   int
-	eventMaximum  int
-	eventStarted  chan struct{}
-	events        []syncthing.Event
-	eventErr      error
+	mu             sync.Mutex
+	snapshot       syncthing.Snapshot
+	pausedFolders  []string
+	pausedDevices  []string
+	scans          []string
+	resource       json.RawMessage
+	configDocument json.RawMessage
+	replacedConfig json.RawMessage
+	replacements   int
+	blockEvents    bool
+	eventActive    int
+	eventMaximum   int
+	eventStarted   chan struct{}
+	events         []syncthing.Event
+	eventErr       error
 }
 
 func (f *fakeClient) Endpoint() string   { return "http://127.0.0.1:8384" }
@@ -95,6 +98,22 @@ func (f *fakeClient) Browse(context.Context, string, string) ([]syncthing.Browse
 
 func (f *fakeClient) FileInfo(context.Context, string, string) (syncthing.FileInfo, error) {
 	return syncthing.FileInfo{}, nil
+}
+
+func (f *fakeClient) ConfigDocument(context.Context) (json.RawMessage, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.configDocument) == 0 {
+		return json.RawMessage(`{"folders":[],"devices":[],"options":{},"gui":{}}`), nil
+	}
+	return append(json.RawMessage(nil), f.configDocument...), nil
+}
+
+func (f *fakeClient) ReplaceConfigDocument(_ context.Context, document json.RawMessage) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.replacedConfig = append(json.RawMessage(nil), document...)
+	return nil
 }
 
 func (f *fakeClient) Resource(context.Context, syncthing.ResourceKind, string) (json.RawMessage, error) {
@@ -228,7 +247,7 @@ func (f *fakeClient) RestoreVersions(
 func TestSelectionSurvivesReorderedRefresh(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.folderID = "beta"
 	model.deviceID = "REMOTE"
 	model.snapshot = syncthing.Snapshot{
@@ -253,7 +272,7 @@ func TestSelectionSurvivesReorderedRefresh(t *testing.T) {
 func TestPauseCommandCapturesSelectedIdentity(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.online = true
 	model.loading = false
 	model.folderID = "alpha"
@@ -275,7 +294,7 @@ func TestPauseCommandCapturesSelectedIdentity(t *testing.T) {
 
 func TestLateHydrationIsIgnored(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.hydrationID = 4
 	updated, command := model.updateHydration(hydrationMsg{
 		generation: model.generation,
@@ -305,7 +324,8 @@ func TestEventCommandDetectsCursorGap(t *testing.T) {
 
 func TestInterruptQuitsWhileMenuIsOpen(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.surface = surfaceMenu
 	model.menu = &actionMenu{title: "Actions", entries: []actionEntry{{"One", "one"}}}
 	updated, command := model.updateKey(tea.KeyPressMsg(tea.Key{
 		Code: 'c', Mod: tea.ModCtrl,
@@ -321,9 +341,9 @@ func TestInterruptQuitsWhileMenuIsOpen(t *testing.T) {
 	}
 }
 
-func TestViewsExposeTabsAndSanitizeDaemonText(t *testing.T) {
+func TestShellExposesTabsAndSanitizesDaemonText(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.online = true
 	model.width = 80
@@ -338,8 +358,10 @@ func TestViewsExposeTabsAndSanitizeDaemonText(t *testing.T) {
 			"folder": {State: "idle"},
 		},
 	}
-	content := model.View().Content
-	for _, wanted := range []string{"Overview", "Resolve sync conflicts", "Notifications", "unsafe [31m name"} {
+	content := ansi.Strip(model.View().Content)
+	for _, wanted := range []string{
+		"OVERVIEW", "RESOLVE SYNC CONFLICTS", "NOTIFICATIONS", "unsafe [31m name",
+	} {
 		if !strings.Contains(content, wanted) {
 			t.Errorf("view does not contain %q:\n%s", wanted, content)
 		}
@@ -353,15 +375,15 @@ func keyPress(character rune) tea.KeyPressMsg {
 func TestEditorMasksAndRestoresSecrets(t *testing.T) {
 	t.Parallel()
 	baseline := json.RawMessage(`{"user":"me","password":"secret","nested":{"apiKey":"key"}}`)
-	display, err := displayJSON(baseline)
+	display, err := transformSecrets(baseline, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(display, "secret") || strings.Contains(display, `"key"`) ||
-		strings.Count(display, secretPlaceholder) != 2 {
+	if strings.Contains(string(display), "secret") || strings.Contains(string(display), `"key"`) ||
+		strings.Count(string(display), secretPlaceholder) != 2 {
 		t.Fatalf("masked display = %s", display)
 	}
-	restored, err := restoreSecrets([]byte(display), baseline)
+	restored, err := restoreSecrets(display, baseline)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,12 +408,12 @@ func TestConnectionFieldsChanged(t *testing.T) {
 func TestEditorRefusesConcurrentExternalChange(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{resource: json.RawMessage(`{"id":"alpha","label":"Original","path":"/data"}`)}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model, load := model.openResourceEditor(syncthing.ResourceFolder, "alpha", false)
 	loaded := load().(editorLoadedMsg)
 	model, _ = model.updateEditorLoaded(loaded)
-	model.editor.area.SetValue(`{"id":"alpha","label":"Mine","path":"/data"}`)
+	setFormField(t, model.editor.form, "label", "Mine")
 	client.mu.Lock()
 	client.resource = json.RawMessage(`{"id":"alpha","label":"External","path":"/data"}`)
 	client.mu.Unlock()
@@ -410,7 +432,7 @@ func TestEditorRefusesConcurrentExternalChange(t *testing.T) {
 
 func TestNarrowViewsKeepSelectionVisible(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.online = true
 	model.width = 80
@@ -469,17 +491,23 @@ func TestNarrowViewsKeepSelectionVisible(t *testing.T) {
 func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
-	model := New(context.Background(), client)
+	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model.online = true
+	model.surface = surfaceEditor
 	model.editor = newEditor("Edit")
 	model.editor.loading = false
-	model.editor.initialDisplay = ""
-	model.editor.area.Focus()
+	model.editor.ignoreFolderID = "folder"
+	form, err := newDocumentForm(*model.editor, json.RawMessage(`{"ignore":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	model.editor.form = form
+	form.update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
 	updated, _ := model.updateKey(keyPress('p'))
 	model = updated.(Model)
-	if model.editor.area.Value() != "p" {
-		t.Fatalf("editor value = %q", model.editor.area.Value())
+	if value := findFormField(t, form, "ignore").area.Value(); value != "p" {
+		t.Fatalf("editor value = %q", value)
 	}
 	client.mu.Lock()
 	defer client.mu.Unlock()
@@ -490,7 +518,7 @@ func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 
 func TestDownloadProgressEventUpdatesCurrentTransfer(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.applyEvents([]syncthing.Event{{
 		Type: "DownloadProgress",
 		Data: json.RawMessage(`{"folder":{"path":{"bytesDone":25,"bytesTotal":100}}}`),
@@ -503,7 +531,7 @@ func TestDownloadProgressEventUpdatesCurrentTransfer(t *testing.T) {
 
 func TestOpeningNotificationsDoesNotAcknowledgeThem(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.snapshot.Config.Options = json.RawMessage(
 		`{"unackedNotificationIDs":["firstNotification","secondNotification"]}`)
 	model.keepNoticeSelection()
@@ -519,7 +547,7 @@ func TestOpeningNotificationsDoesNotAcknowledgeThem(t *testing.T) {
 func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 	t.Parallel()
 	started := time.Now().Add(-time.Hour).Round(time.Second)
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.online = true
 	model.operation = "confirm restart"
@@ -547,7 +575,7 @@ func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 
 func TestLeavingConflictTabCancelsTabWork(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{})
+	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "folder"}}
 	updated, command := model.selectTab(conflictsTab)
