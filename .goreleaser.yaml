@@ -93,7 +93,7 @@ homebrew_casks:
     repository:
       owner: syncshell
       name: homebrew-tap
-      token: "{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}"
+      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
     skip_upload: true
 
 scoops:
@@ -104,7 +104,7 @@ scoops:
     repository:
       owner: syncshell
       name: scoop-bucket
-      token: "{{ envOrDefault "SCOOP_BUCKET_TOKEN" "" }}"
+      token: '{{ envOrDefault "SCOOP_BUCKET_TOKEN" "" }}'
     skip_upload: true
 
 aurs:
@@ -114,7 +114,7 @@ aurs:
     license: MPL-2.0
     maintainers:
       - Syncshell Authors
-    private_key: "{{ envOrDefault "AUR_KEY" "" }}"
+    private_key: '{{ envOrDefault "AUR_KEY" "" }}'
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui-bin.git
     skip_upload: true
 
