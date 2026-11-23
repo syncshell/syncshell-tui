@@ -22,7 +22,8 @@ func TestDiscoverCurrentConfigAndExplicitPrecedence(t *testing.T) {
 	t.Setenv("STHOMEDIR", "")
 	t.Setenv("XDG_STATE_HOME", "")
 	home := t.TempDir()
-	current := filepath.Join(home, ".local", "state", "syncthing", "config.xml")
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	current := filepath.Join(defaultConfigDir(runtime.GOOS, home, "", os.Getenv("LOCALAPPDATA")), "config.xml")
 	writeConfig(t, current, "127.0.0.1:8384", false)
 	target, err := Discover(context.Background(), DiscoveryOptions{Home: home,
 		SyncthingBinary: filepath.Join(home, "missing")})
