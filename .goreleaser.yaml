@@ -10,9 +10,22 @@ builds:
       - CGO_ENABLED=0
     goos:
       - linux
+      - darwin
+      - windows
+      - freebsd
     goarch:
       - amd64
       - arm64
+      - arm
+    goarm:
+      - "7"
+    ignore:
+      - goos: darwin
+        goarch: arm
+      - goos: windows
+        goarch: arm
+      - goos: freebsd
+        goarch: arm
     flags:
       - -trimpath
     ldflags:
@@ -25,8 +38,12 @@ archives:
       - syncshell-tui
     formats:
       - tar.gz
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
     name_template: >-
-      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}
     files:
       - LICENSE
       - README.md
@@ -49,6 +66,57 @@ nfpms:
     bindir: /usr/bin
     formats:
       - archlinux
+  - id: syncshell-tui-linux-packages
+    ids:
+      - syncshell-tui
+    package_name: syncshell-tui
+    vendor: Syncshell
+    homepage: https://syncshell.ai/
+    maintainer: Syncshell Authors
+    description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    bindir: /usr/bin
+    formats:
+      - deb
+      - rpm
+
+# The channels below publish to their own repositories. Uploads stay off while
+# this repository is private, because users could not download its release
+# assets. To enable one, create its repository or account, add the secret named
+# here to this repository, and remove its skip_upload line.
+
+homebrew_casks:
+  - name: syncshell-tui
+    homepage: https://syncshell.ai/
+    description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    repository:
+      owner: syncshell
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    skip_upload: true
+
+scoops:
+  - name: syncshell-tui
+    homepage: https://syncshell.ai/
+    description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    repository:
+      owner: syncshell
+      name: scoop-bucket
+      token: "{{ .Env.SCOOP_BUCKET_TOKEN }}"
+    skip_upload: true
+
+aurs:
+  - name: syncshell-tui-bin
+    homepage: https://syncshell.ai/
+    description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    maintainers:
+      - Syncshell Authors
+    private_key: "{{ .Env.AUR_KEY }}"
+    git_url: ssh://aur@aur.archlinux.org/syncshell-tui-bin.git
+    skip_upload: true
 
 changelog:
   sort: asc

@@ -1,0 +1,14 @@
+# Shared by the editor (nvim-lint) and manual runs of golangci-lint.
+version: "2"
+
+linters:
+  exclusions:
+    # Deferred Close, Remove, and print errors are not actionable on cleanup
+    # and read paths; writes check their final Close explicitly.
+    presets:
+      - std-error-handling
+    rules:
+      # Test HTTP handlers write canned responses; a failed write fails the test anyway.
+      - path: _test\.go
+        linters:
+          - errcheck
