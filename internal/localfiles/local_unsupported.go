@@ -9,7 +9,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/conflicts"
 )
 
 // Verify reports unavailable local actions on unverified platforms.

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -104,8 +105,8 @@ func (c *Client) RestoreVersions(
 	if err != nil {
 		return nil, failure(ErrorSchema, "restore versions", "could not encode restore selection", err)
 	}
-	err = c.request(c.longHTTP, ctx, http.MethodPost, "folder/versions",
-		url.Values{"folder": {folderID}}, body, true, &result)
+	err = c.request(ctx, c.longHTTP, http.MethodPost, "folder/versions",
+		url.Values{"folder": {folderID}}, body, &result)
 	return result, err
 }
 
@@ -150,9 +151,7 @@ func (c *Client) RecentChanges(ctx context.Context, limit int) ([]Event, error) 
 		"limit":   {strconv.Itoa(max(1, limit))},
 		"timeout": {"0"},
 	}, &events)
-	for left, right := 0, len(events)-1; left < right; left, right = left+1, right-1 {
-		events[left], events[right] = events[right], events[left]
-	}
+	slices.Reverse(events)
 	return events, err
 }
 

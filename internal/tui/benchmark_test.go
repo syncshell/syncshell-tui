@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func BenchmarkOverviewViewManyFolders(b *testing.B) {
@@ -26,8 +26,7 @@ func BenchmarkOverviewViewManyFolders(b *testing.B) {
 	}
 	model.folderID = "folder-0999"
 	b.ReportAllocs()
-	b.ResetTimer()
-	for range b.N {
+	for b.Loop() {
 		_ = model.View()
 	}
 }

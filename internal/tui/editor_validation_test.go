@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestValidateEditorFields(t *testing.T) {

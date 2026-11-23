@@ -10,7 +10,7 @@ import (
 
 func valueAtPath(document map[string]any, path string) (any, bool) {
 	var current any = document
-	for _, part := range strings.Split(path, ".") {
+	for part := range strings.SplitSeq(path, ".") {
 		switch value := current.(type) {
 		case map[string]any:
 			var ok bool

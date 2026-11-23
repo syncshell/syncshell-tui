@@ -1,8 +1,27 @@
 # Compatibility
 
 Syncshell TUI talks directly to the selected Syncthing REST and Event APIs.
-The initial release target is Syncthing 2.1.x on Linux, tested against two
+The initial release target is Syncthing 2.1.x, tested on Linux against two
 disposable Syncthing 2.1.3 peers.
+
+## Platforms
+
+Release builds cover Linux (amd64, arm64, armv7), macOS (amd64, arm64),
+Windows (amd64, arm64), and FreeBSD (amd64, arm64). Every platform keeps the
+full REST and event workflow set. Platform differences:
+
+| Feature                       | Linux | macOS | Windows | FreeBSD |
+| ----------------------------- | ----- | ----- | ------- | ------- |
+| Automatic config discovery    | yes   | yes   | yes     | yes     |
+| Local conflict restore/open   | yes   | no    | no      | no      |
+| Omarchy theme following       | yes   | no    | no      | no      |
+| `SIGUSR2` redraw hint         | yes   | yes   | no      | yes     |
+
+Discovery reads `STCONFDIR` and `STHOMEDIR` first, then Syncthing's default
+directory: `~/.local/state/syncthing` (or `$XDG_STATE_HOME/syncthing`),
+`~/Library/Application Support/Syncthing` on macOS, and
+`%LOCALAPPDATA%\Syncthing` on Windows. Windows protects the API-key file with
+its access control lists rather than file mode bits.
 
 ## Connection modes
 
@@ -38,8 +57,8 @@ a directory additionally requires `xdg-open` and a graphical session. Other
 platforms report these host actions as unavailable while retaining all REST
 workflows.
 
-Self-upgrade is shown only when the selected daemon reports an available
-upgrade. Package-managed Syncthing builds commonly disable self-upgrade.
+Syncshell does not check for or install Syncthing updates; the package manager
+or the Syncthing web GUI keeps that role.
 Restart and shutdown call only the selected daemon's API; they never install,
 enable, or control an operating-system service.
 
@@ -59,13 +78,13 @@ Nerd Font, while `-icons ascii` avoids non-ASCII glyphs. Syncshell does not try
 to detect the active terminal font.
 
 `-theme auto` is the default and emits semantic ANSI roles, allowing the
-terminal to own appearance. Omarchy is detected through `/etc/os-release` and
-its current state directory only to label the active choice and discover its
-fixed palettes. Shipped themes come from `/usr/share/omarchy/themes`; user
-themes come from `~/.config/omarchy/themes`. A theme must provide
-`colors.toml`. `-theme terminal` remains available on every operating system.
+terminal to own appearance on every operating system. Omarchy's current state
+is read only to label the active choice. Fixed themes are discovered from
+`/usr/share/omarchy/themes`, `~/.config/omarchy/themes`, and
+`~/.config/syncshell/themes`. The last location makes the same `colors.toml`
+format portable to other distributions.
 
-Named Omarchy themes use exact RGB values and paint the TUI background. They
+Named themes use exact RGB values and paint the complete TUI background. They
 work best in a true-color terminal and degrade through the terminal's color
 profile when fewer colors are available. Fixed themes do not change when the
 desktop theme changes. Auto mode follows live terminal palette changes and

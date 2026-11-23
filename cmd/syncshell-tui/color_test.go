@@ -26,7 +26,6 @@ func TestResolveColorPolicy(t *testing.T) {
 		{"never", "never", colorprofile.ASCII, true, true},
 	}
 	for _, test := range tests {
-		test := test
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			policy, err := resolveColorPolicy(test.value, environment)

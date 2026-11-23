@@ -13,7 +13,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"sync"
+	"slices"
 	"time"
 )
 
@@ -31,7 +31,7 @@ func (c *Client) DismissPending(
 		path = "cluster/pending/folders"
 		query.Set("folder", folderID)
 	}
-	return c.request(c.http, ctx, http.MethodDelete, path, query, nil, true, nil)
+	return c.request(ctx, c.http, http.MethodDelete, path, query, nil, nil)
 }
 
 // ClearErrors acknowledges all current daemon errors.
@@ -84,32 +84,20 @@ func (c *Client) patchNotificationOptions(
 
 // EnableWatchers enables native watching and acknowledges the watcher notice.
 func (c *Client) EnableWatchers(ctx context.Context, folders []Folder) BulkFailures {
-	failures := make(BulkFailures)
-	requests := make([]func() error, 0, len(folders))
-	var failureMu sync.Mutex
-	for _, folder := range folders {
-		if folder.FSWatcherEnabled {
-			continue
-		}
-		folder := folder
-		requests = append(requests, func() error {
+	unwatched := slices.DeleteFunc(slices.Clone(folders), func(folder Folder) bool {
+		return folder.FSWatcherEnabled
+	})
+	failures := applyBulk(unwatched, func(folder Folder) string { return folder.ID },
+		func(folder Folder) error {
 			interval := folder.RescanIntervalS
 			if interval > 0 {
 				interval = min(86400, interval*60)
 			}
-			err := c.patch(ctx, "config/folders/"+url.PathEscape(folder.ID), map[string]any{
+			return c.patch(ctx, "config/folders/"+url.PathEscape(folder.ID), map[string]any{
 				"fsWatcherEnabled": true,
 				"rescanIntervalS":  interval,
 			}, nil)
-			if err != nil {
-				failureMu.Lock()
-				failures[folder.ID] = err.Error()
-				failureMu.Unlock()
-			}
-			return err
 		})
-	}
-	_ = runRequests(requests, 4)
 	if len(failures) == 0 {
 		if err := c.AcknowledgeNotification(ctx, "fsWatcherNotification"); err != nil {
 			failures["notification"] = err.Error()
@@ -128,30 +116,14 @@ func (c *Client) IgnorePending(
 	label string,
 ) error {
 	if folderID != "" {
-		document, err := c.Resource(ctx, ResourceDevice, deviceID)
+		err := c.updateResource(ctx, ResourceDevice, deviceID, "ignore folder",
+			func(device map[string]any) bool {
+				ignored, _ := device["ignoredFolders"].([]any)
+				device["ignoredFolders"] = append(withoutEntry(ignored, "id", folderID),
+					map[string]any{"id": folderID, "label": label, "time": time.Now().UTC()})
+				return true
+			})
 		if err != nil {
-			return err
-		}
-		var device map[string]any
-		if err := json.Unmarshal(document, &device); err != nil {
-			return failure(ErrorSchema, "ignore folder", "device response is invalid", err)
-		}
-		ignored, _ := device["ignoredFolders"].([]any)
-		filtered := ignored[:0]
-		for _, value := range ignored {
-			entry, _ := value.(map[string]any)
-			if entry["id"] != folderID {
-				filtered = append(filtered, value)
-			}
-		}
-		device["ignoredFolders"] = append(filtered, map[string]any{
-			"id": folderID, "label": label, "time": time.Now().UTC(),
-		})
-		updated, err := json.Marshal(device)
-		if err != nil {
-			return failure(ErrorSchema, "ignore folder", "could not encode device", err)
-		}
-		if err := c.ReplaceResource(ctx, ResourceDevice, deviceID, updated); err != nil {
 			return err
 		}
 		return c.DismissPending(ctx, deviceID, folderID)
@@ -161,13 +133,6 @@ func (c *Client) IgnorePending(
 		return err
 	}
 	ignored, _ := config["remoteIgnoredDevices"].([]any)
-	filtered := ignored[:0]
-	for _, value := range ignored {
-		entry, _ := value.(map[string]any)
-		if entry["deviceID"] != deviceID {
-			filtered = append(filtered, value)
-		}
-	}
 	entry := map[string]any{
 		"deviceID": deviceID,
 		"name":     name,
@@ -175,7 +140,7 @@ func (c *Client) IgnorePending(
 		"time":     time.Now().UTC(),
 	}
 	if err := c.patch(ctx, "config", map[string]any{
-		"remoteIgnoredDevices": append(filtered, entry),
+		"remoteIgnoredDevices": append(withoutEntry(ignored, "deviceID", deviceID), entry),
 	}, nil); err != nil {
 		return err
 	}
@@ -188,40 +153,28 @@ func (c *Client) ShareFolder(
 	folderID string,
 	deviceID string,
 ) error {
-	document, err := c.Resource(ctx, ResourceFolder, folderID)
-	if err != nil {
-		return err
-	}
-	var folder map[string]any
-	if err := json.Unmarshal(document, &folder); err != nil {
-		return failure(ErrorSchema, "share folder", "folder response is invalid", err)
-	}
-	devices, _ := folder["devices"].([]any)
-	for _, value := range devices {
-		entry, _ := value.(map[string]any)
-		if entry["deviceID"] == deviceID {
-			return nil
-		}
-	}
-	folder["devices"] = append(devices, map[string]any{"deviceID": deviceID})
-	updated, err := json.Marshal(folder)
-	if err != nil {
-		return failure(ErrorSchema, "share folder", "could not encode folder", err)
-	}
-	return c.ReplaceResource(ctx, ResourceFolder, folderID, updated)
+	return c.updateResource(ctx, ResourceFolder, folderID, "share folder",
+		func(folder map[string]any) bool {
+			devices, _ := folder["devices"].([]any)
+			for _, value := range devices {
+				entry, _ := value.(map[string]any)
+				if entry["deviceID"] == deviceID {
+					return false
+				}
+			}
+			folder["devices"] = append(devices, map[string]any{"deviceID": deviceID})
+			return true
+		})
 }
 
-// SystemAction requests restart, shutdown, or self-upgrade.
-func (c *Client) SystemAction(ctx context.Context, action string) error {
-	switch action {
-	case "restart", "shutdown":
-		return c.post(ctx, "system/"+action, nil, nil, nil)
-	case "upgrade":
-		return c.request(c.longHTTP, ctx, http.MethodPost,
-			"system/upgrade", nil, nil, true, nil)
-	default:
-		return failure(ErrorConfig, "system action", "system action is invalid", nil)
-	}
+// Restart asks the daemon to restart.
+func (c *Client) Restart(ctx context.Context) error {
+	return c.post(ctx, "system/restart", nil, nil, nil)
+}
+
+// Shutdown asks the daemon to exit.
+func (c *Client) Shutdown(ctx context.Context) error {
+	return c.post(ctx, "system/shutdown", nil, nil, nil)
 }
 
 // Logs reads daemon log entries since the supplied timestamp.
@@ -284,51 +237,54 @@ func (c *Client) SaveSupportBundle(ctx context.Context, path string) error {
 	if err != nil {
 		return failure(ErrorConfig, "support bundle", "output path is invalid", err)
 	}
-	directory := filepath.Dir(absolute)
-	temporary, err := os.CreateTemp(directory, ".syncshell-support-*.tmp")
+	temporary, err := os.CreateTemp(filepath.Dir(absolute), ".syncshell-support-*.tmp")
 	if err != nil {
 		return failure(ErrorConfig, "support bundle", "could not create output file", err)
 	}
-	temporaryPath := temporary.Name()
-	defer os.Remove(temporaryPath)
-	if err := temporary.Chmod(0o600); err != nil {
-		temporary.Close()
-		return failure(ErrorConfig, "support bundle", "could not protect output file", err)
-	}
-	request, err := c.newRequest(ctx, http.MethodGet, "debug/support", nil, nil, true)
-	if err != nil {
-		temporary.Close()
+	defer os.Remove(temporary.Name())
+	if err := c.downloadSupportBundle(ctx, temporary); err != nil {
 		return err
 	}
-	response, err := c.longHTTP.Do(request)
-	if err != nil {
-		temporary.Close()
-		return classifyNetwork("support bundle", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		temporary.Close()
-		return c.responseError("support bundle", response)
-	}
-	written, copyErr := io.Copy(temporary,
-		io.LimitReader(response.Body, maxSupportBundleBytes+1))
-	if copyErr == nil && written > maxSupportBundleBytes {
-		copyErr = errors.New("support bundle is too large")
-	}
-	if copyErr == nil {
-		copyErr = temporary.Sync()
-	}
-	if closeErr := temporary.Close(); copyErr == nil {
-		copyErr = closeErr
-	}
-	if copyErr != nil {
-		return failure(ErrorHTTP, "support bundle", "could not save support bundle", copyErr)
-	}
-	if err := os.Link(temporaryPath, absolute); err != nil {
+	// Link fails on an existing name, which rename would silently replace.
+	if err := os.Link(temporary.Name(), absolute); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return failure(ErrorConfig, "support bundle", "output file already exists", err)
 		}
 		return failure(ErrorConfig, "support bundle", "could not finalize support bundle", err)
+	}
+	return nil
+}
+
+// downloadSupportBundle fills and always closes file.
+func (c *Client) downloadSupportBundle(ctx context.Context, file *os.File) error {
+	defer file.Close()
+	if err := file.Chmod(0o600); err != nil {
+		return failure(ErrorConfig, "support bundle", "could not protect output file", err)
+	}
+	request, err := c.newRequest(ctx, http.MethodGet, "debug/support", nil, nil)
+	if err != nil {
+		return err
+	}
+	response, err := c.longHTTP.Do(request)
+	if err != nil {
+		return classifyNetwork("support bundle", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return c.responseError("support bundle", response)
+	}
+	written, err := io.Copy(file, io.LimitReader(response.Body, maxSupportBundleBytes+1))
+	if err == nil && written > maxSupportBundleBytes {
+		err = errors.New("support bundle is too large")
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	if err == nil {
+		err = file.Close()
+	}
+	if err != nil {
+		return failure(ErrorHTTP, "support bundle", "could not save support bundle", err)
 	}
 	return nil
 }

@@ -7,11 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -201,7 +205,7 @@ func TestSaveSupportBundleIsPrivateAndDoesNotReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0o600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
 		t.Fatalf("support bundle permissions = %#v, %v", info, err)
 	}
 	if err := client.SaveSupportBundle(context.Background(), path); err == nil {
@@ -213,16 +217,16 @@ func TestSaveSupportBundleIsPrivateAndDoesNotReplace(t *testing.T) {
 	}
 }
 
-func TestRunRequestsBoundsConcurrency(t *testing.T) {
+func TestRunBoundedLimitsConcurrency(t *testing.T) {
 	t.Parallel()
 	const limit = 4
 	started := make(chan struct{}, 20)
 	release := make(chan struct{})
 	var active atomic.Int64
 	var maximum atomic.Int64
-	requests := make([]func() error, 20)
+	requests := make([]func(), 20)
 	for index := range requests {
-		requests[index] = func() error {
+		requests[index] = func() {
 			current := active.Add(1)
 			for {
 				previous := maximum.Load()
@@ -233,12 +237,11 @@ func TestRunRequestsBoundsConcurrency(t *testing.T) {
 			started <- struct{}{}
 			<-release
 			active.Add(-1)
-			return nil
 		}
 	}
 	done := make(chan struct{})
 	go func() {
-		runRequests(requests, limit)
+		runBounded(len(requests), limit, func(index int) { requests[index]() })
 		close(done)
 	}()
 	for range limit {
@@ -356,20 +359,19 @@ func TestSystemActionsUseExplicitPOSTEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	for _, action := range []string{"restart", "shutdown", "upgrade"} {
-		if err := client.SystemAction(context.Background(), action); err != nil {
+	for _, action := range []func(context.Context) error{
+		client.Restart, client.Shutdown,
+	} {
+		if err := action(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, expected := range []string{
-		"/rest/system/restart", "/rest/system/shutdown", "/rest/system/upgrade",
+		"/rest/system/restart", "/rest/system/shutdown",
 	} {
 		if actual := <-paths; actual != expected {
 			t.Fatalf("action path = %q, want %q", actual, expected)
 		}
-	}
-	if err := client.SystemAction(context.Background(), "reset"); err == nil {
-		t.Fatal("unsupported system action was accepted")
 	}
 }
 
@@ -401,4 +403,42 @@ func snapshotServer(t *testing.T, deviceID string) *httptest.Server {
 
 func fmtJSON(writer io.Writer, value any) {
 	_ = json.NewEncoder(writer).Encode(value)
+}
+
+func TestTransportFailureClassification(t *testing.T) {
+	t.Parallel()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	listener.Close()
+	// A request URL naming TLS must not turn a refused connection into a TLS failure.
+	refused, err := NewClient(Target{Endpoint: "http://" + address + "/tls-certificate"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer refused.Close()
+	var requestError *Error
+	err = refused.get(context.Background(), "db/status", url.Values{"folder": {"tls"}}, nil)
+	if !errors.As(err, &requestError) || requestError.Kind != ErrorConnection {
+		t.Fatalf("refused connection error = %#v", err)
+	}
+
+	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		response.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	unverified, err := NewClient(Target{Endpoint: server.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unverified.Close()
+	err = unverified.get(context.Background(), "system/status", nil, nil)
+	if !errors.As(err, &requestError) || requestError.Kind != ErrorTLS {
+		t.Fatalf("unverified certificate error = %#v", err)
+	}
+	if !isTLSFailure(fmt.Errorf("%w: peer certificate mismatch", errPinnedCertificate)) {
+		t.Fatal("pin rejection was not classified as a TLS failure")
+	}
 }

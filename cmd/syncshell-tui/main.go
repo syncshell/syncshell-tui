@@ -1,6 +1,7 @@
 // Copyright (C) 2026 The Syncshell Authors.
 // SPDX-License-Identifier: MPL-2.0
 
+// Command syncshell-tui is a terminal control surface for a Syncthing daemon.
 package main
 
 import (
@@ -15,8 +16,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
-	"github.com/omarchy-QOL/syncshell-tui/internal/tui"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/tui"
 )
 
 var version = "dev"
@@ -30,44 +31,64 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, args []string, input io.Reader, output, errorOutput io.Writer) error {
+// options holds the parsed command line.
+type options struct {
+	discovery   syncthing.DiscoveryOptions
+	icons       string
+	color       string
+	theme       string
+	showVersion bool
+}
+
+func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	flags := flag.NewFlagSet("syncshell-tui", flag.ContinueOnError)
 	flags.SetOutput(errorOutput)
-	var options syncthing.DiscoveryOptions
-	flags.StringVar(&options.ConfigPath, "config", "", "path to Syncthing config.xml")
-	flags.StringVar(&options.Endpoint, "endpoint", "", "Syncthing GUI URL or Unix socket")
-	flags.StringVar(&options.CredentialFile, "api-key-file", "", "private file containing the API key")
-	flags.StringVar(&options.TLSCertificate, "tls-certificate", "", "pinned TLS certificate")
-	flags.StringVar(&options.ExpectedDeviceID, "expected-device-id", "", "required daemon device ID")
-	flags.BoolVar(&options.InsecureTLS, "insecure-tls", false, "disable TLS verification for this target")
-	iconProfileName := flags.String("icons", "unicode", "icon profile: unicode, nerd, or ascii")
-	colorMode := flags.String("color", "auto", "color mode: auto, always, or never")
-	themeName := flags.String("theme", tui.ThemeAuto,
-		"TUI theme: auto, terminal, or an Omarchy theme name")
-	showVersion := flags.Bool("version", false, "print version and exit")
+	var parsed options
+	discovery := &parsed.discovery
+	flags.StringVar(&discovery.ConfigPath, "config", "", "path to Syncthing config.xml")
+	flags.StringVar(&discovery.Endpoint, "endpoint", "", "Syncthing GUI URL or Unix socket")
+	flags.StringVar(&discovery.CredentialFile, "api-key-file", "", "private file containing the API key")
+	flags.StringVar(&discovery.TLSCertificate, "tls-certificate", "", "pinned TLS certificate")
+	flags.StringVar(&discovery.ExpectedDeviceID, "expected-device-id", "", "required daemon device ID")
+	flags.BoolVar(&discovery.InsecureTLS, "insecure-tls", false, "disable TLS verification for this target")
+	flags.StringVar(&parsed.icons, "icons", "unicode", "icon profile: unicode, nerd, or ascii")
+	flags.StringVar(&parsed.color, "color", "auto", "color mode: auto, always, or never")
+	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto or a discovered theme name")
+	flags.BoolVar(&parsed.showVersion, "version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
-		return err
+		return options{}, err
 	}
 	if flags.NArg() != 0 {
-		return errors.New("unexpected positional arguments")
+		return options{}, errors.New("unexpected positional arguments")
 	}
-	if *showVersion {
+	return parsed, nil
+}
+
+func run(ctx context.Context, args []string, input io.Reader, output, errorOutput io.Writer) error {
+	parsed, err := parseOptions(args, errorOutput)
+	if errors.Is(err, flag.ErrHelp) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if parsed.showVersion {
 		fmt.Fprintln(output, version)
 		return nil
 	}
-	iconProfile, err := tui.ParseIconProfile(*iconProfileName)
+	iconProfile, err := tui.ParseIconProfile(parsed.icons)
 	if err != nil {
 		return err
 	}
-	themes, err := tui.NewThemeCatalog(*themeName)
+	themes, err := tui.NewThemeCatalog(parsed.theme)
 	if err != nil {
 		return err
 	}
-	colorPolicy, err := resolveColorPolicy(*colorMode, os.Environ())
+	colorPolicy, err := resolveColorPolicy(parsed.color, os.Environ())
 	if err != nil {
 		return err
 	}
-	target, err := syncthing.Discover(ctx, options)
+	target, err := syncthing.Discover(ctx, parsed.discovery)
 	if err != nil {
 		return err
 	}
@@ -94,7 +115,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		programOptions...,
 	)
 	themeSignals := make(chan os.Signal, 1)
-	signal.Notify(themeSignals, syscall.SIGUSR2)
+	notifyThemeReload(themeSignals)
 	defer signal.Stop(themeSignals)
 	themeContext, cancelThemeRelay := context.WithCancel(ctx)
 	defer cancelThemeRelay()

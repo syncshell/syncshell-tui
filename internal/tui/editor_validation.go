@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 var unixPermissions = regexp.MustCompile(`^0?[0-7]{0,3}$`)

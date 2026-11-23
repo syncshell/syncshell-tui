@@ -1,4 +1,4 @@
-module github.com/omarchy-QOL/syncshell-tui
+module github.com/syncshell/syncshell-tui
 
 go 1.25.0
 

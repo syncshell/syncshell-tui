@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -44,6 +45,9 @@ func TestDiscoverCurrentConfigAndExplicitPrecedence(t *testing.T) {
 }
 
 func TestDiscoverRejectsUnprotectedCredential(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows protects files with ACLs, not mode bits")
+	}
 	credential := filepath.Join(t.TempDir(), "credential")
 	if err := os.WriteFile(credential, []byte(testAPIKey), 0o644); err != nil {
 		t.Fatal(err)
@@ -93,13 +97,16 @@ func TestNormalizeEndpoint(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			endpoint, socket, local, err := normalizeEndpoint(test.value, test.tls)
+			if test.socket != "" && runtime.GOOS == "windows" {
+				t.Skip("Unix socket paths are POSIX paths")
+			}
+			got, err := normalizeEndpoint(test.value, test.tls)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if endpoint != test.endpoint || socket != test.socket || local != test.local {
+			if got.url != test.endpoint || got.socket != test.socket || got.local != test.local {
 				t.Fatalf("got (%q, %q, %t), want (%q, %q, %t)",
-					endpoint, socket, local, test.endpoint, test.socket, test.local)
+					got.url, got.socket, got.local, test.endpoint, test.socket, test.local)
 			}
 		})
 	}
@@ -113,7 +120,7 @@ func TestNormalizeEndpointRejectsUnsafeURLParts(t *testing.T) {
 		"https://example.test/%2e%2e/syncthing",
 		"https://example.test/syncthing?key=value",
 	} {
-		if _, _, _, err := normalizeEndpoint(value, false); err == nil {
+		if _, err := normalizeEndpoint(value, false); err == nil {
 			t.Errorf("accepted unsafe endpoint %q", value)
 		}
 	}
@@ -177,5 +184,25 @@ func writeConfig(t *testing.T, path, address string, tls bool) {
 		tls, address, testAPIKey)
 	if err := os.WriteFile(path, []byte(contents), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestDefaultConfigDirFollowsSyncthingPerPlatform(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		goos, home, stateHome, localAppData, want string
+	}{
+		{"linux", "/home/u", "", "", filepath.Join("/home/u", ".local", "state", "syncthing")},
+		{"linux", "/home/u", "/state", "", filepath.Join("/state", "syncthing")},
+		{"freebsd", "/home/u", "", "", filepath.Join("/home/u", ".local", "state", "syncthing")},
+		{"darwin", "/Users/u", "/ignored", "", filepath.Join("/Users/u", "Library", "Application Support", "Syncthing")},
+		{"windows", `C:\Users\u`, "", `C:\Users\u\AppData\Local`, filepath.Join(`C:\Users\u\AppData\Local`, "Syncthing")},
+		{"windows", `C:\Users\u`, "", "", ""},
+		{"darwin", "", "", "", ""},
+	} {
+		if got := defaultConfigDir(test.goos, test.home, test.stateHome, test.localAppData); got != test.want {
+			t.Errorf("%s home=%q state=%q appdata=%q = %q, want %q",
+				test.goos, test.home, test.stateHome, test.localAppData, got, test.want)
+		}
 	}
 }

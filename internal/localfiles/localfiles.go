@@ -7,7 +7,7 @@ package localfiles
 import (
 	"context"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 // Instance is the narrow daemon identity needed for host verification.

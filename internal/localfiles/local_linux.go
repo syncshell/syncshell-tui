@@ -20,7 +20,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/conflicts"
 	"golang.org/x/sys/unix"
 )
 
@@ -101,8 +101,10 @@ func Restore(root, home string, group conflicts.Group, file conflicts.File) erro
 	if status.Mode&unix.S_IFMT != unix.S_IFREG {
 		return errors.New("local actions require a regular file without symlinks")
 	}
-	if status.Size != file.Bytes || status.Mtim.Sec != file.Modified.Unix() ||
-		status.Mtim.Nsec != int64(file.Modified.Nanosecond()) {
+	// Timespec.Unix widens the fields, which are 32-bit on some architectures.
+	seconds, nanoseconds := status.Mtim.Unix()
+	if status.Size != file.Bytes || seconds != file.Modified.Unix() ||
+		nanoseconds != int64(file.Modified.Nanosecond()) {
 		return errors.New("the conflict file changed; recheck before restoring")
 	}
 	if err := unix.Renameat2(fd, filepath.Base(conflict), fd,
@@ -158,7 +160,7 @@ func openDirectory(root, relative string) (int, error) {
 	if err != nil {
 		return -1, err
 	}
-	for _, part := range strings.Split(filepath.Join(root, relative), "/") {
+	for part := range strings.SplitSeq(filepath.Join(root, relative), "/") {
 		if part == "" || part == "." {
 			continue
 		}
@@ -180,7 +182,7 @@ func localProcess(host string, port int) bool {
 func localUnixProcess(path string) bool {
 	data, _ := os.ReadFile("/proc/net/unix")
 	sockets := make(map[string]bool)
-	for _, line := range strings.Split(string(data), "\n") {
+	for line := range strings.SplitSeq(string(data), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) >= 8 && fields[len(fields)-1] == path {
 			sockets["socket:["+fields[6]+"]"] = true
@@ -207,7 +209,7 @@ func listeningSockets(host string, port int) map[string]bool {
 	sockets := make(map[string]bool)
 	for _, table := range []string{"/proc/net/tcp", "/proc/net/tcp6"} {
 		data, _ := os.ReadFile(table)
-		for _, line := range strings.Split(string(data), "\n") {
+		for line := range strings.SplitSeq(string(data), "\n") {
 			fields := strings.Fields(line)
 			if len(fields) < 10 || fields[3] != "0A" {
 				continue

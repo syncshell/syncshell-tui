@@ -40,18 +40,18 @@ The default is `unicode`. Font detection is intentionally not guessed.
 
 The default `auto` TUI theme uses semantic ANSI colors from the active
 terminal. On Omarchy this follows the current theme immediately because the
-theme switcher updates running terminal palettes. Choose a fixed shipped or
-user Omarchy palette without changing the desktop theme:
+theme switcher updates running terminal palettes. Choose a fixed discovered
+palette without changing the desktop theme:
 
 ```sh
 go run ./cmd/syncshell-tui -theme nord
 ```
 
-Use `-theme terminal` to force the portable terminal palette. `Ctrl-P` ->
-`TUI theme` switches among Follow terminal / Omarchy, Terminal palette, and
-every discovered `colors.toml` theme for the current run. `SIGUSR2` is accepted
-as an OpenCode-compatible redraw hint; normal Omarchy following does not
-require a custom hook.
+`Ctrl-P` -> `TUI theme` switches between Follow terminal and every discovered
+`colors.toml` theme for the current run. Themes may live in Omarchy's stock or
+user directories, or in `~/.config/syncshell/themes/<name>/colors.toml` on any
+distribution. `SIGUSR2` is accepted as an OpenCode-compatible redraw hint;
+normal Omarchy following does not require a custom hook.
 
 Color output follows the standard `NO_COLOR` convention in `-color auto`
 mode. An explicit application choice overrides that environment default:
@@ -140,8 +140,8 @@ warning, or danger color for the highest displayed severity.
 
 Press `Ctrl-P` for settings/defaults, bulk pause/resume and scans, ignored
 offers, recent changes, listener/discovery diagnostics, logs and log levels,
-usage report preview, support-bundle export, restart, shutdown, and supported
-self-upgrades.
+usage report preview, support-bundle export, restart, and shutdown. Syncthing
+updates stay with your package manager or the Syncthing web GUI.
 
 ## Keyboard
 
@@ -160,7 +160,7 @@ self-upgrades.
 - `Ctrl-S`: save the open form
 - `e`: edit an encryption password on a selected sharing row
 - `?`: contextual help
-- `q` or `Ctrl-C`: quit
+- `q` or `Ctrl-C`: quit, after confirming any unsaved form changes
 
 Mouse clicks cover main and form tabs, the Overview selector, resource rows,
 detail disclosures, and typed form controls. Every mouse route has a keyboard

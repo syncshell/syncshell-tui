@@ -1,6 +1,8 @@
 // Copyright (C) 2026 The Syncshell Authors.
 // SPDX-License-Identifier: MPL-2.0
 
+// Package syncthing is a client for one selected Syncthing daemon: discovery,
+// authenticated transport, state hydration, and configuration writes.
 package syncthing
 
 import (
@@ -19,7 +21,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -29,14 +30,11 @@ const maxResponseBytes = 32 << 20
 
 // Client owns authenticated transport to one selected Syncthing instance.
 type Client struct {
-	target              Target
-	http                *http.Client
-	eventHTTP           *http.Client
-	longHTTP            *http.Client
-	base                string
-	rateMu              sync.Mutex
-	previousTotals      ConnectionTotals
-	previousConnections map[string]Connection
+	target    Target
+	http      *http.Client
+	eventHTTP *http.Client
+	longHTTP  *http.Client
+	base      string
 }
 
 // String returns only nonsecret client identity.
@@ -47,6 +45,32 @@ func (c *Client) GoString() string { return c.String() }
 
 // NewClient creates a bounded long-lived transport for target.
 func NewClient(target Target) (*Client, error) {
+	transport, base, err := newTransport(target)
+	if err != nil {
+		return nil, err
+	}
+	origin, err := url.Parse(base)
+	if err != nil {
+		return nil, failure(ErrorConfig, "client", "Syncthing endpoint is invalid", err)
+	}
+	checkRedirect := sameOriginRedirects(origin)
+	newHTTP := func(timeout time.Duration) *http.Client {
+		return &http.Client{
+			Transport:     transport,
+			Timeout:       timeout,
+			CheckRedirect: checkRedirect,
+		}
+	}
+	return &Client{
+		target:    target,
+		http:      newHTTP(20 * time.Second),
+		eventHTTP: newHTTP(70 * time.Second),
+		longHTTP:  newHTTP(5 * time.Minute),
+		base:      strings.TrimRight(base, "/"),
+	}, nil
+}
+
+func newTransport(target Target) (*http.Transport, string, error) {
 	dialer := &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
@@ -72,14 +96,14 @@ func NewClient(target Target) (*Client, error) {
 	}
 	tlsConfig, err := targetTLSConfig(target)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	transport.TLSClientConfig = tlsConfig
-	origin, err := url.Parse(base)
-	if err != nil {
-		return nil, failure(ErrorConfig, "client", "Syncthing endpoint is invalid", err)
-	}
-	checkRedirect := func(request *http.Request, via []*http.Request) error {
+	return transport, base, nil
+}
+
+func sameOriginRedirects(origin *url.URL) func(*http.Request, []*http.Request) error {
+	return func(request *http.Request, via []*http.Request) error {
 		if request.URL.Scheme != origin.Scheme || request.URL.Host != origin.Host {
 			return errors.New("cross-origin redirect rejected")
 		}
@@ -93,25 +117,6 @@ func NewClient(target Target) (*Client, error) {
 		}
 		return nil
 	}
-	return &Client{
-		target: target,
-		http: &http.Client{
-			Transport:     transport,
-			Timeout:       20 * time.Second,
-			CheckRedirect: checkRedirect,
-		},
-		eventHTTP: &http.Client{
-			Transport:     transport,
-			Timeout:       70 * time.Second,
-			CheckRedirect: checkRedirect,
-		},
-		longHTTP: &http.Client{
-			Transport:     transport,
-			Timeout:       5 * time.Minute,
-			CheckRedirect: checkRedirect,
-		},
-		base: strings.TrimRight(base, "/"),
-	}, nil
 }
 
 func targetTLSConfig(target Target) (*tls.Config, error) {
@@ -126,7 +131,11 @@ func targetTLSConfig(target Target) (*tls.Config, error) {
 	if target.tlsCertificate == "" {
 		return &tls.Config{MinVersion: tls.VersionTLS12}, nil
 	}
-	contents, err := os.ReadFile(target.tlsCertificate)
+	return pinnedTLSConfig(target.tlsCertificate)
+}
+
+func pinnedTLSConfig(path string) (*tls.Config, error) {
+	contents, err := os.ReadFile(path)
 	if err != nil {
 		return nil, failure(ErrorTLS, "tls", "could not read TLS certificate", err)
 	}
@@ -140,19 +149,21 @@ func targetTLSConfig(target Target) (*tls.Config, error) {
 	}
 	expected := sha256.Sum256(certificate.Raw)
 	return &tls.Config{
+		// Trust comes from the pin in VerifyConnection, not from a CA chain.
 		InsecureSkipVerify: true,
 		MinVersion:         tls.VersionTLS12,
 		VerifyConnection: func(state tls.ConnectionState) error {
 			if len(state.PeerCertificates) == 0 {
-				return errors.New("peer certificate missing")
+				return fmt.Errorf("%w: peer certificate missing", errPinnedCertificate)
 			}
 			actual := sha256.Sum256(state.PeerCertificates[0].Raw)
 			if subtle.ConstantTimeCompare(actual[:], expected[:]) != 1 {
-				return errors.New("peer certificate mismatch")
+				return fmt.Errorf("%w: peer certificate mismatch", errPinnedCertificate)
 			}
 			now := time.Now()
 			if now.Before(certificate.NotBefore) || now.After(certificate.NotAfter) {
-				return errors.New("peer certificate is outside its validity period")
+				return fmt.Errorf("%w: peer certificate is outside its validity period",
+					errPinnedCertificate)
 			}
 			return nil
 		},
@@ -182,53 +193,23 @@ func (c *Client) SystemPaths(ctx context.Context) (SystemPaths, error) {
 	return paths, err
 }
 
-// Hydrate reads the complete state needed for the overview and notices.
-func (c *Client) Hydrate(ctx context.Context) (Snapshot, error) {
-	var snapshot Snapshot
-	cursor, err := c.EventCursor(ctx)
-	if err != nil {
-		return Snapshot{}, err
-	}
-	snapshot.Cursor = cursor
-	if err := c.hydrateBase(ctx, &snapshot); err != nil {
-		return Snapshot{}, err
-	}
-	c.hydrateFolderStatus(ctx, &snapshot)
-	c.hydrateCompletions(ctx, &snapshot)
-	snapshot.Rates, snapshot.ConnectionRates = c.transferRates(snapshot.Connections)
-	sort.Strings(snapshot.Warnings)
-	return snapshot, nil
-}
-
-func runRequests(requests []func() error, limit int) []error {
-	errorsByRequest := make([]error, len(requests))
+// runBounded calls work for every index below count, at most limit at a time,
+// and returns once all calls have finished.
+func runBounded(count, limit int, work func(index int)) {
 	jobs := make(chan int)
 	var wait sync.WaitGroup
-	workers := min(limit, len(requests))
-	wait.Add(workers)
-	for range workers {
-		go func() {
-			defer wait.Done()
+	for range min(limit, count) {
+		wait.Go(func() {
 			for index := range jobs {
-				errorsByRequest[index] = requests[index]()
+				work(index)
 			}
-		}()
+		})
 	}
-	for index := range requests {
+	for index := range count {
 		jobs <- index
 	}
 	close(jobs)
 	wait.Wait()
-	return errorsByRequest
-}
-
-func firstRequiredError(errs []error) error {
-	for _, err := range errs {
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 // SetFolderPaused changes only one folder's paused field.
@@ -252,7 +233,7 @@ func (c *Client) Scan(ctx context.Context, folderID, subdirectory string) error 
 	if subdirectory != "" {
 		query.Set("sub", subdirectory)
 	}
-	return c.request(c.longHTTP, ctx, http.MethodPost, "db/scan", query, nil, true, nil)
+	return c.request(ctx, c.longHTTP, http.MethodPost, "db/scan", query, nil, nil)
 }
 
 // EventCursor captures the newest event ID without consuming history.
@@ -281,12 +262,12 @@ func (c *Client) Events(
 		query.Set("events", strings.Join(types, ","))
 	}
 	var events []Event
-	err := c.request(c.eventHTTP, ctx, http.MethodGet, "events", query, nil, true, &events)
+	err := c.request(ctx, c.eventHTTP, http.MethodGet, "events", query, nil, &events)
 	return events, err
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, destination any) error {
-	return c.request(c.http, ctx, http.MethodGet, path, query, nil, true, destination)
+	return c.request(ctx, c.http, http.MethodGet, path, query, nil, destination)
 }
 
 func (c *Client) post(
@@ -319,20 +300,19 @@ func (c *Client) jsonRequest(
 			return failure(ErrorSchema, "request", "could not encode Syncthing request", err)
 		}
 	}
-	return c.request(c.http, ctx, method, path, query, body, true, destination)
+	return c.request(ctx, c.http, method, path, query, body, destination)
 }
 
 func (c *Client) request(
-	httpClient *http.Client,
 	ctx context.Context,
+	httpClient *http.Client,
 	method string,
 	path string,
 	query url.Values,
 	body []byte,
-	authenticated bool,
 	destination any,
 ) error {
-	request, err := c.newRequest(ctx, method, path, query, body, authenticated)
+	request, err := c.newRequest(ctx, method, path, query, body)
 	if err != nil {
 		return err
 	}
@@ -346,10 +326,6 @@ func (c *Client) doRequest(
 ) error {
 	response, err := httpClient.Do(request)
 	if err != nil {
-		lower := strings.ToLower(err.Error())
-		if strings.Contains(lower, "tls") || strings.Contains(lower, "certificate") {
-			return failure(ErrorTLS, "request", "Syncthing TLS verification failed", err)
-		}
 		return classifyNetwork("request", err)
 	}
 	defer response.Body.Close()
@@ -410,7 +386,7 @@ func (c *Client) rawRequest(
 	if !json.Valid(body) {
 		return failure(ErrorSchema, "request", "configuration JSON is invalid", nil)
 	}
-	return c.request(c.http, ctx, method, path, query, body, true, destination)
+	return c.request(ctx, c.http, method, path, query, body, destination)
 }
 
 func (c *Client) newRequest(
@@ -419,13 +395,12 @@ func (c *Client) newRequest(
 	path string,
 	query url.Values,
 	body []byte,
-	authenticated bool,
 ) (*http.Request, error) {
 	requestURL := c.base + "/rest/" + strings.TrimLeft(path, "/")
 	if len(query) > 0 {
 		requestURL += "?" + query.Encode()
 	}
-	return c.newRequestURL(ctx, method, requestURL, body, authenticated)
+	return c.newRequestURL(ctx, method, requestURL, body)
 }
 
 func (c *Client) newRequestURL(
@@ -433,7 +408,6 @@ func (c *Client) newRequestURL(
 	method string,
 	requestURL string,
 	body []byte,
-	authenticated bool,
 ) (*http.Request, error) {
 	request, err := http.NewRequestWithContext(ctx, method, requestURL, bytes.NewReader(body))
 	if err != nil {
@@ -443,8 +417,6 @@ func (c *Client) newRequestURL(
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	if authenticated {
-		request.Header.Set("X-API-Key", c.target.apiKey)
-	}
+	request.Header.Set("X-API-Key", c.target.apiKey)
 	return request, nil
 }

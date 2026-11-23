@@ -217,9 +217,6 @@ type Snapshot struct {
 	Cursor          int64
 	RestartRequired bool
 	Completion      map[string]map[string]Completion
-	Rates           TransferRates
-	ConnectionRates map[string]TransferRates
-	Upgrade         *UpgradeInfo
 	Warnings        []string
 	Discovery       map[string]DiscoveryEntry
 }

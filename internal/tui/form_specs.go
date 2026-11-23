@@ -5,10 +5,10 @@ package tui
 
 import (
 	"fmt"
-	"sort"
+	"slices"
 	"strings"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 type formTabSpec struct {
@@ -28,7 +28,7 @@ type formContext struct {
 func formSpecs(
 	editor editorState,
 	document map[string]any,
-	context formContext,
+	formCtx formContext,
 ) []formTabSpec {
 	if editor.ignoreFolderID != "" {
 		return []formTabSpec{{name: "Ignore Patterns", fields: []fieldSpec{{
@@ -40,14 +40,14 @@ func formSpecs(
 		return advancedFormSpecs(document)
 	}
 	if editor.settings {
-		return settingsFormSpecs(document, context)
+		return settingsFormSpecs(document, formCtx)
 	}
 	if editor.logLevels {
 		keys := make([]string, 0, len(document))
 		for key := range document {
 			keys = append(keys, key)
 		}
-		sort.Strings(keys)
+		slices.Sort(keys)
 		fields := make([]fieldSpec, 0, len(keys))
 		for _, key := range keys {
 			fields = append(fields, selectField(key, key,
@@ -57,12 +57,12 @@ func formSpecs(
 	}
 	if editor.resourceKind == syncthing.ResourceFolder ||
 		editor.section == syncthing.SectionDefaultFolder {
-		return folderFormSpecs(editor.section == syncthing.SectionDefaultFolder, context)
+		return folderFormSpecs(editor.section == syncthing.SectionDefaultFolder, formCtx)
 	}
 	if editor.resourceKind == syncthing.ResourceDevice ||
 		editor.section == syncthing.SectionDefaultDevice {
 		return deviceFormSpecs(editor.section == syncthing.SectionDefaultDevice,
-			document, context)
+			document, formCtx)
 	}
 	switch editor.section {
 	case syncthing.SectionOptions:
@@ -125,11 +125,11 @@ func scalarObjectFields(document map[string]any, key string) []fieldSpec {
 	return scalarFields(object, key)
 }
 
-func settingsFormSpecs(document map[string]any, context formContext) []formTabSpec {
+func settingsFormSpecs(document map[string]any, formCtx formContext) []formTabSpec {
 	self := -1
 	for index, value := range anySlice(document["devices"]) {
 		device, _ := value.(map[string]any)
-		if device["deviceID"] == context.myID {
+		if device["deviceID"] == formCtx.myID {
 			self = index
 			break
 		}
@@ -144,9 +144,9 @@ func settingsFormSpecs(document map[string]any, context formContext) []formTabSp
 			textFieldSpec(fmt.Sprintf("devices.%d.name", self), "Device Name"),
 		}, general...)
 	}
-	themeOptions := make([]fieldOption, 0, len(context.themes)+1)
+	themeOptions := make([]fieldOption, 0, len(formCtx.themes)+1)
 	seenThemes := make(map[string]bool)
-	for _, theme := range append(context.themes, fmt.Sprint(nestedValue(document, "gui", "theme"))) {
+	for _, theme := range append(formCtx.themes, fmt.Sprint(nestedValue(document, "gui", "theme"))) {
 		if theme != "" && !seenThemes[theme] {
 			seenThemes[theme] = true
 			themeOptions = append(themeOptions, fieldOption{value: theme, label: theme})
@@ -236,7 +236,7 @@ func nestedValue(document map[string]any, parts ...string) any {
 	return value
 }
 
-func folderFormSpecs(defaults bool, context formContext) []formTabSpec {
+func folderFormSpecs(defaults bool, formCtx formContext) []formTabSpec {
 	tabs := []formTabSpec{
 		{name: "General", fields: []fieldSpec{
 			textFieldSpec("label", "Folder Label"),
@@ -248,9 +248,9 @@ func folderFormSpecs(defaults bool, context formContext) []formTabSpec {
 		}},
 	}
 	if !defaults {
-		fields := make([]fieldSpec, 0, len(context.devices))
-		for _, device := range context.devices {
-			if device.DeviceID == context.myID {
+		fields := make([]fieldSpec, 0, len(formCtx.devices))
+		for _, device := range formCtx.devices {
+			if device.DeviceID == formCtx.myID {
 				continue
 			}
 			label := device.Name
@@ -262,7 +262,7 @@ func folderFormSpecs(defaults bool, context formContext) []formTabSpec {
 				label:    label,
 				kind:     fieldMembership,
 				memberID: device.DeviceID,
-				help:     "Enter toggles sharing; e edits the encryption password.",
+				help:     "Enter toggles sharing; e sets the encryption password of a shared device.",
 			})
 		}
 		tabs = append(tabs, formTabSpec{name: "Sharing", fields: fields})
@@ -293,9 +293,9 @@ func folderFormSpecs(defaults bool, context formContext) []formTabSpec {
 			kind: fieldText, showPath: "versioning.type",
 			showValues: []string{"external"}},
 	}})
-	if context.includeIgnores {
-		values := make([]any, len(context.ignorePatterns))
-		for index, pattern := range context.ignorePatterns {
+	if formCtx.includeIgnores {
+		values := make([]any, len(formCtx.ignorePatterns))
+		for index, pattern := range formCtx.ignorePatterns {
 			values[index] = pattern
 		}
 		tabs = append(tabs, formTabSpec{name: "Ignore Patterns", fields: []fieldSpec{{
@@ -332,7 +332,7 @@ func folderFormSpecs(defaults bool, context formContext) []formTabSpec {
 func deviceFormSpecs(
 	defaults bool,
 	document map[string]any,
-	context formContext,
+	formCtx formContext,
 ) []formTabSpec {
 	tabs := []formTabSpec{
 		{name: "General", fields: []fieldSpec{
@@ -341,10 +341,10 @@ func deviceFormSpecs(
 			textFieldSpec("group", "Device Group"),
 		}},
 	}
-	if !defaults && context.config != nil {
+	if !defaults && formCtx.config != nil {
 		deviceID, _ := document["deviceID"].(string)
 		var fields []fieldSpec
-		for _, value := range anySlice(context.config["folders"]) {
+		for _, value := range anySlice(formCtx.config["folders"]) {
 			folder, _ := value.(map[string]any)
 			folderID, _ := folder["id"].(string)
 			label, _ := folder["label"].(string)
@@ -356,7 +356,7 @@ func deviceFormSpecs(
 				label: label, kind: fieldFolderMembership, external: true,
 				memberID: deviceID, folderID: folderID,
 				value: map[string]any{"selected": selected, "password": password},
-				help:  "Enter toggles sharing; e edits the encryption password.",
+				help:  "Enter toggles sharing; e sets the encryption password of a shared device.",
 			})
 		}
 		tabs = append(tabs, formTabSpec{name: "Sharing", fields: fields})
@@ -430,7 +430,7 @@ func scalarFields(document map[string]any, prefix string) []fieldSpec {
 			keys = append(keys, key)
 		}
 	}
-	sort.Strings(keys)
+	slices.Sort(keys)
 	var fields []fieldSpec
 	for _, key := range keys {
 		path := key

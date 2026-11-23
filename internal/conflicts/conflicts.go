@@ -5,18 +5,19 @@
 package conflicts
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"path"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 const maxCandidates = 10000
@@ -119,11 +120,11 @@ func List(ctx context.Context, client Client, folders []syncthing.Folder) Result
 		}
 		result.Groups = append(result.Groups, value.groups...)
 	}
-	sort.Slice(result.Groups, func(left, right int) bool {
-		if result.Groups[left].FolderName == result.Groups[right].FolderName {
-			return result.Groups[left].Path < result.Groups[right].Path
-		}
-		return result.Groups[left].FolderName < result.Groups[right].FolderName
+	slices.SortFunc(result.Groups, func(left, right Group) int {
+		return cmp.Or(
+			cmp.Compare(left.FolderName, right.FolderName),
+			cmp.Compare(left.Path, right.Path),
+		)
 	})
 	return result
 }
@@ -172,8 +173,8 @@ func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]
 			return nil, err
 		}
 		group.Current = current
-		sort.Slice(group.Copies, func(left, right int) bool {
-			return group.Copies[left].Name > group.Copies[right].Name
+		slices.SortFunc(group.Copies, func(left, right File) int {
+			return cmp.Compare(right.Name, left.Name)
 		})
 		result = append(result, *group)
 	}

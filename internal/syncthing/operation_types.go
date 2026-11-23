@@ -160,13 +160,6 @@ type LogFacilities struct {
 	Packages map[string]string `json:"packages"`
 }
 
-// UpgradeInfo reports daemon self-upgrade availability.
-type UpgradeInfo struct {
-	Latest     string `json:"latest"`
-	Newer      bool   `json:"newer"`
-	MajorNewer bool   `json:"majorNewer"`
-}
-
 // RestartStatus reports whether saved configuration needs a restart.
 type RestartStatus struct {
 	RequiresRestart bool `json:"requiresRestart"`

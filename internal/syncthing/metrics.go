@@ -5,26 +5,20 @@ package syncthing
 
 import "time"
 
-func (c *Client) transferRates(current Connections) (TransferRates, map[string]TransferRates) {
-	c.rateMu.Lock()
-	defer c.rateMu.Unlock()
-	previous := c.previousTotals
-	c.previousTotals = current.Total
-	previousConnections := c.previousConnections
-	nextConnections := make(map[string]Connection, len(current.Connections))
+// RatesBetween derives aggregate and per-peer rates from two consecutive reads.
+// A peer or total without a usable earlier sample reports zero.
+func RatesBetween(previous, current Connections) (TransferRates, map[string]TransferRates) {
 	connectionRates := make(map[string]TransferRates, len(current.Connections))
 	for deviceID, connection := range current.Connections {
-		before := previousConnections[deviceID]
+		before := previous.Connections[deviceID]
 		connectionRates[deviceID] = rate(
 			connection.At, connection.InBytesTotal, connection.OutBytesTotal,
 			before.At, before.InBytesTotal, before.OutBytesTotal,
 		)
-		nextConnections[deviceID] = connection
 	}
-	c.previousConnections = nextConnections
 	return rate(
 		current.Total.At, current.Total.InBytesTotal, current.Total.OutBytesTotal,
-		previous.At, previous.InBytesTotal, previous.OutBytesTotal,
+		previous.Total.At, previous.Total.InBytesTotal, previous.Total.OutBytesTotal,
 	), connectionRates
 }
 

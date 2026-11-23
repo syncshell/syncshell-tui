@@ -32,7 +32,10 @@ func applyMembershipFields(document map[string]any, tabs []formTab) {
 		if !field.boolValue {
 			continue
 		}
-		member["encryptionPassword"] = field.input.Value()
+		// An absent key stays absent so an untouched share is not a change.
+		if _, present := member["encryptionPassword"]; present || field.input.Value() != "" {
+			member["encryptionPassword"] = field.input.Value()
+		}
 		kept = append(kept, member)
 	}
 	for _, field := range ordered {

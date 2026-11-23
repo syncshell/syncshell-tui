@@ -1,0 +1,499 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+// Package tui is the Bubble Tea terminal interface for one Syncthing daemon.
+//
+// One Model owns all state, so files are grouped by screen region rather than
+// split into packages:
+//
+//   - app_: the model, message routing, commands, input, and screen layout
+//   - header, body_overview_, body_conflicts_, body_notifications_, footer:
+//     the regions of the main screen, top to bottom
+//   - overlay_: tasks drawn over the body, such as menus and viewers
+//   - editor_ and form_: configuration editors and their form engine
+//   - shared_: theme, icons, status colors, and text helpers
+package tui
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+
+	"github.com/syncshell/syncshell-tui/internal/localfiles"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+const (
+	overviewTab = iota
+	conflictsTab
+	notificationsTab
+)
+
+const (
+	foldersFocus = iota
+	devicesFocus
+)
+
+// Model is the single owner of application and presentation state.
+type Model struct {
+	// ctx is stored because tea.Model methods take no context, and every command
+	// must stop with the program. Commands derive their own deadlines from it.
+	ctx        context.Context
+	cancel     context.CancelFunc
+	viewCtx    context.Context
+	viewCancel context.CancelFunc
+	client     Client
+
+	// generation invalidates every in-flight result when the connection ends;
+	// the IDs supersede results of older requests of the same kind.
+	generation  int64
+	hydrationID int64
+	reconcileID int64
+
+	// Daemon state and connection health.
+	snapshot          syncthing.Snapshot
+	rates             syncthing.TransferRates
+	connectionRates   map[string]syncthing.TransferRates
+	downloadProgress  map[string]map[string]transferProgress
+	updatedAt         time.Time
+	loading           bool
+	dirty             bool
+	polling           bool
+	online            bool
+	stale             bool
+	reconnectRequired bool
+	shutdownComplete  bool
+	lifecycle         string
+	lifecycleStart    time.Time
+	lifecycleDeadline time.Time
+
+	// Workspace selection and layout.
+	activeTab      int
+	focus          int
+	region         focusRegion
+	overviewFilter textinput.Model
+	detailSection  int
+	disclosures    map[string]uint8
+	folderID       string
+	deviceID       string
+	noticeID       string
+	conflicts      conflictState
+	width          int
+	height         int
+
+	// Presentation.
+	loadingSpinner spinner.Model
+	styles         styleSet
+	icons          iconSet
+	themes         *ThemeCatalog
+	preferredColor colorprofile.Profile
+	colorLocked    bool
+
+	// Current work and user-facing results.
+	task              task
+	operation         string
+	feedback          footerNote
+	err               error
+	connectionDetails bool
+
+	// Verified capabilities of the daemon's host.
+	host         localfiles.Capabilities
+	hostChecked  bool
+	hostChecking bool
+}
+
+// Options controls terminal presentation choices.
+type Options struct {
+	Icons                 IconProfile
+	Themes                *ThemeCatalog
+	PreferredColorProfile colorprofile.Profile
+	ColorLocked           bool
+}
+
+// New creates a root model for one selected Syncthing instance.
+func New(parent context.Context, selected Client, options Options) Model {
+	ctx, cancel := context.WithCancel(parent)
+	theme := autoTheme()
+	if options.Themes != nil {
+		theme = options.Themes.active
+	}
+	styles := newStyleSet(theme.palette, theme.paintBackground)
+	loadingSpinner := spinner.New(
+		spinner.WithSpinner(spinner.Dot),
+		spinner.WithStyle(styles.accent),
+	)
+	overviewFilter := textinput.New()
+	overviewFilter.Prompt = ""
+	overviewFilter.Placeholder = "folder or device"
+	return Model{
+		ctx:              ctx,
+		cancel:           cancel,
+		client:           selected,
+		generation:       1,
+		hydrationID:      1,
+		loading:          true,
+		region:           focusMaster,
+		overviewFilter:   overviewFilter,
+		disclosures:      make(map[string]uint8),
+		width:            80,
+		height:           24,
+		conflicts:        newConflictState(),
+		loadingSpinner:   loadingSpinner,
+		styles:           styles,
+		icons:            newIconSet(options.Icons),
+		themes:           options.Themes,
+		preferredColor:   options.PreferredColorProfile,
+		colorLocked:      options.ColorLocked,
+		downloadProgress: make(map[string]map[string]transferProgress),
+	}
+}
+
+// Init begins hydration without blocking terminal input.
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(
+		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
+		m.loadingSpinner.Tick,
+	)
+}
+
+// Update applies terminal input and asynchronous operation results.
+func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := message.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.overviewFilter.SetWidth(max(12, msg.Width/3))
+		m.resizeEditor()
+		m.resizeViewer()
+		return m, nil
+	case tea.KeyPressMsg:
+		m.feedback = footerNote{}
+		return m.updateKey(msg)
+	case tea.MouseClickMsg:
+		m.feedback = footerNote{}
+		return m.updateMouseClick(msg)
+	case ThemeReloadMsg:
+		m.reloadTheme()
+		return m, nil
+	case spinner.TickMsg:
+		if m.loading && m.updatedAt.IsZero() {
+			var command tea.Cmd
+			m.loadingSpinner, command = m.loadingSpinner.Update(msg)
+			return m, command
+		}
+		return m, nil
+	case hydrationMsg:
+		return m.updateHydration(msg)
+	case eventsMsg:
+		return m.updateEvents(msg)
+	case operationMsg:
+		return m.updateOperation(msg)
+	case conflictsMsg:
+		return m.updateConflicts(msg)
+	case editorLoadedMsg:
+		return m.updateEditorLoaded(msg)
+	case editorSavedMsg:
+		return m.updateEditorSaved(msg)
+	case itemsMsg:
+		return m.updateItems(msg)
+	case versionsMsg:
+		return m.updateVersions(msg)
+	case versionsRestoredMsg:
+		return m.updateVersionsRestored(msg)
+	case viewerMsg:
+		return m.updateViewer(msg)
+	case supportSavedMsg:
+		return m.updateSupportSaved(msg)
+	case hostVerifiedMsg:
+		if msg.generation == m.generation {
+			m.host = msg.capabilities
+			m.hostChecked = true
+			m.hostChecking = false
+		}
+		return m, nil
+	case localActionMsg:
+		return m.updateLocalAction(msg)
+	case bulkMsg:
+		return m.updateBulk(msg)
+	case ignoredMsg:
+		return m.updateIgnored(msg)
+	case unignoredMsg:
+		return m.updateUnignored(msg)
+	case reconcileMsg:
+		if msg.generation == m.generation && msg.id == m.reconcileID {
+			return m.startHydration()
+		}
+	}
+	return m, nil
+}
+
+func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation || msg.id != m.hydrationID {
+		return m, nil
+	}
+	m.loading = false
+	if m.feedback.text == refreshingFeedback {
+		m.feedback = footerNote{}
+	}
+	if msg.err != nil {
+		m.online = false
+		m.stale = !m.updatedAt.IsZero()
+		m.err = msg.err
+		m.expireLifecycle()
+		if m.updatedAt.IsZero() {
+			return m, nil
+		}
+		return m.scheduleReconcile(2 * time.Second)
+	}
+	m.rates, m.connectionRates = syncthing.RatesBetween(
+		m.snapshot.Connections, msg.snapshot.Connections)
+	m.snapshot = msg.snapshot
+	m.online = true
+	m.stale = false
+	m.err = nil
+	m.updatedAt = time.Now()
+	m.keepSelections()
+	m.keepNoticeSelection()
+	if m.lifecycle != "" {
+		if !m.snapshot.System.StartTime.IsZero() &&
+			!m.snapshot.System.StartTime.Equal(m.lifecycleStart) {
+			m.feedback = footerNote{text: "Syncthing " + m.lifecycle + " completed", role: roleSuccess}
+			m.operation = ""
+			m.lifecycle = ""
+		} else {
+			m.expireLifecycle()
+		}
+	}
+	var commands []tea.Cmd
+	if !m.polling {
+		m.polling = true
+		commands = append(commands,
+			pollEventsCmd(m.ctx, m.client, m.generation, m.snapshot.Cursor))
+	}
+	reconcileDelay := 30 * time.Second
+	if m.lifecycle != "" {
+		reconcileDelay = time.Second
+	}
+	var reconcile tea.Cmd
+	m, reconcile = m.scheduleReconcile(reconcileDelay)
+	commands = append(commands, reconcile)
+	if m.dirty {
+		m.dirty = false
+		var refresh tea.Cmd
+		m, refresh = m.startHydration()
+		commands = append(commands, refresh)
+	}
+	if !m.hostChecked && !m.hostChecking {
+		m.hostChecking = true
+		commands = append(commands, verifyHostCmd(m.ctx, m.client, m.generation))
+	}
+	return m, tea.Batch(commands...)
+}
+
+// expireLifecycle stops waiting for a daemon that never started again, so the
+// wait cannot block other actions forever.
+func (m *Model) expireLifecycle() {
+	if m.lifecycle == "" || !time.Now().After(m.lifecycleDeadline) {
+		return
+	}
+	m.err = fmt.Errorf("%s was requested but a new daemon start was not observed", m.lifecycle)
+	m.operation = ""
+	m.lifecycle = ""
+}
+
+func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation {
+		return m, nil
+	}
+	m.polling = false
+	if msg.err != nil {
+		m.online = false
+		m.stale = !m.updatedAt.IsZero()
+		m.err = msg.err
+		return m.scheduleReconcile(2 * time.Second)
+	}
+	cursor := msg.cursor
+	if cursor < m.snapshot.Cursor {
+		m.stale = true
+		return m.startHydration()
+	}
+	m.snapshot.Cursor = cursor
+	m.applyEvents(msg.events)
+	if msg.gap {
+		m.stale = true
+		m.downloadProgress = make(map[string]map[string]transferProgress)
+		m.feedback = footerNote{text: "Event gap detected; rebuilding current state", role: roleWarning}
+	}
+	m.polling = true
+	poll := pollEventsCmd(m.ctx, m.client, m.generation, cursor)
+	if len(msg.events) == 0 {
+		return m, poll
+	}
+	m, refresh := m.startHydration()
+	return m, tea.Batch(poll, refresh)
+}
+
+func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation || msg.name != m.operation {
+		return m, nil
+	}
+	m.operation = ""
+	if m.confirm() != nil {
+		m.task = nil
+	}
+	if msg.err != nil {
+		m.err = msg.err
+		m.feedback = footerNote{text: msg.name + " failed", role: roleDanger}
+		return m, nil
+	}
+	switch msg.lifecycle {
+	case "shutdown":
+		m.online = false
+		m.stale = true
+		m.shutdownComplete = true
+		m.feedback = footerNote{text: "Syncthing shutdown completed", role: roleSuccess}
+		m.generation++
+		return m, nil
+	case "restart":
+		m.lifecycle = msg.lifecycle
+		m.lifecycleStart = m.snapshot.System.StartTime
+		m.lifecycleDeadline = time.Now().Add(2 * time.Minute)
+		m.operation = "waiting for Syncthing " + msg.lifecycle
+		return m.startHydration()
+	}
+	m.feedback = footerNote{text: msg.success, role: roleSuccess}
+	m.err = nil
+	return m.startHydration()
+}
+
+func (m Model) startHydration() (Model, tea.Cmd) {
+	if m.reconnectRequired {
+		return m, nil
+	}
+	if m.shutdownComplete {
+		return m, nil
+	}
+	if m.loading {
+		m.dirty = true
+		return m, nil
+	}
+	m.err = nil
+	m.loading = true
+	m.hydrationID++
+	return m, tea.Batch(
+		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
+		m.loadingSpinner.Tick,
+	)
+}
+
+func (m Model) scheduleReconcile(delay time.Duration) (Model, tea.Cmd) {
+	m.reconcileID++
+	return m, reconcileAfterCmd(m.generation, m.reconcileID, delay)
+}
+
+func (m Model) pauseSelected() (Model, tea.Cmd) {
+	if m.activeTab != overviewTab || m.operation != "" || !m.online {
+		return m, nil
+	}
+	if m.focus == foldersFocus {
+		folder, ok := m.selectedFolder()
+		if !ok {
+			return m, nil
+		}
+		paused := !folder.Paused
+		m.operation = "folder pause"
+		return m, pauseCmd(m.ctx, m.generation, m.operation, "Folder", paused,
+			func(ctx context.Context) error {
+				return m.client.SetFolderPaused(ctx, folder.ID, paused)
+			})
+	}
+	device, ok := m.selectedDevice()
+	if !ok || device.DeviceID == m.snapshot.System.MyID {
+		return m, nil
+	}
+	paused := !device.Paused
+	m.operation = "device pause"
+	return m, pauseCmd(m.ctx, m.generation, m.operation, "Device", paused,
+		func(ctx context.Context) error {
+			return m.client.SetDevicePaused(ctx, device.DeviceID, paused)
+		})
+}
+
+func (m Model) scanSelected() (Model, tea.Cmd) {
+	if m.activeTab != overviewTab || m.focus != foldersFocus ||
+		m.operation != "" || !m.online {
+		return m, nil
+	}
+	folder, ok := m.selectedFolder()
+	if !ok || folder.Paused {
+		return m, nil
+	}
+	m.operation = "folder scan"
+	return m, scanCmd(m.ctx, m.client, m.generation, folder.ID)
+}
+
+func (m *Model) moveSelection(delta int) {
+	if m.activeTab != overviewTab {
+		return
+	}
+	if m.focus == foldersFocus {
+		m.folderID = moveSelected(m.filteredFolders(), m.folderID, delta, folderIdentity)
+		return
+	}
+	m.deviceID = moveSelected(m.filteredDevices(), m.deviceID, delta, deviceIdentity)
+}
+
+func (m *Model) keepSelections() {
+	m.folderID = moveSelected(m.filteredFolders(), m.folderID, 0, folderIdentity)
+	m.deviceID = moveSelected(m.filteredDevices(), m.deviceID, 0, deviceIdentity)
+}
+
+func folderIdentity(folder syncthing.Folder) string { return folder.ID }
+func deviceIdentity(device syncthing.Device) string { return device.DeviceID }
+
+// moveSelected returns the identity delta rows from selected, wrapping around.
+// A selection no longer listed moves relative to the first row; an empty list
+// selects nothing.
+func moveSelected[T any](items []T, selected string, delta int, identity func(T) string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	index := max(0, slices.IndexFunc(items, func(item T) bool {
+		return identity(item) == selected
+	}))
+	return identity(items[wrapIndex(index+delta, len(items))])
+}
+
+func (m Model) selectedFolder() (syncthing.Folder, bool) {
+	index := slices.IndexFunc(m.snapshot.Config.Folders, func(folder syncthing.Folder) bool {
+		return folder.ID == m.folderID
+	})
+	if index < 0 {
+		return syncthing.Folder{}, false
+	}
+	return m.snapshot.Config.Folders[index], true
+}
+
+func (m Model) selectedDevice() (syncthing.Device, bool) {
+	index := slices.IndexFunc(m.snapshot.Config.Devices, func(device syncthing.Device) bool {
+		return device.DeviceID == m.deviceID
+	})
+	if index < 0 {
+		return syncthing.Device{}, false
+	}
+	return m.snapshot.Config.Devices[index], true
+}
+
+// Err returns the last operational error after the program exits.
+func (m Model) Err() error {
+	if errors.Is(m.err, context.Canceled) {
+		return nil
+	}
+	return m.err
+}

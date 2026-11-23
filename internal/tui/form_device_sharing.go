@@ -5,7 +5,7 @@ package tui
 
 import (
 	"encoding/json"
-	"fmt"
+	"errors"
 )
 
 func (f *formState) deviceConfigDocument(
@@ -19,11 +19,11 @@ func (f *formState) deviceConfigDocument(
 	}
 	var config map[string]any
 	if err := json.Unmarshal(masked, &config); err != nil || config == nil {
-		return nil, fmt.Errorf("configuration must be a JSON object")
+		return nil, errors.New("configuration must be a JSON object")
 	}
 	var device map[string]any
 	if err := json.Unmarshal(deviceDocument, &device); err != nil || device == nil {
-		return nil, fmt.Errorf("device configuration must be a JSON object")
+		return nil, errors.New("device configuration must be a JSON object")
 	}
 	applyDeviceFolderSharing(config, f.tabs, deviceID)
 	devices := anySlice(config["devices"])
@@ -74,7 +74,10 @@ func applyDeviceFolderSharing(config map[string]any, tabs []formTab, deviceID st
 			}
 			found = true
 			if field.boolValue {
-				member["encryptionPassword"] = field.input.Value()
+				// An absent key stays absent so an untouched share is not a change.
+				if _, present := member["encryptionPassword"]; present || field.input.Value() != "" {
+					member["encryptionPassword"] = field.input.Value()
+				}
 				kept = append(kept, member)
 			}
 		}

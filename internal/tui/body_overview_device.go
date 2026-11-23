@@ -1,0 +1,267 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/url"
+	"strings"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+func (m Model) deviceDetailView(width, height int) string {
+	device, ok := m.selectedDevice()
+	if !ok {
+		return m.styles.muted.Render(" Select a device to see details")
+	}
+	local := device.DeviceID == m.snapshot.System.MyID
+	key := "device:" + device.DeviceID
+	nameStyle := m.styles.info
+	if local {
+		nameStyle = m.styles.success
+	}
+	lines := []string{" " + nameStyle.Bold(true).Render(
+		sanitize(deviceName(device, local)))}
+	activity := m.remoteActivityRows(device, width)
+	if local {
+		activity = m.localActivityRows(width)
+	}
+	lines = m.appendDetailSection(lines, key, 0, "Current activity", activity)
+	connectivity := m.remoteConnectivityRows(device, width)
+	if local {
+		connectivity = m.localConnectivityRows(width)
+	}
+	lines = m.appendDetailSection(lines, key, 1, "Connectivity", connectivity)
+	information := m.remoteInformationRows(device, width)
+	if local {
+		information = m.localInformationRows(width)
+	}
+	lines = m.appendDetailSection(lines, key, 2, "Device information", information)
+	return fillBlock(strings.Join(lines, "\n"), width, height)
+}
+
+func (m Model) localActivityRows(width int) []string {
+	files, bytes := 0, int64(0)
+	for _, status := range m.snapshot.FolderStatus {
+		files += status.LocalFiles
+		bytes += status.LocalBytes
+	}
+	return []string{
+		m.fieldRow(m.icon("download"), "Download Rate",
+			formatBytes(m.rates.Download)+"/s", width),
+		m.fieldRow(m.icon("upload"), "Upload Rate",
+			formatBytes(m.rates.Upload)+"/s", width),
+		m.fieldRow(m.icon("house"), "Local State (Total)",
+			stateCounts(files, bytes), width),
+	}
+}
+
+func (m Model) remoteActivityRows(device syncthing.Device, width int) []string {
+	connection := m.snapshot.Connections.Connections[device.DeviceID]
+	completion, needItems, needBytes := deviceCompletion(m.snapshot.Completion[device.DeviceID])
+	rows := []string{m.fieldRow(m.icon(m.deviceIconName(device)), "Sync Status",
+		fmt.Sprintf("%s · %.0f%%", m.deviceStatus(device).label, completion), width)}
+	if connection.Connected {
+		rates := m.connectionRates[device.DeviceID]
+		rows = append(rows,
+			m.fieldRow(m.icon("download"), "Download Rate",
+				formatBytes(rates.Download)+"/s", width),
+			m.fieldRow(m.icon("upload"), "Upload Rate",
+				formatBytes(rates.Upload)+"/s", width),
+		)
+	}
+	if needItems > 0 {
+		rows = append(rows, m.fieldRow(m.icon("arrow-left-right"),
+			"Out of Sync Items", fmt.Sprintf("%s · %s",
+				formatCount(needItems), formatBytes(needBytes)), width))
+	}
+	return rows
+}
+
+func (m Model) localConnectivityRows(width int) []string {
+	listenersRunning, listenersTotal := serviceHealth(m.snapshot.System.ConnectionServiceStatus)
+	discoveryRunning, discoveryTotal := serviceHealth(m.snapshot.System.DiscoveryStatus)
+	return []string{
+		m.fieldRow(m.icon("network"), "Listeners",
+			fmt.Sprintf("%d/%d", listenersRunning, listenersTotal), width),
+		m.fieldRow(m.icon("globe"), "Discovery",
+			fmt.Sprintf("%d/%d", discoveryRunning, discoveryTotal), width),
+	}
+}
+
+func (m Model) remoteConnectivityRows(device syncthing.Device, width int) []string {
+	connection := m.snapshot.Connections.Connections[device.DeviceID]
+	if connection.Connected {
+		rows := []string{
+			m.fieldRow(m.icon(m.deviceIconName(device)), "Address",
+				sanitize(connection.Address), width),
+			m.fieldRow(m.icon("signal"), "Connection Type",
+				connectionLabel(connection), width),
+			m.fieldRow(m.icon("network"), "Number of Connections",
+				fmt.Sprintf("%d", 1+len(connection.Secondary)), width),
+		}
+		if address := remoteGUIAddress(device, connection); address != "" {
+			rows = append(rows, m.fieldRow(m.icon("monitor"), "Remote GUI",
+				address, width))
+		}
+		return rows
+	}
+	address := strings.Join(device.Addresses, ", ")
+	if address == "" {
+		address = strings.Join(m.snapshot.Discovery[device.DeviceID].Addresses, ", ")
+	}
+	return []string{
+		m.fieldRow(m.icon("remote"), "Address", sanitize(address), width),
+		m.fieldRow(m.icon("clock"), "Last seen",
+			formatTimestamp(m.snapshot.DeviceStats[device.DeviceID].LastSeen), width),
+	}
+}
+
+func remoteGUIAddress(device syncthing.Device, connection syncthing.Connection) string {
+	if device.RemoteGUIPort <= 0 || strings.HasPrefix(strings.ToLower(connection.Type), "relay") {
+		return ""
+	}
+	parsed, err := url.Parse(connection.Address)
+	if err != nil {
+		return ""
+	}
+	host := parsed.Hostname()
+	if host == "" {
+		host, _, _ = net.SplitHostPort(connection.Address)
+	}
+	if host == "" {
+		return ""
+	}
+	return "http://" + net.JoinHostPort(host, fmt.Sprintf("%d", device.RemoteGUIPort))
+}
+
+func (m Model) localInformationRows(width int) []string {
+	version := m.snapshot.Version.Version
+	if m.snapshot.Version.OS != "" || m.snapshot.Version.Arch != "" {
+		version += " (" + strings.TrimSpace(
+			m.snapshot.Version.OS+" "+m.snapshot.Version.Arch) + ")"
+	}
+	return []string{
+		m.fieldRow(m.icon("clock"), "Uptime",
+			formatDuration(m.snapshot.System.Uptime), width),
+		m.fieldRow(m.icon("info"), "Version", sanitize(version), width),
+		m.fieldRow(m.icon("folder"), "Folders",
+			fmt.Sprintf("%d configured", len(m.snapshot.Config.Folders)), width),
+	}
+}
+
+func (m Model) remoteInformationRows(device syncthing.Device, width int) []string {
+	connection := m.snapshot.Connections.Connections[device.DeviceID]
+	rows := make([]string, 0, 7)
+	if connection.ClientVersion != "" {
+		rows = append(rows, m.fieldRow(m.icon("info"), "Version",
+			sanitize(connection.ClientVersion), width))
+	}
+	if device.IntroducedBy != "" {
+		rows = append(rows, m.fieldRow(m.icon("handshake"), "Introduced By",
+			shortID(device.IntroducedBy), width))
+	}
+	if device.Compression != "" {
+		rows = append(rows, m.fieldRow(m.icon("archive"), "Compression",
+			compressionLabel(device.Compression), width))
+	}
+	if len(device.AllowedNetworks) > 0 {
+		rows = append(rows, m.fieldRow(m.icon("shield-user"), "Allowed Networks",
+			sanitize(strings.Join(device.AllowedNetworks, ", ")), width))
+	}
+	for _, item := range []struct {
+		label string
+		value bool
+	}{
+		{"Introducer", device.Introducer},
+		{"Auto Accept", device.AutoAcceptFolders},
+		{"Untrusted", device.Untrusted},
+	} {
+		if item.value {
+			rows = append(rows, m.fieldRow(m.icon("check"), item.label, "Yes", width))
+		}
+	}
+	shared := 0
+	for _, folder := range m.snapshot.Config.Folders {
+		for _, member := range folder.Devices {
+			if member.DeviceID != device.DeviceID {
+				continue
+			}
+			state := "Shared"
+			if member.EncryptionPassword != "" {
+				state = "Encrypted"
+			}
+			rows = append(rows, m.fieldRow(m.icon("folder"),
+				folderName(folder), state, width))
+			shared++
+			break
+		}
+	}
+	if shared == 0 {
+		rows = append(rows, m.fieldRow(m.icon("folder"), "Folders", "None", width))
+	}
+	return rows
+}
+
+func serviceHealth(services map[string]json.RawMessage) (int, int) {
+	running := 0
+	for _, raw := range services {
+		var entry struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(raw, &entry) == nil && entry.Error == "" {
+			running++
+		}
+	}
+	return running, len(services)
+}
+
+func connectionLabel(connection syncthing.Connection) string {
+	kind := strings.ToLower(connection.Type)
+	transport := "Connection"
+	switch {
+	case strings.HasPrefix(kind, "relay"):
+		transport = "Relay"
+	case strings.HasPrefix(kind, "quic"):
+		transport = "QUIC"
+	case strings.HasPrefix(kind, "tcp"):
+		transport = "TCP"
+	}
+	location := "WAN"
+	if connection.IsLocal {
+		location = "LAN"
+	}
+	return transport + " " + location
+}
+
+func formatDuration(seconds int64) string {
+	if seconds < 60 {
+		return fmt.Sprintf("%ds", seconds)
+	}
+	minutes := seconds / 60
+	if minutes < 60 {
+		return fmt.Sprintf("%dm", minutes)
+	}
+	hours := minutes / 60
+	if hours < 24 {
+		return fmt.Sprintf("%dh %dm", hours, minutes%60)
+	}
+	return fmt.Sprintf("%dd %dh", hours/24, hours%24)
+}
+
+func compressionLabel(value string) string {
+	switch value {
+	case "always":
+		return "All Data"
+	case "metadata":
+		return "Metadata Only"
+	case "never":
+		return "Off"
+	default:
+		return titleCase(value)
+	}
+}

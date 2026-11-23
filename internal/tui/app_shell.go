@@ -1,0 +1,119 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
+
+// View renders the current terminal state.
+func (m Model) View() tea.View {
+	hasTabs := m.task == nil
+	layout := m.screenLayout(hasTabs)
+	content := m.renderScreen(layout, hasTabs)
+	content = m.styles.render(content)
+	view := tea.NewView(content)
+	view.AltScreen = true
+	view.WindowTitle = "Syncshell"
+	view.MouseMode = tea.MouseModeCellMotion
+	return view
+}
+
+func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
+	if layout.mode == layoutTooSmall {
+		return m.tooSmallView(layout)
+	}
+	if m.updatedAt.IsZero() && !m.online {
+		if m.err != nil && !m.loading {
+			return m.initialErrorView(layout)
+		}
+		return m.loadingView(layout)
+	}
+	body := m.workspaceBody(layout)
+	if m.task != nil {
+		body = m.task.view(m)
+	}
+	rows := []string{m.headerView(layout.width), divider(m.styles, layout.width)}
+	if hasTabs {
+		rows = append(rows, m.tabsView(layout.width), divider(m.styles, layout.width))
+	}
+	rows = append(rows,
+		fillBlock(body, layout.width, layout.bodyHeight),
+		divider(m.styles, layout.width),
+		m.footerView(layout.width),
+	)
+	return strings.Join(rows, "\n")
+}
+
+func (m Model) workspaceBody(layout screenLayout) string {
+	switch m.activeTab {
+	case conflictsTab:
+		return m.conflictWorkspaceView(layout)
+	case notificationsTab:
+		return m.notificationWorkspaceView(layout)
+	default:
+		return m.overviewView(layout)
+	}
+}
+
+func (m Model) loadingView(layout screenLayout) string {
+	logo := []string{
+		"█▀▀ █ █ █▄ █ ▄▀▀ █ █ █▀▀ █   █",
+		"▀▀█  █  █ ▀█ █   █▀█ █▀  █   █",
+		"▀▀▀  ▀  ▀  ▀  ▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀",
+	}
+	if layout.width < 72 || layout.height < 20 {
+		logo = []string{"SYNCSHELL"}
+	}
+	lines := make([]string, 0, len(logo)+4)
+	for _, line := range logo {
+		lines = append(lines, m.styles.accent.Render(centerCell(line, layout.width)))
+	}
+	lines = append(lines, "",
+		centerCell(m.loadingSpinner.View()+" Loading folders and devices", layout.width),
+		m.styles.muted.Render(centerCell(sanitize(m.client.Endpoint()), layout.width)),
+	)
+	return centeredBlock(lines, layout.width, layout.height)
+}
+
+func (m Model) initialErrorView(layout screenLayout) string {
+	lines := []string{
+		m.styles.danger.Render(centerCell("SYNCSHELL", layout.width)),
+		"",
+		m.styles.danger.Render(centerCell("Connection failed", layout.width)),
+		centerCell(sanitize(m.err.Error()), layout.width),
+		"",
+		m.styles.muted.Render(centerCell("r retry   c connection details   q quit", layout.width)),
+	}
+	if m.connectionDetails {
+		lines = append(lines, "",
+			centerCell("Endpoint: "+sanitize(m.client.Endpoint()), layout.width))
+		if path := sanitize(m.client.ConfigPath()); path != "" {
+			lines = append(lines, centerCell("Config: "+path, layout.width))
+		}
+	}
+	return centeredBlock(lines, layout.width, layout.height)
+}
+
+func (m Model) tooSmallView(layout screenLayout) string {
+	message := []string{
+		"Terminal too small",
+		"Need 60x16",
+	}
+	return centeredBlock(message, layout.width, layout.height)
+}
+
+func centeredBlock(lines []string, width, height int) string {
+	top := max(0, (height-len(lines))/2)
+	content := make([]string, 0, height)
+	for range top {
+		content = append(content, "")
+	}
+	for _, line := range lines {
+		content = append(content, centerCell(line, width))
+	}
+	return fillBlock(strings.Join(content, "\n"), width, height)
+}

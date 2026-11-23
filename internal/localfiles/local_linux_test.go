@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/conflicts"
 )
 
 func TestRestoreGuardsConflictRename(t *testing.T) {

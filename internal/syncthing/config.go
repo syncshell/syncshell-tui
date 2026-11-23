@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
 )
+
+const bulkConcurrency = 4
 
 // ConfigDocument reads the complete configuration without dropping unknown fields.
 func (c *Client) ConfigDocument(ctx context.Context) (json.RawMessage, error) {
@@ -78,7 +80,7 @@ func (c *Client) DeleteResource(ctx context.Context, kind ResourceKind, id strin
 	if err != nil {
 		return err
 	}
-	return c.request(c.http, ctx, http.MethodDelete, path, nil, nil, true, nil)
+	return c.request(ctx, c.http, http.MethodDelete, path, nil, nil, nil)
 }
 
 // Section reads one independently writable configuration section.
@@ -141,8 +143,7 @@ func (c *Client) RandomString(ctx context.Context, length int) (string, error) {
 
 // Themes reads browser GUI themes from the selected daemon's asset root.
 func (c *Client) Themes(ctx context.Context) ([]string, error) {
-	request, err := c.newRequestURL(ctx, http.MethodGet,
-		c.base+"/themes.json", nil, true)
+	request, err := c.newRequestURL(ctx, http.MethodGet, c.base+"/themes.json", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -192,31 +193,66 @@ func (c *Client) SetResourcesPaused(
 	ids []string,
 	paused bool,
 ) BulkFailures {
+	return applyBulk(ids, func(id string) string { return id }, func(id string) error {
+		switch kind {
+		case ResourceFolder:
+			return c.SetFolderPaused(ctx, id, paused)
+		case ResourceDevice:
+			return c.SetDevicePaused(ctx, id, paused)
+		default:
+			return failure(ErrorConfig, "pause", "resource kind is invalid", nil)
+		}
+	})
+}
+
+// applyBulk runs independent mutations and keeps every failure by identity.
+func applyBulk[T any](items []T, identity func(T) string, mutate func(T) error) BulkFailures {
+	mutationErrors := make([]error, len(items))
+	runBounded(len(items), bulkConcurrency, func(index int) {
+		mutationErrors[index] = mutate(items[index])
+	})
 	failures := make(BulkFailures)
-	requests := make([]func() error, 0, len(ids))
-	var failureMu sync.Mutex
-	for _, id := range ids {
-		id := id
-		requests = append(requests, func() error {
-			var err error
-			switch kind {
-			case ResourceFolder:
-				err = c.SetFolderPaused(ctx, id, paused)
-			case ResourceDevice:
-				err = c.SetDevicePaused(ctx, id, paused)
-			default:
-				err = failure(ErrorConfig, "pause", "resource kind is invalid", nil)
-			}
-			if err != nil {
-				failureMu.Lock()
-				failures[id] = err.Error()
-				failureMu.Unlock()
-			}
-			return err
-		})
+	for index, item := range items {
+		if err := mutationErrors[index]; err != nil {
+			failures[identity(item)] = err.Error()
+		}
 	}
-	_ = runRequests(requests, 4)
 	return failures
+}
+
+// updateResource rewrites one resource document without dropping fields this
+// client does not model. A mutate result of false leaves the daemon untouched.
+func (c *Client) updateResource(
+	ctx context.Context,
+	kind ResourceKind,
+	id string,
+	op string,
+	mutate func(document map[string]any) bool,
+) error {
+	current, err := c.Resource(ctx, kind, id)
+	if err != nil {
+		return err
+	}
+	var document map[string]any
+	if err := json.Unmarshal(current, &document); err != nil {
+		return failure(ErrorSchema, op, string(kind)+" response is invalid", err)
+	}
+	if !mutate(document) {
+		return nil
+	}
+	updated, err := json.Marshal(document)
+	if err != nil {
+		return failure(ErrorSchema, op, "could not encode "+string(kind), err)
+	}
+	return c.ReplaceResource(ctx, kind, id, updated)
+}
+
+// withoutEntry removes the JSON objects whose key field equals value.
+func withoutEntry(entries []any, key, value string) []any {
+	return slices.DeleteFunc(entries, func(candidate any) bool {
+		entry, _ := candidate.(map[string]any)
+		return entry[key] == value
+	})
 }
 
 // IgnoredEntries reads ignored devices and offered folders.
@@ -251,37 +287,18 @@ func (c *Client) UnignoreDevice(ctx context.Context, deviceID string) error {
 	if err := c.get(ctx, "config", nil, &config); err != nil {
 		return err
 	}
-	remaining := config.RemoteIgnoredDevices[:0]
-	for _, device := range config.RemoteIgnoredDevices {
-		if device.DeviceID != deviceID {
-			remaining = append(remaining, device)
-		}
-	}
+	remaining := slices.DeleteFunc(config.RemoteIgnoredDevices, func(device IgnoredDevice) bool {
+		return device.DeviceID == deviceID
+	})
 	return c.patch(ctx, "config", map[string]any{"remoteIgnoredDevices": remaining}, nil)
 }
 
 // UnignoreFolder removes one offered folder from a peer's ignore set.
 func (c *Client) UnignoreFolder(ctx context.Context, deviceID, folderID string) error {
-	document, err := c.Resource(ctx, ResourceDevice, deviceID)
-	if err != nil {
-		return err
-	}
-	var device map[string]any
-	if err := json.Unmarshal(document, &device); err != nil {
-		return failure(ErrorSchema, "unignore folder", "device response is invalid", err)
-	}
-	ignored, _ := device["ignoredFolders"].([]any)
-	remaining := ignored[:0]
-	for _, value := range ignored {
-		entry, _ := value.(map[string]any)
-		if entry["id"] != folderID {
-			remaining = append(remaining, value)
-		}
-	}
-	device["ignoredFolders"] = remaining
-	updated, err := json.Marshal(device)
-	if err != nil {
-		return failure(ErrorSchema, "unignore folder", "could not encode device", err)
-	}
-	return c.ReplaceResource(ctx, ResourceDevice, deviceID, updated)
+	return c.updateResource(ctx, ResourceDevice, deviceID, "unignore folder",
+		func(device map[string]any) bool {
+			ignored, _ := device["ignoredFolders"].([]any)
+			device["ignoredFolders"] = withoutEntry(ignored, "id", folderID)
+			return true
+		})
 }

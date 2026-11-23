@@ -89,19 +89,19 @@ func TestIgnorePendingFolderPreservesOtherIgnoredOffers(t *testing.T) {
 	written := make(chan map[string]any, 1)
 	dismissed := make(chan string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		switch {
-		case request.Method == http.MethodGet:
+		switch request.Method {
+		case http.MethodGet:
 			if request.URL.Path != "/rest/config/devices/REMOTE" {
 				t.Errorf("device path = %q", request.URL.Path)
 			}
 			io.WriteString(response,
 				`{"deviceID":"REMOTE","unknown":"keep","ignoredFolders":[{"id":"other","label":"Other"}]}`)
-		case request.Method == http.MethodPut:
+		case http.MethodPut:
 			var device map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&device)
 			written <- device
 			response.WriteHeader(http.StatusNoContent)
-		case request.Method == http.MethodDelete:
+		case http.MethodDelete:
 			if request.URL.Path != "/rest/cluster/pending/folders" {
 				t.Errorf("dismiss path = %q", request.URL.Path)
 			}
@@ -134,19 +134,19 @@ func TestIgnorePendingDevicePreservesOtherIgnoredDevices(t *testing.T) {
 	written := make(chan map[string]any, 1)
 	dismissed := make(chan string, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		switch {
-		case request.Method == http.MethodGet:
+		switch request.Method {
+		case http.MethodGet:
 			if request.URL.Path != "/rest/config" {
 				t.Errorf("config path = %q", request.URL.Path)
 			}
 			io.WriteString(response,
 				`{"remoteIgnoredDevices":[{"deviceID":"OTHER","name":"Other"}]}`)
-		case request.Method == http.MethodPatch:
+		case http.MethodPatch:
 			var config map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&config)
 			written <- config
 			response.WriteHeader(http.StatusNoContent)
-		case request.Method == http.MethodDelete:
+		case http.MethodDelete:
 			if request.URL.Path != "/rest/cluster/pending/devices" {
 				t.Errorf("dismiss path = %q", request.URL.Path)
 			}

@@ -7,7 +7,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestOriginalPath(t *testing.T) {

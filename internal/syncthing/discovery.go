@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -79,8 +80,8 @@ func Discover(ctx context.Context, options DiscoveryOptions) (Target, error) {
 
 	paths := existingConfigPaths(candidateConfigPaths(options))
 	if len(paths) != 1 {
-		if path, err := syncthingConfigPath(ctx, options); err == nil && regularFile(path) {
-			paths = []string{path}
+		if reported, err := syncthingConfigPath(ctx, options); err == nil && regularFile(reported) {
+			paths = []string{reported}
 		}
 	}
 	if len(paths) == 0 {
@@ -99,8 +100,8 @@ func Discover(ctx context.Context, options DiscoveryOptions) (Target, error) {
 	return target, nil
 }
 
-func targetFromConfig(path, expectedDeviceID string) (Target, error) {
-	cleanPath, err := filepath.Abs(path)
+func targetFromConfig(configPath, expectedDeviceID string) (Target, error) {
+	cleanPath, err := filepath.Abs(configPath)
 	if err != nil {
 		return Target{}, failure(ErrorConfig, "config", "invalid configuration path", err)
 	}
@@ -125,19 +126,19 @@ func targetFromConfig(path, expectedDeviceID string) (Target, error) {
 		return Target{}, failure(ErrorCredential, "config",
 			"Syncthing API credential is missing", nil)
 	}
-	endpoint, socket, local, err := normalizeEndpoint(config.GUI.Address, config.GUI.TLS)
+	endpoint, err := normalizeEndpoint(config.GUI.Address, config.GUI.TLS)
 	if err != nil {
 		return Target{}, err
 	}
 	target := Target{
-		Endpoint:         endpoint,
+		Endpoint:         endpoint.url,
 		ConfigPath:       cleanPath,
 		ExpectedDeviceID: strings.TrimSpace(expectedDeviceID),
-		Local:            local,
+		Local:            endpoint.local,
 		apiKey:           apiKey,
-		unixSocket:       socket,
+		unixSocket:       endpoint.socket,
 	}
-	if strings.HasPrefix(endpoint, "https://") || strings.HasPrefix(endpoint, "unixs://") {
+	if endpoint.usesTLS() {
 		certificate := filepath.Join(filepath.Dir(cleanPath), "https-cert.pem")
 		if !regularFile(certificate) {
 			return Target{}, failure(ErrorTLS, "config",
@@ -157,19 +158,17 @@ func targetFromExplicit(options DiscoveryOptions) (Target, error) {
 	if err != nil {
 		return Target{}, err
 	}
-	endpoint, socket, local, err := normalizeEndpoint(options.Endpoint, false)
+	endpoint, err := normalizeEndpoint(options.Endpoint, false)
 	if err != nil {
 		return Target{}, err
 	}
-	if options.InsecureTLS && !strings.HasPrefix(endpoint, "https://") &&
-		!strings.HasPrefix(endpoint, "unixs://") {
+	if options.InsecureTLS && !endpoint.usesTLS() {
 		return Target{}, failure(ErrorTLS, "discover",
 			"insecure TLS requires an HTTPS target", nil)
 	}
 	certificate := ""
 	if options.TLSCertificate != "" {
-		if !strings.HasPrefix(endpoint, "https://") &&
-			!strings.HasPrefix(endpoint, "unixs://") {
+		if !endpoint.usesTLS() {
 			return Target{}, failure(ErrorTLS, "discover",
 				"TLS certificate requires an HTTPS target", nil)
 		}
@@ -180,31 +179,42 @@ func targetFromExplicit(options DiscoveryOptions) (Target, error) {
 		}
 	}
 	return Target{
-		Endpoint:         endpoint,
+		Endpoint:         endpoint.url,
 		ExpectedDeviceID: strings.TrimSpace(options.ExpectedDeviceID),
-		Local:            local,
+		Local:            endpoint.local,
 		apiKey:           apiKey,
-		unixSocket:       socket,
+		unixSocket:       endpoint.socket,
 		tlsCertificate:   certificate,
 		insecureTLS:      options.InsecureTLS,
 	}, nil
 }
 
-func normalizeEndpoint(value string, tlsEnabled bool) (string, string, bool, error) {
+// normalizedEndpoint is one normalized daemon address.
+type normalizedEndpoint struct {
+	url    string
+	socket string
+	local  bool
+}
+
+func (e normalizedEndpoint) usesTLS() bool {
+	return strings.HasPrefix(e.url, "https://") || strings.HasPrefix(e.url, "unixs://")
+}
+
+func normalizeEndpoint(value string, tlsEnabled bool) (normalizedEndpoint, error) {
 	address := strings.TrimSpace(value)
 	if address == "" {
-		return "", "", false, failure(ErrorConfig, "endpoint",
+		return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 			"Syncthing GUI address is missing", nil)
 	}
 	if filepath.IsAbs(address) {
-		return "unix://" + address, address, true, nil
+		return normalizedEndpoint{url: "unix://" + address, socket: address, local: true}, nil
 	}
 	if strings.Contains(address, "://") {
 		return normalizeURL(address)
 	}
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
-		return "", "", false, failure(ErrorConfig, "endpoint",
+		return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 			"Syncthing GUI address is invalid", err)
 	}
 	host = normalizeHost(host)
@@ -212,31 +222,31 @@ func normalizeEndpoint(value string, tlsEnabled bool) (string, string, bool, err
 	if tlsEnabled {
 		scheme = "https"
 	}
-	return scheme + "://" + net.JoinHostPort(host, port), "", isLoopback(host), nil
+	return normalizedEndpoint{url: scheme + "://" + net.JoinHostPort(host, port), local: isLoopback(host)}, nil
 }
 
-func normalizeURL(value string) (string, string, bool, error) {
+func normalizeURL(value string) (normalizedEndpoint, error) {
 	parsed, err := url.Parse(value)
 	if err != nil {
-		return "", "", false, failure(ErrorConfig, "endpoint",
+		return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 			"Syncthing target URL is invalid", err)
 	}
 	switch parsed.Scheme {
 	case "unix", "unixs":
 		if !filepath.IsAbs(parsed.Path) || parsed.RawQuery != "" || parsed.Fragment != "" {
-			return "", "", false, failure(ErrorConfig, "endpoint",
+			return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 				"Syncthing Unix target is invalid", nil)
 		}
-		return parsed.Scheme + "://" + parsed.Path, parsed.Path, true, nil
+		return normalizedEndpoint{url: parsed.Scheme + "://" + parsed.Path, socket: parsed.Path, local: true}, nil
 	case "http", "https":
 		if parsed.User != nil || parsed.Host == "" || parsed.RawQuery != "" || parsed.Fragment != "" {
-			return "", "", false, failure(ErrorConfig, "endpoint",
+			return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 				"Syncthing target URL is invalid", nil)
 		}
 		cleanPath := path.Clean(parsed.Path)
 		if parsed.RawPath != "" || parsed.Path != "" && parsed.Path != "/" &&
 			cleanPath != strings.TrimRight(parsed.Path, "/") {
-			return "", "", false, failure(ErrorConfig, "endpoint",
+			return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 				"Syncthing target path is invalid", nil)
 		}
 		host := normalizeHost(parsed.Hostname())
@@ -249,10 +259,12 @@ func normalizeURL(value string) (string, string, bool, error) {
 			}
 		}
 		prefix := strings.TrimRight(parsed.Path, "/")
-		return parsed.Scheme + "://" + net.JoinHostPort(host, port) + prefix,
-			"", isLoopback(host), nil
+		return normalizedEndpoint{
+			url:   parsed.Scheme + "://" + net.JoinHostPort(host, port) + prefix,
+			local: isLoopback(host),
+		}, nil
 	default:
-		return "", "", false, failure(ErrorConfig, "endpoint",
+		return normalizedEndpoint{}, failure(ErrorConfig, "endpoint",
 			"Syncthing target scheme is unsupported", nil)
 	}
 }
@@ -276,13 +288,13 @@ func isLoopback(host string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-func readProtectedCredential(path string) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
+func readProtectedCredential(credentialPath string) (string, error) {
+	info, err := os.Lstat(credentialPath)
+	if err != nil || !info.Mode().IsRegular() || !privateMode(info.Mode()) {
 		return "", failure(ErrorCredential, "credential",
 			"credential file must be a private regular file", err)
 	}
-	contents, err := os.ReadFile(path)
+	contents, err := os.ReadFile(credentialPath)
 	if err != nil {
 		return "", failure(ErrorCredential, "credential",
 			"could not read credential file", err)
@@ -299,6 +311,12 @@ func readProtectedCredential(path string) (string, error) {
 	return credential, nil
 }
 
+// privateMode rejects files that group or others can read. Windows guards files
+// with ACLs instead, and Go reports every writable file there as 0666.
+func privateMode(mode os.FileMode) bool {
+	return runtime.GOOS == "windows" || mode.Perm()&0o077 == 0
+}
+
 func validCredential(value string) bool {
 	return value != "" && !strings.ContainsAny(value, "\r\n\x00")
 }
@@ -312,22 +330,46 @@ func candidateConfigPaths(options DiscoveryOptions) []string {
 	if stateHome == "" {
 		stateHome = os.Getenv("XDG_STATE_HOME")
 	}
-	if stateHome == "" && home != "" {
-		stateHome = filepath.Join(home, ".local", "state")
-	}
 	paths := []string{
 		filepath.Join(os.Getenv("STCONFDIR"), "config.xml"),
 		filepath.Join(os.Getenv("STHOMEDIR"), "config.xml"),
-		filepath.Join(stateHome, "syncthing", "config.xml"),
+	}
+	if dir := defaultConfigDir(runtime.GOOS, home, stateHome, os.Getenv("LOCALAPPDATA")); dir != "" {
+		paths = append(paths, filepath.Join(dir, "config.xml"))
 	}
 	return deduplicatePaths(paths)
 }
 
+// defaultConfigDir is Syncthing's default configuration directory on each
+// platform, as documented in its configuration reference.
+func defaultConfigDir(goos, home, stateHome, localAppData string) string {
+	switch goos {
+	case "windows":
+		if localAppData == "" {
+			return ""
+		}
+		return filepath.Join(localAppData, "Syncthing")
+	case "darwin":
+		if home == "" {
+			return ""
+		}
+		return filepath.Join(home, "Library", "Application Support", "Syncthing")
+	default:
+		if stateHome == "" && home != "" {
+			stateHome = filepath.Join(home, ".local", "state")
+		}
+		if stateHome == "" {
+			return ""
+		}
+		return filepath.Join(stateHome, "syncthing")
+	}
+}
+
 func existingConfigPaths(paths []string) []string {
 	var existing []string
-	for _, path := range paths {
-		if regularFile(path) {
-			existing = append(existing, path)
+	for _, candidate := range paths {
+		if regularFile(candidate) {
+			existing = append(existing, candidate)
 		}
 	}
 	return existing
@@ -336,11 +378,11 @@ func existingConfigPaths(paths []string) []string {
 func deduplicatePaths(paths []string) []string {
 	seen := make(map[string]struct{}, len(paths))
 	result := make([]string, 0, len(paths))
-	for _, path := range paths {
-		if path == "" || path == "config.xml" {
+	for _, candidate := range paths {
+		if candidate == "" || candidate == "config.xml" {
 			continue
 		}
-		clean := filepath.Clean(path)
+		clean := filepath.Clean(candidate)
 		if _, ok := seen[clean]; ok {
 			continue
 		}
@@ -350,8 +392,8 @@ func deduplicatePaths(paths []string) []string {
 	return result
 }
 
-func regularFile(path string) bool {
-	info, err := os.Stat(path)
+func regularFile(filePath string) bool {
+	info, err := os.Stat(filePath)
 	return err == nil && info.Mode().IsRegular()
 }
 
@@ -372,7 +414,7 @@ func syncthingConfigPath(ctx context.Context, options DiscoveryOptions) (string,
 	if len(output) > maxPathsOutput {
 		return "", failure(ErrorConfig, "discover", "Syncthing paths output is too large", nil)
 	}
-	for _, line := range strings.Split(string(output), "\n") {
+	for line := range strings.SplitSeq(string(output), "\n") {
 		key, value, ok := strings.Cut(line, ":")
 		if ok && strings.EqualFold(strings.TrimSpace(key), "Configuration file") {
 			return strings.TrimSpace(value), nil

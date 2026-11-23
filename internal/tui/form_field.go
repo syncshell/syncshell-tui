@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -15,8 +16,12 @@ import (
 func (f *formField) usesInput() bool {
 	return f.spec.kind == fieldText || f.spec.kind == fieldPassword ||
 		f.spec.kind == fieldNumber || f.spec.kind == fieldList ||
-		f.spec.kind == fieldNumericString || f.spec.kind == fieldDays ||
-		f.spec.kind == fieldMembership || f.spec.kind == fieldFolderMembership
+		f.spec.kind == fieldNumericString || f.spec.kind == fieldDays || f.membership()
+}
+
+// membership reports a sharing row, whose input holds the encryption password.
+func (f *formField) membership() bool {
+	return f.spec.kind == fieldMembership || f.spec.kind == fieldFolderMembership
 }
 
 func (f *formField) displayValue() string {
@@ -76,19 +81,19 @@ func (f *formField) value() (any, error) {
 		}
 		value, err := strconv.ParseFloat(strings.TrimSpace(f.input.Value()), 64)
 		if err != nil {
-			return nil, fmt.Errorf("enter a number")
+			return nil, errors.New("enter a number")
 		}
 		return value, nil
 	case fieldNumericString:
 		value := strings.TrimSpace(f.input.Value())
 		if _, err := strconv.ParseFloat(value, 64); err != nil {
-			return nil, fmt.Errorf("enter a number")
+			return nil, errors.New("enter a number")
 		}
 		return value, nil
 	case fieldDays:
 		value, err := strconv.ParseFloat(strings.TrimSpace(f.input.Value()), 64)
 		if err != nil {
-			return nil, fmt.Errorf("enter a number of days")
+			return nil, errors.New("enter a number of days")
 		}
 		return strconv.FormatFloat(value*86400, 'f', -1, 64), nil
 	case fieldList:
@@ -146,7 +151,8 @@ func newFormField(spec fieldSpec, value any, present bool) *formField {
 			member, _ := item.(map[string]any)
 			if member["deviceID"] == spec.memberID {
 				field.boolValue = true
-				field.input.SetValue(fmt.Sprint(member["encryptionPassword"]))
+				password, _ := member["encryptionPassword"].(string)
+				field.input.SetValue(password)
 				field.present = true
 				break
 			}
@@ -154,7 +160,8 @@ func newFormField(spec fieldSpec, value any, present bool) *formField {
 	case fieldFolderMembership:
 		state, _ := value.(map[string]any)
 		field.boolValue, _ = state["selected"].(bool)
-		field.input.SetValue(fmt.Sprint(state["password"]))
+		password, _ := state["password"].(string)
+		field.input.SetValue(password)
 		field.present = true
 	case fieldMultiline:
 		field.area.SetValue(strings.ReplaceAll(listValueWith(value, "\n"), "\r\n", "\n"))

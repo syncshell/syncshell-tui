@@ -7,7 +7,6 @@ package tui
 
 import (
 	"bytes"
-	"context"
 	"io"
 	"os"
 	"testing"
@@ -32,8 +31,7 @@ func TestProgramHandlesPTYResizeAndRestoresTerminal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	client := &fakeClient{blockEvents: true, eventStarted: make(chan struct{}, 1)}
 	program := tea.NewProgram(New(ctx, client, Options{}),
 		tea.WithInput(terminal), tea.WithOutput(terminal))

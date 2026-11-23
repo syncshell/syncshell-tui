@@ -6,13 +6,14 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	conflictdomain "github.com/omarchy-QOL/syncshell-tui/internal/conflicts"
-	"github.com/omarchy-QOL/syncshell-tui/internal/localfiles"
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/localfiles"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestOfferedFolderEditorPreservesOfferIdentityAndSharing(t *testing.T) {
@@ -32,16 +33,16 @@ func TestOfferedFolderEditorPreservesOfferIdentityAndSharing(t *testing.T) {
 		},
 	}
 	model.noticeID = "folder-offered-id-REMOTE"
-	model, command, handled := model.dispatchNoticeAction("notice-add")
-	if !handled || command == nil {
+	model, command := model.dispatchNoticeAction(actionNoticeAddFolder)
+	if command == nil {
 		t.Fatal("offered folder did not open an editor")
 	}
 	loaded := command().(editorLoadedMsg)
 	model, _ = model.updateEditorLoaded(loaded)
-	setFormField(t, model.editor.form, "path", "/data/offered")
+	setFormField(t, model.editor().form, "path", "/data/offered")
 	model, command = model.saveEditor()
 	if command == nil {
-		t.Fatalf("offered folder was not saveable: %v", model.editor.err)
+		t.Fatalf("offered folder was not saveable: %v", model.editor().err)
 	}
 	saved := command().(editorSavedMsg)
 	if saved.err != nil {
@@ -68,8 +69,7 @@ func TestVersionRestoreKeepsOnlyPartialFailuresSelected(t *testing.T) {
 	}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model.surface = surfaceVersions
-	model.versions = &versionsState{
+	model.task = &versionsState{
 		folderID: "folder",
 		selection: syncthing.RestoreSelection{
 			"ok.txt": time.Unix(10, 0), "failed.txt": time.Unix(20, 0),
@@ -80,10 +80,10 @@ func TestVersionRestoreKeepsOnlyPartialFailuresSelected(t *testing.T) {
 	model, command := model.restoreSelectedVersions()
 	message := command().(versionsRestoredMsg)
 	model, _ = model.updateVersionsRestored(message)
-	if model.versions == nil || len(model.versions.selection) != 1 {
-		t.Fatalf("partial restore state = %#v", model.versions)
+	if model.versions() == nil || len(model.versions().selection) != 1 {
+		t.Fatalf("partial restore state = %#v", model.versions())
 	}
-	if _, ok := model.versions.selection["failed.txt"]; !ok {
+	if _, ok := model.versions().selection["failed.txt"]; !ok {
 		t.Fatal("failed version was not retained for review")
 	}
 }
@@ -98,7 +98,7 @@ func TestResourceEditorPreservesUnknownFields(t *testing.T) {
 	model.loading = false
 	model, command := model.openResourceEditor(syncthing.ResourceFolder, "folder", false)
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	setFormField(t, model.editor.form, "label", "New")
+	setFormField(t, model.editor().form, "label", "New")
 	model, command = model.saveEditor()
 	result := command().(editorSavedMsg)
 	if result.err != nil {
@@ -128,13 +128,13 @@ func TestSettingsEditorSavesTypedFullConfiguration(t *testing.T) {
 	model.snapshot.System.MyID = "LOCAL"
 	model, command := model.openSettingsEditor("General")
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	setFormField(t, model.editor.form, "devices.0.name", "Local")
+	setFormField(t, model.editor().form, "devices.0.name", "Local")
 	model, command = model.saveEditor()
 	if command == nil {
-		t.Fatalf("settings were not saveable: %v", model.editor.err)
+		t.Fatalf("settings were not saveable: %v", model.editor().err)
 	}
 	result := command().(editorSavedMsg)
-	if result.err != nil || result.stale {
+	if result.err != nil {
 		t.Fatalf("save result = %#v", result)
 	}
 	client.mu.Lock()
@@ -161,15 +161,15 @@ func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
 	model.loading = false
 	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE", false)
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	share := findFolderMembership(t, model.editor.form, "docs")
+	share := findFolderMembership(t, model.editor().form, "docs")
 	share.boolValue = true
 	share.changed = true
 	model, command = model.saveEditor()
 	if command == nil {
-		t.Fatalf("device was not saveable: %v", model.editor.err)
+		t.Fatalf("device was not saveable: %v", model.editor().err)
 	}
 	result := command().(editorSavedMsg)
-	if result.err != nil || result.stale {
+	if result.err != nil {
 		t.Fatalf("save result = %#v", result)
 	}
 	client.mu.Lock()
@@ -196,7 +196,7 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 		generation: model.generation, cursor: 20, gap: true,
 		events: []syncthing.Event{{ID: 20, Type: "ConfigSaved"}},
 	})
-	model = updated.(Model)
+	model = updated
 	if !model.loading || !model.stale {
 		t.Fatal("event gap did not start authoritative hydration")
 	}
@@ -210,7 +210,7 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 			}},
 		},
 	})
-	model = updated.(Model)
+	model = updated
 	if model.stale || model.folderID != "selected" {
 		t.Fatalf("reconciled state = stale:%t selection:%q", model.stale, model.folderID)
 	}
@@ -225,18 +225,18 @@ func TestNavigationRemainsResponsiveDuringFolderMutation(t *testing.T) {
 	model.folderID = "folder"
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "folder"}}
 	updated, command := model.pauseSelected()
-	model = updated.(Model)
+	model = updated
 	if command == nil {
 		t.Fatal("pause command did not start")
 	}
 	updated, _ = model.updateKey(keyPress('3'))
-	model = updated.(Model)
+	model = updated
 	if model.activeTab != notificationsTab || model.operation == "" {
 		t.Fatal("tab navigation blocked while mutation was in flight")
 	}
 	result := command().(operationMsg)
 	updated, _ = model.updateOperation(result)
-	model = updated.(Model)
+	model = updated
 	if model.activeTab != notificationsTab {
 		t.Fatal("late mutation result redirected the active tab")
 	}
@@ -255,10 +255,10 @@ func TestScanSuccessDoesNotClaimSynchronization(t *testing.T) {
 		"folder": {State: "idle", NeedTotalItems: 3},
 	}
 	updated, command := model.scanSelected()
-	model = updated.(Model)
+	model = updated
 	result := command().(operationMsg)
 	updated, _ = model.updateOperation(result)
-	model = updated.(Model)
+	model = updated
 	if folderState(folder, model.snapshot.FolderStatus["folder"]) != "Out of Sync (3)" {
 		t.Fatal("successful scan was presented as successful synchronization")
 	}
@@ -275,10 +275,10 @@ func TestConflictRestoreRequiresExactPathConfirmation(t *testing.T) {
 		}},
 	}}
 	model.conflicts.selected = "group"
-	model, command := model.dispatchAction("restore-conflict-0")
-	if command != nil || model.confirm == nil ||
-		!strings.Contains(model.confirm.detail, "/data/notes.txt") {
-		t.Fatalf("restore confirmation = %#v", model.confirm)
+	model, command := model.dispatchAction(actionEntry{kind: actionRestoreConflict})
+	if command != nil || model.confirm() == nil ||
+		!strings.Contains(model.confirm().detail, "/data/notes.txt") {
+		t.Fatalf("restore confirmation = %#v", model.confirm())
 	}
 }
 
@@ -355,4 +355,62 @@ func setFormField(t *testing.T, form *formState, path, value string) {
 		}
 	}
 	t.Fatalf("form field %q not found", path)
+}
+
+type folderAddOrderClient struct {
+	*fakeClient
+	calls []string
+}
+
+func (c *folderAddOrderClient) Section(context.Context, syncthing.ConfigSection) (json.RawMessage, error) {
+	return json.RawMessage(`{"lines":[]}`), nil
+}
+
+func (c *folderAddOrderClient) AddResource(
+	_ context.Context,
+	_ syncthing.ResourceKind,
+	document json.RawMessage,
+) error {
+	var folder struct {
+		Paused bool `json:"paused"`
+	}
+	if err := json.Unmarshal(document, &folder); err != nil {
+		return err
+	}
+	c.calls = append(c.calls, fmt.Sprintf("add paused=%t", folder.Paused))
+	return nil
+}
+
+func (c *folderAddOrderClient) ReplaceIgnorePatterns(context.Context, string, []string) error {
+	c.calls = append(c.calls, "ignores")
+	return nil
+}
+
+func (c *folderAddOrderClient) SetFolderPaused(_ context.Context, _ string, paused bool) error {
+	c.calls = append(c.calls, fmt.Sprintf("set paused=%t", paused))
+	return nil
+}
+
+func TestNewFolderAppliesIgnoresBeforeItStarts(t *testing.T) {
+	t.Parallel()
+	for wanted, calls := range map[bool]string{
+		false: "add paused=true, ignores, set paused=false",
+		true:  "add paused=true, ignores",
+	} {
+		client := &folderAddOrderClient{fakeClient: &fakeClient{}}
+		model := New(context.Background(), client, Options{})
+		err := model.persistEditor(context.Background(), editorSave{
+			editor:        editorState{add: true, resourceKind: syncthing.ResourceFolder},
+			identity:      "new-folder",
+			document:      json.RawMessage(fmt.Sprintf(`{"id":"new-folder","paused":%t}`, wanted)),
+			patterns:      []string{"*.tmp"},
+			ignoreChanged: true,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(client.calls, ", "); got != calls {
+			t.Errorf("paused=%t calls = %q, want %q", wanted, got, calls)
+		}
+	}
 }

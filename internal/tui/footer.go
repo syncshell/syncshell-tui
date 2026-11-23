@@ -16,21 +16,21 @@ type footerHint struct {
 
 func (m Model) footerView(width int) string {
 	if m.operation != "" {
-		return fitCell(" "+defaultStyles.accent.Render(
+		return fitCell(" "+m.styles.accent.Render(
 			m.loadingSpinner.View()+" "+sanitize(m.operation)), width)
 	}
 	if m.err != nil {
-		return fitCell(" "+defaultStyles.danger.Render(sanitize(m.err.Error())), width)
+		return fitCell(" "+m.styles.danger.Render(sanitize(m.err.Error())), width)
 	}
-	if m.feedback != "" {
-		return fitCell(" "+defaultStyles.success.Render(sanitize(m.feedback)), width)
+	if m.feedback.text != "" {
+		return fitCell(" "+m.roleStyle(m.feedback.role).Render(sanitize(m.feedback.text)), width)
 	}
-	if m.hasTaskSurface() {
+	if m.task != nil {
 		return m.taskFooterView(width)
 	}
 	if m.activeTab == overviewTab {
 		if width < 100 {
-			return renderFooterHints(width,
+			return renderFooterHints(m.styles, width,
 				footerHint{"tab", "tabs"},
 				footerHint{"h/l", "view"},
 				footerHint{"j/k", "select"},
@@ -40,7 +40,7 @@ func (m Model) footerView(width int) string {
 				footerHint{"q", "quit"},
 			)
 		}
-		return renderFooterHints(width,
+		return renderFooterHints(m.styles, width,
 			footerHint{"tab/S-tab", "tabs"},
 			footerHint{"h/l", "folders/devices"},
 			footerHint{"j/k", "select"},
@@ -51,7 +51,7 @@ func (m Model) footerView(width int) string {
 			footerHint{"q", "quit"},
 		)
 	}
-	return renderFooterHints(width,
+	return renderFooterHints(m.styles, width,
 		footerHint{"tab/S-tab", "workspaces"},
 		footerHint{"j/k", "select"},
 		footerHint{"/", "filter"},
@@ -66,33 +66,32 @@ func (m Model) taskFooterView(width int) string {
 	hints := []footerHint{
 		{"esc", "back"}, {"j/k", "select"}, {"enter", "choose"}, {"q", "quit"},
 	}
-	switch m.surface {
-	case surfaceEditor:
-		if m.editor != nil && m.editor.saving {
+	switch task := m.task.(type) {
+	case *editorState:
+		if task.saving {
 			hints = []footerHint{{"esc", "wait"}, {"q", "quit"}}
-		} else if m.editor != nil && m.editor.form != nil {
-			hints = m.editor.form.footerHints()
-			hints = append(hints, footerHint{"q", "quit"})
+		} else if task.form != nil {
+			hints = append(task.form.footerHints(), footerHint{"q", "quit"})
 		}
-	case surfaceConfirm:
+	case *confirmState:
 		hints = []footerHint{{"y", "confirm"}, {"n/esc", "cancel"}, {"q", "quit"}}
-	case surfaceViewer:
+	case *viewerState:
 		hints = []footerHint{
 			{"j/k", "scroll"}, {"r", "refresh"}, {"esc", "close"}, {"q", "quit"},
 		}
-	case surfaceSupport:
+	case *supportPrompt:
 		hints = []footerHint{{"enter", "save"}, {"esc", "close"}, {"q", "quit"}}
 	}
-	return renderFooterHints(width, hints...)
+	return renderFooterHints(m.styles, width, hints...)
 }
 
-func renderFooterHints(width int, hints ...footerHint) string {
+func renderFooterHints(styles styleSet, width int, hints ...footerHint) string {
 	const gap = "   "
 	rows := make([][]string, 0, 2)
 	current := make([]string, 0, len(hints))
 	for _, hint := range hints {
-		key := defaultStyles.accent.Render("[" + hint.key + "]")
-		label := defaultStyles.text.Render(hint.label)
+		key := styles.accent.Render("[" + hint.key + "]")
+		label := styles.text.Render(hint.label)
 		part := key + " " + label
 		candidate := append(append([]string(nil), current...), part)
 		if len(current) > 0 && footerRowWidth(candidate, gap) > width {

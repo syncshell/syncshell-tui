@@ -10,7 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestFormPreservesUnknownAndAbsentFields(t *testing.T) {
@@ -392,4 +393,75 @@ func findFolderMembership(t *testing.T, form *formState, folderID string) *formF
 	}
 	t.Fatalf("folder membership %q not found", folderID)
 	return nil
+}
+
+func TestSharedDeviceWithoutPasswordStaysClean(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentFormWithContext(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
+		{"deviceID":"LOCAL"},{"deviceID":"REMOTE"}
+	]}`), formContext{
+		myID:    "LOCAL",
+		devices: []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	member := findFormField(t, form, "devices")
+	if member.input.Value() != "" || member.displayValue() != "[x]" || form.dirty() {
+		t.Fatalf("password = %q, display = %q, dirty = %t",
+			member.input.Value(), member.displayValue(), form.dirty())
+	}
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(document), "nil") {
+		t.Fatalf("missing password became text: %s", document)
+	}
+}
+
+func TestPasswordEditingShowsTheRowAndHowToFinish(t *testing.T) {
+	t.Parallel()
+	form, err := newDocumentFormWithContext(editorState{
+		resourceKind: syncthing.ResourceFolder,
+	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
+		{"deviceID":"LOCAL"},{"deviceID":"REMOTE","encryptionPassword":""}
+	]}`), formContext{
+		myID:    "LOCAL",
+		devices: []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE", Name: "remote"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form.selectTab("Sharing")
+	if !hasHint(form.footerHints(), "e") {
+		t.Fatalf("shared row hints = %#v", form.footerHints())
+	}
+	form.update(tea.KeyPressMsg{Code: 'e', Text: "e"})
+	if !form.editing || !hasHint(form.footerHints(), "enter/esc") || hasHint(form.footerHints(), "e") {
+		t.Fatalf("editing = %t, hints = %#v", form.editing, form.footerHints())
+	}
+	if view := ansi.Strip(form.view(newStyleSet(palette{}, false), 80, 10)); !strings.Contains(view, "password") {
+		t.Fatalf("editing row hides the password prompt:\n%s", view)
+	}
+	form.update(tea.KeyPressMsg{Code: 's', Text: "s"})
+	form.update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	document, err := form.document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(document), `"encryptionPassword":"s"`) {
+		t.Fatalf("document = %s", document)
+	}
+}
+
+func hasHint(hints []footerHint, key string) bool {
+	for _, hint := range hints {
+		if hint.key == key {
+			return true
+		}
+	}
+	return false
 }

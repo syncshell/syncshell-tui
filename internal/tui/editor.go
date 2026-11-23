@@ -7,12 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 const secretPlaceholder = "[unchanged]"
@@ -45,28 +47,25 @@ type editorState struct {
 
 func (m Model) openLogLevelEditor() (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.setTaskSurface(surfaceEditor)
-	m.editor = newEditor("Edit logging levels")
-	m.editor.logLevels = true
+	m.task = newEditor("Edit logging levels")
+	m.editor().logLevels = true
 	m.resizeEditor()
 	return m, m.loadEditorCmd()
 }
 
 func (m Model) openSettingsEditor(tab string) (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.setTaskSurface(surfaceEditor)
-	m.editor = newEditor("Settings")
-	m.editor.settings = true
-	m.editor.initialTab = tab
+	m.task = newEditor("Settings")
+	m.editor().settings = true
+	m.editor().initialTab = tab
 	m.resizeEditor()
 	return m, m.loadEditorCmd()
 }
 
 func (m Model) openAdvancedEditor() (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.setTaskSurface(surfaceEditor)
-	m.editor = newEditor("Advanced Configuration")
-	m.editor.advanced = true
+	m.task = newEditor("Advanced Configuration")
+	m.editor().advanced = true
 	m.resizeEditor()
 	return m, m.loadEditorCmd()
 }
@@ -75,18 +74,43 @@ func (e editorState) fullConfig() bool {
 	return e.settings || e.advanced
 }
 
+// editorTarget is the daemon document an editor reads and writes.
+type editorTarget uint8
+
+const (
+	targetResource editorTarget = iota
+	targetFullConfig
+	targetLogLevels
+	targetIgnores
+	targetSection
+)
+
+func (e editorState) target() editorTarget {
+	switch {
+	case e.fullConfig():
+		return targetFullConfig
+	case e.logLevels:
+		return targetLogLevels
+	case e.ignoreFolderID != "":
+		return targetIgnores
+	case e.section != "":
+		return targetSection
+	default:
+		return targetResource
+	}
+}
+
 func (m Model) openIgnoreEditor(folderID string) (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.setTaskSurface(surfaceEditor)
-	m.editor = newEditor("Edit ignore patterns")
-	m.editor.ignoreFolderID = folderID
+	m.task = newEditor("Edit ignore patterns")
+	m.editor().ignoreFolderID = folderID
 	m.resizeEditor()
 	return m, m.loadEditorCmd()
 }
 
 func (m Model) openShareEditor(folderID, deviceID string) (Model, tea.Cmd) {
 	updated, command := m.openResourceEditor(syncthing.ResourceFolder, folderID, false)
-	updated.editor.shareDeviceID = deviceID
+	updated.editor().shareDeviceID = deviceID
 	return updated, command
 }
 
@@ -95,7 +119,7 @@ func (m Model) openPrefilledResourceEditor(
 	prefill map[string]any,
 ) (Model, tea.Cmd) {
 	updated, command := m.openResourceEditor(kind, "", true)
-	updated.editor.prefill = prefill
+	updated.editor().prefill = prefill
 	return updated, command
 }
 
@@ -116,7 +140,6 @@ type editorSavedMsg struct {
 	requestID  int64
 	identity   string
 	err        error
-	stale      bool
 	reconnect  bool
 }
 
@@ -126,24 +149,22 @@ func (m Model) openResourceEditor(
 	add bool,
 ) (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.setTaskSurface(surfaceEditor)
 	title := "Edit " + string(kind)
 	if add {
 		title = "Add " + string(kind)
 	}
-	m.editor = newEditor(title)
-	m.editor.resourceKind = kind
-	m.editor.id = id
-	m.editor.add = add
+	m.task = newEditor(title)
+	m.editor().resourceKind = kind
+	m.editor().id = id
+	m.editor().add = add
 	m.resizeEditor()
 	return m, m.loadEditorCmd()
 }
 
 func (m Model) openSectionEditor(section syncthing.ConfigSection) (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.setTaskSurface(surfaceEditor)
-	m.editor = newEditor("Edit " + strings.ReplaceAll(string(section), "/", " "))
-	m.editor.section = section
+	m.task = newEditor("Edit " + strings.ReplaceAll(string(section), "/", " "))
+	m.editor().section = section
 	m.resizeEditor()
 	return m, m.loadEditorCmd()
 }
@@ -153,88 +174,91 @@ func newEditor(title string) *editorState {
 }
 
 func (m Model) loadEditorCmd() tea.Cmd {
-	editor := *m.editor
+	editor := *m.editor()
 	viewCtx := m.currentViewContext()
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(viewCtx, 20*time.Second)
 		defer cancel()
-		var document json.RawMessage
-		var hints []string
-		var themes []string
-		var err error
-		if editor.fullConfig() {
-			document, err = m.client.ConfigDocument(ctx)
+		msg := m.loadEditor(ctx, editor)
+		msg.generation = m.generation
+		msg.requestID = editor.requestID
+		return msg
+	}
+}
+
+func (m Model) loadEditor(ctx context.Context, editor editorState) editorLoadedMsg {
+	msg := m.loadEditorDocument(ctx, editor)
+	if msg.err == nil && editor.resourceKind == syncthing.ResourceDevice {
+		msg.configDocument, msg.err = m.client.ConfigDocument(ctx)
+	}
+	if msg.err != nil {
+		return msg
+	}
+	patterns, include, err := m.loadEditorIgnores(ctx, editor, msg.document)
+	if err != nil {
+		msg.hints = append(msg.hints, "ignore patterns unavailable: "+err.Error())
+		return msg
+	}
+	msg.ignorePatterns, msg.includeIgnores = patterns, include
+	return msg
+}
+
+func (m Model) loadEditorDocument(ctx context.Context, editor editorState) editorLoadedMsg {
+	var msg editorLoadedMsg
+	switch editor.target() {
+	case targetFullConfig:
+		msg.document, msg.err = m.client.ConfigDocument(ctx)
+		if msg.err == nil {
+			var err error
+			msg.themes, err = m.client.Themes(ctx)
 			if err == nil {
-				var themeErr error
-				themes, themeErr = m.client.Themes(ctx)
-				if themeErr == nil && len(themes) > 0 {
-					hints = append(hints, "available GUI themes: "+strings.Join(themes, ", "))
-				}
+				msg.hints = appendThemeHint(msg.hints, msg.themes)
 			}
-		} else if editor.logLevels {
-			var facilities syncthing.LogFacilities
-			facilities, err = m.client.LogFacilities(ctx)
-			if err == nil {
-				document, err = json.Marshal(facilities.Levels)
-			}
-		} else if editor.ignoreFolderID != "" {
-			var patterns syncthing.IgnorePatterns
-			patterns, err = m.client.IgnorePatterns(ctx, editor.ignoreFolderID)
-			if err == nil {
-				document, err = json.Marshal(patterns)
-			}
-		} else if editor.section != "" {
-			document, err = m.client.Section(ctx, editor.section)
-			if err == nil && editor.section == syncthing.SectionGUI {
-				themes, _ := m.client.Themes(ctx)
-				if len(themes) > 0 {
-					hints = append(hints,
-						"available GUI themes: "+strings.Join(themes, ", "))
-				}
-				if m.snapshot.System.GUIAddressOverridden {
-					hints = append(hints,
-						"GUI address is overridden by daemon startup options")
-				}
-			}
-		} else if editor.add {
-			document, err = m.client.DefaultResource(ctx, editor.resourceKind)
-			if err == nil && editor.resourceKind == syncthing.ResourceFolder {
-				var id string
-				id, err = m.client.RandomString(ctx, 10)
-				if err == nil {
-					document, err = setJSONIdentity(document, "id", id)
-				}
-			}
-		} else {
-			document, err = m.client.Resource(ctx, editor.resourceKind, editor.id)
 		}
-		var configDocument json.RawMessage
-		if err == nil && editor.resourceKind == syncthing.ResourceDevice {
-			configDocument, err = m.client.ConfigDocument(ctx)
-		}
+	case targetLogLevels:
+		facilities, err := m.client.LogFacilities(ctx)
+		msg.err = err
 		if err == nil {
-			ignorePatterns, includeIgnores, ignoreErr := m.loadEditorIgnores(ctx, editor, document)
-			if ignoreErr != nil {
-				hints = append(hints, "ignore patterns unavailable: "+ignoreErr.Error())
-			} else {
-				return editorLoadedMsg{
-					generation: m.generation, requestID: editor.requestID,
-					document: document, hints: hints,
-					ignorePatterns: ignorePatterns, includeIgnores: includeIgnores,
-					themes: themes, configDocument: configDocument,
-				}
+			msg.document, msg.err = json.Marshal(facilities.Levels)
+		}
+	case targetIgnores:
+		patterns, err := m.client.IgnorePatterns(ctx, editor.ignoreFolderID)
+		msg.err = err
+		if err == nil {
+			msg.document, msg.err = json.Marshal(patterns)
+		}
+	case targetSection:
+		msg.document, msg.err = m.client.Section(ctx, editor.section)
+		if msg.err == nil && editor.section == syncthing.SectionGUI {
+			themes, _ := m.client.Themes(ctx)
+			msg.hints = appendThemeHint(msg.hints, themes)
+			if m.snapshot.System.GUIAddressOverridden {
+				msg.hints = append(msg.hints,
+					"GUI address is overridden by daemon startup options")
 			}
 		}
-		return editorLoadedMsg{
-			generation:     m.generation,
-			requestID:      editor.requestID,
-			document:       document,
-			err:            err,
-			hints:          hints,
-			themes:         themes,
-			configDocument: configDocument,
+	case targetResource:
+		if !editor.add {
+			msg.document, msg.err = m.client.Resource(ctx, editor.resourceKind, editor.id)
+			break
+		}
+		msg.document, msg.err = m.client.DefaultResource(ctx, editor.resourceKind)
+		if msg.err == nil && editor.resourceKind == syncthing.ResourceFolder {
+			id, err := m.client.RandomString(ctx, 10)
+			msg.err = err
+			if err == nil {
+				msg.document, msg.err = setJSONIdentity(msg.document, "id", id)
+			}
 		}
 	}
+	return msg
+}
+
+func appendThemeHint(hints, themes []string) []string {
+	if len(themes) == 0 {
+		return hints
+	}
+	return append(hints, "available GUI themes: "+strings.Join(themes, ", "))
 }
 
 func (m Model) loadEditorIgnores(
@@ -273,128 +297,132 @@ func (m Model) loadEditorIgnores(
 }
 
 func (m Model) updateEditorLoaded(msg editorLoadedMsg) (Model, tea.Cmd) {
-	if m.editor == nil || msg.generation != m.generation ||
-		msg.requestID != m.editor.requestID {
+	editor := m.editor()
+	if editor == nil || msg.generation != m.generation || msg.requestID != editor.requestID {
 		return m, nil
 	}
-	m.editor.loading = false
+	editor.loading = false
 	if msg.err != nil {
-		m.editor.err = msg.err
+		editor.err = msg.err
 		return m, nil
 	}
-	if len(m.editor.prefill) > 0 {
-		var object map[string]any
-		if err := json.Unmarshal(msg.document, &object); err != nil {
-			m.editor.err = errors.New("syncthing returned invalid default configuration")
-			return m, nil
-		}
-		for key, value := range m.editor.prefill {
-			object[key] = value
-		}
-		var err error
-		msg.document, err = json.Marshal(object)
-		if err != nil {
-			m.editor.err = errors.New("could not prepare offered configuration")
+	document, err := m.prepareEditorDocument(*editor, msg.document)
+	if err != nil {
+		editor.err = err
+		return m, nil
+	}
+	var config map[string]any
+	if len(msg.configDocument) > 0 {
+		masked, err := transformSecrets(msg.configDocument, nil)
+		if err != nil || json.Unmarshal(masked, &config) != nil {
+			editor.err = errors.New("syncthing returned invalid configuration")
 			return m, nil
 		}
 	}
-	if m.editor.resourceKind == syncthing.ResourceFolder &&
-		(m.editor.add || m.editor.shareDeviceID != "") {
-		var object map[string]any
-		if err := json.Unmarshal(msg.document, &object); err != nil {
-			m.editor.err = errors.New("syncthing returned invalid folder configuration")
-			return m, nil
-		}
-		deviceIDs := []string{m.editor.shareDeviceID}
-		if m.editor.add {
-			deviceIDs = append(deviceIDs, m.snapshot.System.MyID)
-		}
-		for _, deviceID := range deviceIDs {
-			if deviceID != "" {
-				appendFolderMember(object, deviceID)
-			}
-		}
-		var err error
-		msg.document, err = json.Marshal(object)
-		if err != nil {
-			m.editor.err = errors.New("could not prepare folder sharing")
-			return m, nil
-		}
+	editor.form, err = newDocumentFormWithContext(*editor, document, formContext{
+		myID:           m.snapshot.System.MyID,
+		devices:        m.snapshot.Config.Devices,
+		ignorePatterns: msg.ignorePatterns,
+		includeIgnores: msg.includeIgnores,
+		themes:         msg.themes,
+		config:         config,
+	})
+	if err != nil {
+		editor.err = err
+		return m, nil
 	}
-	var err error
-	{
-		var config map[string]any
-		if len(msg.configDocument) > 0 {
-			masked, maskErr := transformSecrets(msg.configDocument, nil)
-			if maskErr != nil || json.Unmarshal(masked, &config) != nil {
-				m.editor.err = errors.New("syncthing returned invalid configuration")
-				return m, nil
-			}
-		}
-		m.editor.form, err = newDocumentFormWithContext(*m.editor, msg.document,
-			formContext{
-				myID:           m.snapshot.System.MyID,
-				devices:        m.snapshot.Config.Devices,
-				ignorePatterns: msg.ignorePatterns,
-				includeIgnores: msg.includeIgnores,
-				themes:         msg.themes,
-				config:         config,
-			})
-		if err != nil {
-			m.editor.err = err
-			return m, nil
-		}
-		m.editor.form.selectTab(m.editor.initialTab)
-	}
-	m.editor.baseline = append(json.RawMessage(nil), msg.document...)
-	m.editor.ignoreBaseline = append([]string(nil), msg.ignorePatterns...)
-	m.editor.includeIgnores = msg.includeIgnores
-	m.editor.configBaseline = append(json.RawMessage(nil), msg.configDocument...)
-	m.editor.hints = append([]string(nil), msg.hints...)
+	editor.form.selectTab(editor.initialTab)
+	editor.baseline = slices.Clone(document)
+	editor.ignoreBaseline = slices.Clone(msg.ignorePatterns)
+	editor.includeIgnores = msg.includeIgnores
+	editor.configBaseline = slices.Clone(msg.configDocument)
+	editor.hints = slices.Clone(msg.hints)
 	m.resizeEditor()
 	return m, nil
 }
 
+// prepareEditorDocument applies offered values and folder memberships that the
+// user should review before anything is saved.
+func (m Model) prepareEditorDocument(
+	editor editorState,
+	document json.RawMessage,
+) (json.RawMessage, error) {
+	if len(editor.prefill) > 0 {
+		var object map[string]any
+		if err := json.Unmarshal(document, &object); err != nil {
+			return nil, errors.New("syncthing returned invalid default configuration")
+		}
+		maps.Copy(object, editor.prefill)
+		var err error
+		document, err = json.Marshal(object)
+		if err != nil {
+			return nil, errors.New("could not prepare offered configuration")
+		}
+	}
+	if editor.resourceKind != syncthing.ResourceFolder ||
+		!editor.add && editor.shareDeviceID == "" {
+		return document, nil
+	}
+	var object map[string]any
+	if err := json.Unmarshal(document, &object); err != nil {
+		return nil, errors.New("syncthing returned invalid folder configuration")
+	}
+	deviceIDs := []string{editor.shareDeviceID}
+	if editor.add {
+		deviceIDs = append(deviceIDs, m.snapshot.System.MyID)
+	}
+	for _, deviceID := range deviceIDs {
+		if deviceID != "" {
+			appendFolderMember(object, deviceID)
+		}
+	}
+	document, err := json.Marshal(object)
+	if err != nil {
+		return nil, errors.New("could not prepare folder sharing")
+	}
+	return document, nil
+}
+
 func (m Model) updateEditor(message tea.KeyPressMsg) (Model, tea.Cmd) {
-	if m.editor == nil {
+	if m.editor() == nil {
 		return m, nil
 	}
-	if m.editor.discardConfirm {
+	if m.editor().discardConfirm {
 		switch message.String() {
 		case "y", "Y":
 			m.closeViewContext()
-			m.closeTaskSurface(surfaceEditor)
+			m.task = nil
 		case "n", "N", "esc":
-			m.editor.discardConfirm = false
+			m.editor().discardConfirm = false
 		}
 		return m, nil
 	}
-	if m.editor.saving {
+	if m.editor().saving {
 		return m, nil
 	}
 	switch message.String() {
 	case "esc":
-		if m.editor.form != nil && m.editor.form.editing {
-			return m, m.editor.form.update(message)
+		if m.editor().form != nil && m.editor().form.editing {
+			return m, m.editor().form.update(message)
 		}
-		if m.editor.dirty() {
-			m.editor.discardConfirm = true
+		if m.editor().dirty() {
+			m.editor().discardConfirm = true
 		} else {
 			m.closeViewContext()
-			m.closeTaskSurface(surfaceEditor)
+			m.task = nil
 		}
 		return m, nil
 	case "ctrl+s":
-		if m.editor.loading || m.editor.saving || m.editor.form == nil {
+		if m.editor().loading || m.editor().saving || m.editor().form == nil {
 			return m, nil
 		}
 		return m.saveEditor()
 	}
-	m.editor.err = nil
-	if m.editor.form == nil {
+	m.editor().err = nil
+	if m.editor().form == nil {
 		return m, nil
 	}
-	return m, m.editor.form.update(message)
+	return m, m.editor().form.update(message)
 }
 
 func (e *editorState) dirty() bool {
@@ -402,10 +430,10 @@ func (e *editorState) dirty() bool {
 }
 
 func (m *Model) resizeEditor() {
-	if m.editor == nil {
+	if m.editor() == nil {
 		return
 	}
-	if m.editor.form != nil {
-		m.editor.form.resize(max(24, m.width-4))
+	if m.editor().form != nil {
+		m.editor().form.resize(max(24, m.width-4))
 	}
 }

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/omarchy-QOL/syncshell-tui/internal/conflicts"
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	"github.com/syncshell/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestDisposableDaemonHostVerification(t *testing.T) {

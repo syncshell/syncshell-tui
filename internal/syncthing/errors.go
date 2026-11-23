@@ -5,10 +5,14 @@ package syncthing
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"net"
 	"net/url"
 )
+
+// errPinnedCertificate marks a peer rejected by a pinned TLS certificate.
+var errPinnedCertificate = errors.New("pinned certificate rejected")
 
 // ErrorKind identifies a failure class without exposing credentials or URLs.
 type ErrorKind string
@@ -64,6 +68,9 @@ func classifyNetwork(op string, err error) error {
 	if errors.Is(err, context.Canceled) {
 		return failure(ErrorCanceled, op, "request canceled", err)
 	}
+	if isTLSFailure(err) {
+		return failure(ErrorTLS, op, "Syncthing TLS verification failed", err)
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return failure(ErrorTimeout, op, "request timed out", err)
 	}
@@ -80,4 +87,15 @@ func classifyNetwork(op string, err error) error {
 		return classifyNetwork(op, urlError.Err)
 	}
 	return failure(ErrorConnection, op, "could not connect to Syncthing", err)
+}
+
+func isTLSFailure(err error) bool {
+	var verification *tls.CertificateVerificationError
+	var record tls.RecordHeaderError
+	var operation *net.OpError
+	return errors.Is(err, errPinnedCertificate) ||
+		errors.As(err, &verification) ||
+		errors.As(err, &record) ||
+		// The standard library exposes received TLS alerts only through this Op.
+		errors.As(err, &operation) && operation.Op == "remote error"
 }

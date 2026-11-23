@@ -5,7 +5,9 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"charm.land/bubbles/v2/textarea"
@@ -82,7 +84,7 @@ func newDocumentForm(editor editorState, document json.RawMessage) (*formState, 
 func newDocumentFormWithContext(
 	editor editorState,
 	document json.RawMessage,
-	context formContext,
+	formCtx formContext,
 ) (*formState, error) {
 	masked, err := transformSecrets(document, nil)
 	if err != nil {
@@ -90,9 +92,9 @@ func newDocumentFormWithContext(
 	}
 	var baseline map[string]any
 	if err := json.Unmarshal(masked, &baseline); err != nil || baseline == nil {
-		return nil, fmt.Errorf("configuration must be a JSON object")
+		return nil, errors.New("configuration must be a JSON object")
 	}
-	tabs := formSpecs(editor, baseline, context)
+	tabs := formSpecs(editor, baseline, formCtx)
 	form := &formState{baseline: baseline, initial: append(json.RawMessage(nil), masked...)}
 	for _, tab := range tabs {
 		fields := make([]*formField, 0, len(tab.fields))
@@ -106,58 +108,62 @@ func newDocumentFormWithContext(
 		form.tabs = append(form.tabs, formTab{name: tab.name, fields: fields})
 	}
 	if len(form.tabs) == 0 {
-		return nil, fmt.Errorf("configuration has no editable fields")
+		return nil, errors.New("configuration has no editable fields")
 	}
 	return form, nil
 }
 
-func (f *formState) view(width, height int) string {
-	lines := []string{f.tabView(width), ""}
+func (f *formState) view(styles styleSet, width, height int) string {
+	lines := []string{f.tabView(styles, width), ""}
 	fields := f.activeFields()
 	if len(fields) == 0 {
-		lines = append(lines, defaultStyles.muted.Render(" No editable fields"))
+		lines = append(lines, styles.muted.Render(" No editable fields"))
 	}
 	for index, field := range fields {
 		if index == f.selected && f.editing && field.spec.kind == fieldMultiline {
 			lines = append(lines,
-				" "+defaultStyles.accent.Render("▸")+" "+field.spec.label,
+				" "+styles.accent.Render("▸")+" "+field.spec.label,
 				field.area.View())
 			continue
 		}
 		value := field.displayValue()
 		if index == f.selected && f.editing && field.usesInput() {
 			value = field.input.View()
+			if field.membership() {
+				value = "[x]  password " + value
+			}
 		}
-		line := topLevelFieldRow("", field.spec.label, value, width)
+		left := "  " + styles.info.Render(field.spec.label)
+		line := edgeCell(left, value+" ", width)
 		if index == f.selected {
-			line = " " + defaultStyles.accent.Render("▸") + strings.TrimPrefix(line, " ")
+			line = " " + styles.accent.Render("▸") + strings.TrimPrefix(line, " ")
 		}
 		lines = append(lines, line)
 	}
 	if len(fields) > 0 && fields[f.selected].spec.help != "" {
-		lines = append(lines, "", defaultStyles.muted.Render(
+		lines = append(lines, "", styles.muted.Render(
 			fitCell(" "+fields[f.selected].spec.help, width)))
 	}
 	return fillBlock(strings.Join(lines, "\n"), width, height)
 }
 
-func (f *formState) tabView(width int) string {
+func (f *formState) tabView(styles styleSet, width int) string {
 	indices := f.visibleTabIndices()
 	parts := make([]string, 0, len(indices))
 	for _, index := range indices {
 		tab := f.tabs[index]
 		label := " " + tab.name + " "
 		if index == f.tab {
-			parts = append(parts, defaultStyles.activeTab.Render(label))
+			parts = append(parts, styles.activeTab.Render(label))
 		} else {
-			parts = append(parts, defaultStyles.muted.Bold(true).Render(label))
+			parts = append(parts, styles.muted.Bold(true).Render(label))
 		}
 	}
 	if len(f.tabs) > 5 {
-		parts[0] = defaultStyles.muted.Render("<") + parts[0]
-		parts[len(parts)-1] += defaultStyles.muted.Render(">")
+		parts[0] = styles.muted.Render("<") + parts[0]
+		parts[len(parts)-1] += styles.muted.Render(">")
 	}
-	return fitCell(strings.Join(parts, defaultStyles.separator.Render("│")), width)
+	return fitCell(strings.Join(parts, styles.separator.Render("│")), width)
 }
 
 func (f *formState) visibleTabIndices() []int {
@@ -194,12 +200,7 @@ func (f *formState) fieldVisible(spec fieldSpec) bool {
 		return true
 	}
 	value := fmt.Sprint(f.currentValue(spec.showPath))
-	for _, candidate := range spec.showValues {
-		if value == candidate {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(spec.showValues, value)
 }
 
 func (f *formState) currentValue(path string) any {
@@ -231,16 +232,26 @@ func (f *formState) inputFocused() bool {
 }
 
 func (f *formState) footerHints() []footerHint {
+	fields := f.activeFields()
+	var field *formField
+	if f.selected >= 0 && f.selected < len(fields) {
+		field = fields[f.selected]
+	}
+	if f.editing && field != nil {
+		switch field.spec.kind {
+		case fieldMultiline:
+			return []footerHint{{"esc", "done"}, {"ctrl-s", "save"}}
+		case fieldSelect:
+			return []footerHint{{"h/l", "choose"}, {"enter/esc", "done"}, {"ctrl-s", "save"}}
+		default:
+			return []footerHint{{"enter/esc", "done"}, {"ctrl-s", "save"}}
+		}
+	}
 	hints := []footerHint{
 		{"h/l", "tabs"}, {"j/k", "fields"}, {"enter", "edit/toggle"},
 	}
-	fields := f.activeFields()
-	if f.selected >= 0 && f.selected < len(fields) {
-		field := fields[f.selected]
-		if (field.spec.kind == fieldMembership ||
-			field.spec.kind == fieldFolderMembership) && field.boolValue {
-			hints = append(hints, footerHint{"e", "password"})
-		}
+	if field != nil && field.membership() && field.boolValue {
+		hints = append(hints, footerHint{"e", "password"})
 	}
 	return append(hints, footerHint{"ctrl-s", "save"}, footerHint{"esc", "close"})
 }
@@ -260,45 +271,7 @@ func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {
 	field := fields[f.selected]
 	value := message.String()
 	if f.editing {
-		if field.spec.kind == fieldMultiline {
-			if value == "esc" {
-				field.area.Blur()
-				f.editing = false
-				return nil
-			}
-			var command tea.Cmd
-			field.area, command = field.area.Update(message)
-			field.changed = true
-			return command
-		}
-		if field.usesInput() {
-			switch value {
-			case "esc", "enter":
-				field.input.Blur()
-				f.editing = false
-				return nil
-			default:
-				var command tea.Cmd
-				field.input, command = field.input.Update(message)
-				field.changed = true
-				return command
-			}
-		}
-		if field.spec.kind == fieldSelect {
-			switch value {
-			case "left", "h":
-				field.selectIndex = wrapIndex(field.selectIndex-1, len(field.spec.options))
-				field.changed = true
-				f.applyDependencies(field)
-			case "right", "l":
-				field.selectIndex = wrapIndex(field.selectIndex+1, len(field.spec.options))
-				field.changed = true
-				f.applyDependencies(field)
-			case "esc", "enter":
-				f.editing = false
-			}
-		}
-		return nil
+		return f.updateEditing(field, message)
 	}
 	switch value {
 	case "up", "k":
@@ -311,10 +284,7 @@ func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {
 		f.moveTab(1)
 	case "enter":
 		switch field.spec.kind {
-		case fieldBoolean, fieldIgnored:
-			field.boolValue = !field.boolValue
-			field.changed = true
-		case fieldMembership, fieldFolderMembership:
+		case fieldBoolean, fieldIgnored, fieldMembership, fieldFolderMembership:
 			field.boolValue = !field.boolValue
 			field.changed = true
 		case fieldSelect:
@@ -327,10 +297,50 @@ func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {
 			return field.input.Focus()
 		}
 	case "e":
-		if (field.spec.kind == fieldMembership ||
-			field.spec.kind == fieldFolderMembership) && field.boolValue {
+		if field.membership() && field.boolValue {
 			f.editing = true
 			return field.input.Focus()
+		}
+	}
+	return nil
+}
+
+// updateEditing routes a key to the one field being edited.
+func (f *formState) updateEditing(field *formField, message tea.KeyPressMsg) tea.Cmd {
+	value := message.String()
+	switch {
+	case field.spec.kind == fieldMultiline:
+		if value == "esc" {
+			field.area.Blur()
+			f.editing = false
+			return nil
+		}
+		var command tea.Cmd
+		field.area, command = field.area.Update(message)
+		field.changed = true
+		return command
+	case field.usesInput():
+		if value == "esc" || value == "enter" {
+			field.input.Blur()
+			f.editing = false
+			return nil
+		}
+		var command tea.Cmd
+		field.input, command = field.input.Update(message)
+		field.changed = true
+		return command
+	case field.spec.kind == fieldSelect:
+		switch value {
+		case "left", "h":
+			field.selectIndex = wrapIndex(field.selectIndex-1, len(field.spec.options))
+			field.changed = true
+			f.applyDependencies(field)
+		case "right", "l":
+			field.selectIndex = wrapIndex(field.selectIndex+1, len(field.spec.options))
+			field.changed = true
+			f.applyDependencies(field)
+		case "esc", "enter":
+			f.editing = false
 		}
 	}
 	return nil

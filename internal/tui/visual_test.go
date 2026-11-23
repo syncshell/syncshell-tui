@@ -11,16 +11,16 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	conflictdomain "github.com/omarchy-QOL/syncshell-tui/internal/conflicts"
-	"github.com/omarchy-QOL/syncshell-tui/internal/syncthing"
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestIconProfilesAreCompleteAndBounded(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []IconProfile{IconUnicode, IconNerd, IconASCII} {
-		profile := profile
 		t.Run(string(profile), func(t *testing.T) {
 			t.Parallel()
 			set := newIconSet(profile)
@@ -59,12 +59,12 @@ func TestSemanticIconsUseThemeRoles(t *testing.T) {
 		name string
 		want string
 	}{
-		{"folder", defaultStyles.warning.Render(model.icons.glyph("folder"))},
-		{"lan", defaultStyles.success.Render(model.icons.glyph("lan"))},
-		{"internet", defaultStyles.info.Render(model.icons.glyph("internet"))},
-		{"relay", defaultStyles.magenta.Render(model.icons.glyph("relay"))},
-		{"remote", defaultStyles.muted.Render(model.icons.glyph("remote"))},
-		{"circle-alert", defaultStyles.danger.Render(model.icons.glyph("circle-alert"))},
+		{"folder", model.styles.warning.Render(model.icons.glyph("folder"))},
+		{"lan", model.styles.success.Render(model.icons.glyph("lan"))},
+		{"internet", model.styles.info.Render(model.icons.glyph("internet"))},
+		{"relay", model.styles.magenta.Render(model.icons.glyph("relay"))},
+		{"remote", model.styles.muted.Render(model.icons.glyph("remote"))},
+		{"circle-alert", model.styles.danger.Render(model.icons.glyph("circle-alert"))},
 	}
 	for _, test := range tests {
 		if got := model.icon(test.name); got != test.want {
@@ -104,9 +104,10 @@ func TestDisclosureMarkersAreFullSizeAndProfileAware(t *testing.T) {
 
 func TestDetailRowsExposeTheirHierarchyThroughIndentation(t *testing.T) {
 	t.Parallel()
-	ordinary := ansi.Strip(fieldRow("i", "Field", "value", 30))
-	nested := ansi.Strip(fieldRow("  i", "Nested", "value", 30))
-	topLevel := ansi.Strip(topLevelFieldRow("i", "Field", "value", 30))
+	model := New(context.Background(), &fakeClient{}, Options{})
+	ordinary := ansi.Strip(model.fieldRow("i", "Field", "value", 30))
+	nested := ansi.Strip(model.fieldRow("  i", "Nested", "value", 30))
+	topLevel := ansi.Strip(model.topLevelFieldRow("i", "Field", "value", 30))
 	if !strings.HasPrefix(ordinary, "   i Field") {
 		t.Fatalf("ordinary detail row = %q", ordinary)
 	}
@@ -136,7 +137,6 @@ func TestComputeLayout(t *testing.T) {
 		{"too short", 80, 15, layoutTooSmall, 15, 0},
 	}
 	for _, test := range tests {
-		test := test
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			layout := computeLayout(test.width, test.height, true)
@@ -161,7 +161,8 @@ func TestVisualPrimitivesKeepCellGeometry(t *testing.T) {
 		t.Fatalf("centerCell width = %d for %q", ansi.StringWidth(value), value)
 	}
 	layout := computeLayout(120, 40, true)
-	content := joinPanes("left", "right", layout)
+	model := New(context.Background(), &fakeClient{}, Options{})
+	content := joinPanes(model.styles, "left", "right", layout)
 	lines := strings.Split(content, "\n")
 	if len(lines) != layout.bodyHeight {
 		t.Fatalf("pane height = %d", len(lines))
@@ -170,6 +171,104 @@ func TestVisualPrimitivesKeepCellGeometry(t *testing.T) {
 		if width := ansi.StringWidth(line); width != layout.width {
 			t.Fatalf("line %d width = %d", index, width)
 		}
+	}
+}
+
+func TestFileThemeRestoresBackgroundAfterNestedStyles(t *testing.T) {
+	t.Parallel()
+	colors := nativePalette()
+	colors.background = lipgloss.Color("#fafafa")
+	styles := newStyleSet(colors, true)
+	content := styles.render(styles.info.Render("status") + " padding")
+	reset := "\x1b[m"
+	if styles.background == "" {
+		t.Fatal("file theme has no background sequence")
+	}
+	if resets, restored := strings.Count(content, reset),
+		strings.Count(content, reset+styles.background); restored != resets-1 {
+		t.Fatalf("background restored %d times after %d resets: %q",
+			restored, resets, content)
+	}
+	if !strings.HasSuffix(content, reset) {
+		t.Fatalf("render leaves terminal background active: %q", content)
+	}
+}
+
+func TestFileThemesPaintCompleteFrames(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name       string
+		background string
+		foreground string
+	}{
+		{"dark", "#101010", "#eeeeee"},
+		{"light", "#fafafa", "#202020"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			colors := nativePalette()
+			colors.background = lipgloss.Color(test.background)
+			colors.text = lipgloss.Color(test.foreground)
+			model := New(context.Background(), &fakeClient{}, Options{
+				Themes: &ThemeCatalog{active: resolvedTheme{
+					palette: colors, paintBackground: true,
+				}},
+			})
+			model.width, model.height = 120, 40
+			content := model.View().Content
+			assertFrameGeometry(t, content, 120, 40)
+			assertBackgroundContinuity(t, content, model.styles.background)
+		})
+	}
+}
+
+func assertBackgroundContinuity(t *testing.T, content, background string) {
+	t.Helper()
+	if background == "" {
+		t.Fatal("file theme has no background sequence")
+	}
+	body := strings.TrimSuffix(content, "\x1b[m")
+	for _, reset := range []string{"\x1b[0m", "\x1b[m", "\x1b[49m"} {
+		for offset := 0; ; {
+			index := strings.Index(body[offset:], reset)
+			if index < 0 {
+				break
+			}
+			offset += index + len(reset)
+			if !strings.HasPrefix(body[offset:], background) {
+				t.Fatalf("background not restored after %q at byte %d", reset, offset)
+			}
+		}
+	}
+}
+
+func TestAutomaticThemeLeavesBackgroundToTerminal(t *testing.T) {
+	t.Parallel()
+	styles := newStyleSet(nativePalette(), false)
+	content := styles.render(styles.info.Render("status") + " padding")
+	if styles.background != "" || strings.Contains(content, "\x1b[48;") {
+		t.Fatalf("automatic theme paints a background: %q", content)
+	}
+}
+
+func TestModelsOwnIndependentThemeStyles(t *testing.T) {
+	t.Parallel()
+	firstPalette := nativePalette()
+	firstPalette.accent = lipgloss.Color("#112233")
+	secondPalette := nativePalette()
+	secondPalette.accent = lipgloss.Color("#abcdef")
+	first := New(context.Background(), &fakeClient{}, Options{Themes: &ThemeCatalog{
+		active: resolvedTheme{palette: firstPalette},
+	}})
+	before := first.styles.accent.Render("accent")
+	second := New(context.Background(), &fakeClient{}, Options{Themes: &ThemeCatalog{
+		active: resolvedTheme{palette: secondPalette},
+	}})
+	if before != first.styles.accent.Render("accent") {
+		t.Fatal("creating a model changed another model's styles")
+	}
+	if before == second.styles.accent.Render("accent") {
+		t.Fatal("models with different palettes rendered the same accent")
 	}
 }
 
@@ -224,20 +323,20 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 	model.keepSelections()
 
 	updated, _ := model.updateKey(keyPress('l'))
-	model = updated.(Model)
+	model = updated
 	if model.focus != devicesFocus {
 		t.Fatal("horizontal navigation did not select devices")
 	}
 	updated, _ = model.updateKey(keyPress('h'))
-	model = updated.(Model)
+	model = updated
 	if model.focus != foldersFocus {
 		t.Fatal("horizontal navigation did not return to folders")
 	}
 
 	updated, _ = model.updateKey(keyPress('/'))
-	model = updated.(Model)
+	model = updated
 	updated, _ = model.updateKey(keyPress('b'))
-	model = updated.(Model)
+	model = updated
 	filtered := model.filteredFolders()
 	if len(filtered) != 1 || filtered[0].ID != "beta" {
 		t.Fatalf("filtered folders = %#v", filtered)
@@ -249,21 +348,22 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 	model.overviewFilter.Blur()
 	model.region = focusTabs
 	updated, _ = model.updateKey(keyPress('l'))
-	if updated.(Model).activeTab != conflictsTab {
+	if updated.activeTab != conflictsTab {
 		t.Fatal("horizontal tab navigation did not select conflicts")
 	}
 }
 
 func TestOverviewSelectorUsesWarningBrackets(t *testing.T) {
 	t.Parallel()
-	selector := segmented("View", []string{"Folders", "Devices"},
+	model := New(context.Background(), &fakeClient{}, Options{})
+	selector := segmented(model.styles, "View", []string{"Folders", "Devices"},
 		[]string{"2/4", "3"}, 0, false)
-	if !strings.Contains(selector, defaultStyles.warning.Render("[")) ||
-		!strings.Contains(selector, defaultStyles.warning.Render("]")) {
+	if !strings.Contains(selector, model.styles.warning.Render("[")) ||
+		!strings.Contains(selector, model.styles.warning.Render("]")) {
 		t.Fatalf("selector brackets are not warning-colored: %q", selector)
 	}
-	if !strings.Contains(selector, defaultStyles.info.Bold(true).Render("(2/4)")) ||
-		!strings.Contains(selector, defaultStyles.info.Bold(true).Render("(3)")) {
+	if !strings.Contains(selector, model.styles.info.Bold(true).Render("(2/4)")) ||
+		!strings.Contains(selector, model.styles.info.Bold(true).Render("(3)")) {
 		t.Fatalf("selector counts are not info-colored: %q", selector)
 	}
 }
@@ -293,15 +393,15 @@ func TestTabCyclesMainWorkspaces(t *testing.T) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	updated, _ := model.updateKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
-	model = updated.(Model)
+	model = updated
 	if model.activeTab != conflictsTab {
 		t.Fatalf("tab selected workspace %d", model.activeTab)
 	}
 	updated, _ = model.updateKey(tea.KeyPressMsg(tea.Key{
 		Code: tea.KeyTab, Mod: tea.ModShift,
 	}))
-	if updated.(Model).activeTab != overviewTab {
-		t.Fatalf("shift-tab selected workspace %d", updated.(Model).activeTab)
+	if updated.activeTab != overviewTab {
+		t.Fatalf("shift-tab selected workspace %d", updated.activeTab)
 	}
 }
 
@@ -332,8 +432,8 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 		}
 	}
 	styled := model.footerView(120)
-	if !strings.Contains(styled, defaultStyles.accent.Render("[h/l]")) ||
-		!strings.Contains(styled, defaultStyles.text.Render("folders/devices")) {
+	if !strings.Contains(styled, model.styles.accent.Render("[h/l]")) ||
+		!strings.Contains(styled, model.styles.text.Render("folders/devices")) {
 		t.Fatalf("footer styles = %q", styled)
 	}
 	if !strings.Contains(ansi.Strip(styled), "tabs   [h/l]") {
@@ -373,8 +473,7 @@ func TestFooterWrapsHintsAndReservesScreenRows(t *testing.T) {
 func TestQQuitsOutsideTextAndTypesInsideFilter(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
-	model.surface = surfaceMenu
-	model.menu = &actionMenu{title: "Actions", entries: []actionEntry{{"One", "one"}}}
+	model.task = &actionMenu{title: "Actions", entries: []actionEntry{{label: "One"}}}
 	updated, command := model.updateKey(keyPress('q'))
 	if command == nil {
 		t.Fatal("q did not quit from an action menu")
@@ -382,7 +481,7 @@ func TestQQuitsOutsideTextAndTypesInsideFilter(t *testing.T) {
 	if _, ok := command().(tea.QuitMsg); !ok {
 		t.Fatal("q did not return a quit message")
 	}
-	if updated.(Model).ctx.Err() == nil {
+	if updated.ctx.Err() == nil {
 		t.Fatal("q did not cancel the application context")
 	}
 
@@ -390,7 +489,7 @@ func TestQQuitsOutsideTextAndTypesInsideFilter(t *testing.T) {
 	model.activeTab = overviewTab
 	model.overviewFilter.Focus()
 	updated, _ = model.updateKey(keyPress('q'))
-	model = updated.(Model)
+	model = updated
 	if model.overviewFilter.Value() != "q" || model.ctx.Err() != nil {
 		t.Fatalf("filter q state = value %q, error %v", model.overviewFilter.Value(), model.ctx.Err())
 	}
@@ -447,11 +546,11 @@ func TestNotificationCountUsesHighestSemanticSeverity(t *testing.T) {
 		notices []notice
 		want    string
 	}{
-		{"success", []notice{{severity: "info"}}, defaultStyles.success.Render("(1)")},
-		{"warning", []notice{{severity: "info"}, {severity: "warning"}},
-			defaultStyles.warning.Bold(true).Render("(2)")},
-		{"danger", []notice{{severity: "warning"}, {severity: "danger"}},
-			defaultStyles.danger.Render("(2)")},
+		{"success", []notice{{severity: severityInfo}}, model.styles.success.Render("(1)")},
+		{"warning", []notice{{severity: severityInfo}, {severity: severityWarning}},
+			model.styles.warning.Bold(true).Render("(2)")},
+		{"danger", []notice{{severity: severityWarning}, {severity: severityDanger}},
+			model.styles.danger.Render("(2)")},
 	}
 	for _, test := range tests {
 		if got := model.noticeCountBadge(test.notices); got != test.want {
@@ -495,13 +594,13 @@ func TestOverviewDetailDisclosuresUseSpatialKeys(t *testing.T) {
 		t.Fatalf("closed section rendered its fields:\n%s", before)
 	}
 	updated, _ := model.updateKey(keyPress('l'))
-	model = updated.(Model)
+	model = updated
 	after := ansi.Strip(model.View().Content)
 	if !strings.Contains(after, "Rescans") || !strings.Contains(after, "watch disabled") {
 		t.Fatalf("opened section did not render its fields:\n%s", after)
 	}
 	updated, _ = model.updateKey(keyPress('h'))
-	if strings.Contains(ansi.Strip(updated.(Model).View().Content), "watch disabled") {
+	if strings.Contains(ansi.Strip(updated.View().Content), "watch disabled") {
 		t.Fatal("left did not close the focused section")
 	}
 }
@@ -521,7 +620,7 @@ func TestMouseTogglesDetailSectionHeading(t *testing.T) {
 	updated, _ := model.updateMouseClick(tea.MouseClickMsg{
 		X: 80, Y: 5, Button: tea.MouseLeft,
 	})
-	model = updated.(Model)
+	model = updated
 	if model.sectionOpen("folder:docs", 0) || model.detailSection != 0 ||
 		model.region != focusDetail {
 		t.Fatalf("section click state = open %t, section %d, region %d",
@@ -547,7 +646,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	updated, _ := model.updateMouseClick(tea.MouseClickMsg{
 		X: 22, Y: 4, Button: tea.MouseLeft,
 	})
-	model = updated.(Model)
+	model = updated
 	if model.focus != devicesFocus || model.region != focusSelector {
 		t.Fatalf("selector click state = focus %d, region %d", model.focus, model.region)
 	}
@@ -556,7 +655,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	updated, _ = model.updateMouseClick(tea.MouseClickMsg{
 		X: 4, Y: 7, Button: tea.MouseLeft,
 	})
-	model = updated.(Model)
+	model = updated
 	if model.folderID != "beta" || model.region != focusMaster {
 		t.Fatalf("row click state = folder %q, region %d", model.folderID, model.region)
 	}
@@ -564,7 +663,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	updated, _ = model.updateMouseClick(tea.MouseClickMsg{
 		X: 14, Y: 2, Button: tea.MouseLeft,
 	})
-	model = updated.(Model)
+	model = updated
 	if model.activeTab != conflictsTab || model.region != focusTabs {
 		t.Fatalf("tab click state = tab %d, region %d", model.activeTab, model.region)
 	}
@@ -577,9 +676,8 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	model.online = true
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
-	model.surface = surfaceEditor
-	model.editor = newEditor("Edit folder")
-	model.editor.loading = false
+	model.task = newEditor("Edit folder")
+	model.editor().loading = false
 	form, err := newDocumentFormWithContext(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, []byte(`{"id":"docs","path":"/data","devices":[]}`), formContext{
@@ -588,19 +686,19 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	model.editor.form = form
+	model.editor().form = form
 
 	updated, _ := model.updateMouseClick(tea.MouseClickMsg{
 		X: 12, Y: 4, Button: tea.MouseLeft,
 	})
-	model = updated.(Model)
+	model = updated
 	if form.tabs[form.tab].name != "Sharing" {
 		t.Fatalf("selected form tab = %q", form.tabs[form.tab].name)
 	}
 	updated, _ = model.updateMouseClick(tea.MouseClickMsg{
 		X: 4, Y: 6, Button: tea.MouseLeft,
 	})
-	model = updated.(Model)
+	model = updated
 	if !findFormField(t, form, "devices").boolValue {
 		t.Fatal("membership control was not toggled")
 	}
@@ -614,16 +712,15 @@ func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 	model.online = true
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
-	model.surface = surfaceEditor
-	model.editor = newEditor("Edit folder")
-	model.editor.loading = false
+	model.task = newEditor("Edit folder")
+	model.editor().loading = false
 	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, []byte(`{"id":"docs","label":"Documents","path":"/data"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	model.editor.form = form
+	model.editor().form = form
 	content := model.View().Content
 	if plain := ansi.Strip(content); !strings.Contains(plain, "Folder Label") ||
 		!strings.Contains(plain, "[h/l] tabs") {
@@ -631,9 +728,8 @@ func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 	}
 	assertFrameGeometry(t, content, 120, 40)
 
-	model.editor = nil
-	model.surface = surfaceConfirm
-	model.confirm = &confirmState{
+	model.task = nil
+	model.task = &confirmState{
 		title:  "Remove folder Documents?",
 		detail: "The Syncthing folder record will be removed. Files remain on disk.",
 	}
@@ -649,7 +745,7 @@ func TestAboutAndIdentificationSurfaces(t *testing.T) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.snapshot.Version.Version = "v2.1.0"
-	model, command := model.openViewer("about")
+	model, command := model.openViewer(viewerAbout, "")
 	message := command().(viewerMsg)
 	if !strings.Contains(message.content, "Syncshell TUI") ||
 		!strings.Contains(message.content, "v2.1.0") {
@@ -662,8 +758,7 @@ func TestAboutAndIdentificationSurfaces(t *testing.T) {
 		t.Fatalf("license content = %q", message.content)
 	}
 
-	model, _ = model.openViewer("identification")
-	model.viewer.target = "DEVICE-ID"
+	model, _ = model.openViewer(viewerIdentification, "DEVICE-ID")
 	message = model.loadViewerCmd()().(viewerMsg)
 	if !strings.Contains(message.content, "DEVICE-ID") {
 		t.Fatalf("identification content = %q", message.content)
