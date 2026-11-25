@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -42,15 +41,13 @@ func (m Model) saveEditor() (Model, tea.Cmd) {
 	m.editor().saving = true
 	m.editor().requestID++
 	requestID := m.editor().requestID
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	reconnect := save.editor.section == syncthing.SectionGUI &&
 		connectionFieldsChanged(save.editor.baseline, save.document)
 	if save.editor.fullConfig() {
 		reconnect = settingsConnectionFieldsChanged(save.editor.baseline, save.document)
 	}
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 25*time.Second)
-		defer cancel()
 		return editorSavedMsg{
 			generation: m.generation,
 			requestID:  requestID,
@@ -168,7 +165,7 @@ func pausedFolder(document json.RawMessage) (json.RawMessage, bool, error) {
 func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 	editor := save.editor
 	if !editor.add {
-		current, err := currentEditorDocument(ctx, m.client, m.client, editor)
+		current, err := currentEditorDocument(ctx, m.client, editor)
 		if err != nil {
 			return err
 		}
@@ -323,19 +320,14 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	return m.startHydration()
 }
 
-func currentEditorDocument(
-	ctx context.Context,
-	client configClient,
-	levels actionClient,
-	editor editorState,
-) (json.RawMessage, error) {
+func currentEditorDocument(ctx context.Context, client Client, editor editorState) (json.RawMessage, error) {
 	switch editor.target() {
 	case targetFullConfig:
 		return client.ConfigDocument(ctx)
 	case targetSection:
 		return client.Section(ctx, editor.section)
 	case targetLogLevels:
-		facilities, err := levels.LogFacilities(ctx)
+		facilities, err := client.LogFacilities(ctx)
 		if err != nil {
 			return nil, err
 		}

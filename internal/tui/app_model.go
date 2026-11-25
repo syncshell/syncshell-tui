@@ -224,6 +224,17 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// Refresh cadence of the daemon state.
+const (
+	reconcileInterval   = 30 * time.Second // periodic full reload
+	retryInterval       = 2 * time.Second  // after a failed reload or poll
+	restartPollInterval = time.Second      // while waiting for a restart
+	restartWaitLimit    = 2 * time.Minute
+	// eventRefreshInterval spaces event-driven full reloads so a burst of
+	// config or connection events costs one hydration, not one per batch.
+	eventRefreshInterval = 2 * time.Second
+)
+
 // linkState is the daemon connection. Down covers connecting, offline, and
 // stale; the header tells them apart by updatedAt and err.
 type linkState int
@@ -259,7 +270,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		if m.updatedAt.IsZero() {
 			return m, nil
 		}
-		return m.scheduleReconcile(2 * time.Second)
+		return m.scheduleReconcile(retryInterval)
 	}
 	m.rates, m.connectionRates = syncthing.RatesBetween(
 		m.snapshot.Connections, msg.snapshot.Connections)
@@ -284,9 +295,9 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		commands = append(commands,
 			pollEventsCmd(m.ctx, m.client, m.generation, m.snapshot.Cursor))
 	}
-	reconcileDelay := 30 * time.Second
+	reconcileDelay := reconcileInterval
 	if m.restart != nil {
-		reconcileDelay = time.Second
+		reconcileDelay = restartPollInterval
 	}
 	var reconcile tea.Cmd
 	m, reconcile = m.scheduleReconcile(reconcileDelay)
@@ -323,7 +334,7 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		m.link = linkDown
 		m.err = msg.err
-		return m.scheduleReconcile(2 * time.Second)
+		return m.scheduleReconcile(retryInterval)
 	}
 	cursor := msg.cursor
 	if cursor < m.snapshot.Cursor {
@@ -376,7 +387,7 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 	case "restart":
 		m.restart = &restartWait{
 			start:    m.snapshot.System.StartTime,
-			deadline: time.Now().Add(2 * time.Minute),
+			deadline: time.Now().Add(restartWaitLimit),
 		}
 		m.operation = "waiting for Syncthing restart"
 		return m.startHydration()

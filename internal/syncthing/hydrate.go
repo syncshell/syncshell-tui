@@ -86,14 +86,14 @@ func (c *Client) hydrateBase(ctx context.Context, snapshot *Snapshot) error {
 		}
 	}
 	if err := json.Unmarshal(configRaw, &snapshot.Config); err != nil {
-		return failure(ErrorSchema, "hydrate",
+		return failure("hydrate",
 			"Syncthing configuration response is invalid", err)
 	}
 	if strings.TrimSpace(snapshot.System.MyID) == "" {
-		return failure(ErrorSchema, "hydrate", "Syncthing identity is missing", nil)
+		return failure("hydrate", "Syncthing identity is missing", nil)
 	}
 	if expected := c.target.ExpectedDeviceID; expected != "" && snapshot.System.MyID != expected {
-		return failure(ErrorIdentity, "hydrate",
+		return failure("hydrate",
 			"Syncthing identity does not match the selected target", nil)
 	}
 	snapshot.Errors = systemErrors.Errors

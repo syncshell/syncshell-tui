@@ -5,11 +5,9 @@ package tui
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -53,10 +51,8 @@ func (m Model) openIgnored() (Model, tea.Cmd) {
 
 func (m Model) loadIgnoredCmd() tea.Cmd {
 	requestID := m.ignored().requestID
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 20*time.Second)
-		defer cancel()
 		entries, err := m.client.IgnoredEntries(ctx)
 		return ignoredMsg{m.generation, requestID, entries, err}
 	}
@@ -125,10 +121,8 @@ func (m Model) unignoreSelected() (Model, tea.Cmd) {
 	m.ignored().loading = true
 	m.ignored().requestID++
 	requestID := m.ignored().requestID
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 20*time.Second)
-		defer cancel()
 		var err error
 		if item.kind == "device" {
 			err = m.client.UnignoreDevice(ctx, item.deviceID)

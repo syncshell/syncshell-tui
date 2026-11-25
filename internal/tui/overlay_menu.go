@@ -8,7 +8,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -336,13 +335,11 @@ func (m Model) startOperation(
 	}
 	m.operation = name
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
-		defer cancel()
 		return operationMsg{
 			generation: m.generation,
 			name:       name,
 			success:    name + " complete",
-			err:        action(ctx),
+			err:        action(m.ctx),
 		}
 	}
 }
@@ -370,7 +367,7 @@ func (m Model) startBulk(
 ) (Model, tea.Cmd) {
 	m.operation = name
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
 		defer cancel()
 		return bulkMsg{m.generation, name, action(ctx)}
 	}
@@ -415,7 +412,7 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 
 func (m Model) confirmedActionCmd(confirm confirmState) tea.Cmd {
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
 		defer cancel()
 		var err error
 		lifecycle := ""

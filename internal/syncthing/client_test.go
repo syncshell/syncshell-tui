@@ -6,7 +6,6 @@ package syncthing
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -106,11 +105,7 @@ func TestHydrateRejectsUnexpectedIdentity(t *testing.T) {
 	}
 	defer client.Close()
 	_, err = client.Hydrate(context.Background())
-	var requestError *Error
-	if !strings.Contains(err.Error(), "identity") || !errors.As(err, &requestError) ||
-		requestError.Kind != ErrorIdentity {
-		t.Fatalf("error = %#v", err)
-	}
+	assertSafeError(t, err, "identity does not match")
 }
 
 func TestGranularMutations(t *testing.T) {
@@ -178,10 +173,7 @@ func TestRequestCancellation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	_, err = client.Events(ctx, 0, 1, 30, nil)
-	var requestError *Error
-	if !errors.As(err, &requestError) || requestError.Kind != ErrorTimeout {
-		t.Fatalf("error = %#v", err)
-	}
+	assertSafeError(t, err, "request timed out")
 }
 
 func TestSaveSupportBundleIsPrivateAndDoesNotReplace(t *testing.T) {
@@ -419,11 +411,8 @@ func TestTransportFailureClassification(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer refused.Close()
-	var requestError *Error
 	err = refused.get(context.Background(), "db/status", url.Values{"folder": {"tls"}}, nil)
-	if !errors.As(err, &requestError) || requestError.Kind != ErrorConnection {
-		t.Fatalf("refused connection error = %#v", err)
-	}
+	assertSafeError(t, err, "could not connect")
 
 	server := httptest.NewTLSServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
 		response.WriteHeader(http.StatusNoContent)
@@ -435,9 +424,7 @@ func TestTransportFailureClassification(t *testing.T) {
 	}
 	defer unverified.Close()
 	err = unverified.get(context.Background(), "system/status", nil, nil)
-	if !errors.As(err, &requestError) || requestError.Kind != ErrorTLS {
-		t.Fatalf("unverified certificate error = %#v", err)
-	}
+	assertSafeError(t, err, "TLS verification failed")
 	if !isTLSFailure(fmt.Errorf("%w: peer certificate mismatch", errPinnedCertificate)) {
 		t.Fatal("pin rejection was not classified as a TLS failure")
 	}

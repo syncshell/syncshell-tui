@@ -33,7 +33,7 @@ func (c *Client) FolderItems(
 	case ItemsRemoteNeeded:
 		path = "db/remoteneed"
 	default:
-		return ItemPage{}, failure(ErrorConfig, "items", "item kind is invalid", nil)
+		return ItemPage{}, failure("items", "item kind is invalid", nil)
 	}
 	query := url.Values{
 		"folder":  {folderID},
@@ -42,7 +42,7 @@ func (c *Client) FolderItems(
 	}
 	if kind == ItemsRemoteNeeded {
 		if deviceID == "" {
-			return ItemPage{}, failure(ErrorConfig, "items", "remote device is missing", nil)
+			return ItemPage{}, failure("items", "remote device is missing", nil)
 		}
 		query.Set("device", deviceID)
 	}
@@ -103,9 +103,9 @@ func (c *Client) RestoreVersions(
 	var result RestoreFailures
 	body, err := json.Marshal(selection)
 	if err != nil {
-		return nil, failure(ErrorSchema, "restore versions", "could not encode restore selection", err)
+		return nil, failure("restore versions", "could not encode restore selection", err)
 	}
-	err = c.request(ctx, c.longHTTP, http.MethodPost, "folder/versions",
+	err = c.request(ctx, http.MethodPost, "folder/versions",
 		url.Values{"folder": {folderID}}, body, &result)
 	return result, err
 }

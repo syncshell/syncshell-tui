@@ -91,10 +91,8 @@ func (m Model) openViewer(kind viewerKind, target string) (Model, tea.Cmd) {
 
 func (m Model) loadViewerCmd() tea.Cmd {
 	state := *m.viewer()
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 30*time.Second)
-		defer cancel()
 		content, err := m.viewerContent(ctx, state)
 		return viewerMsg{m.generation, state.requestID, content, err}
 	}
@@ -305,7 +303,7 @@ func (m Model) updateSupportKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		requestID := m.support().requestID
 		viewCtx := m.currentViewContext()
 		return m, func() tea.Msg {
-			ctx, cancel := context.WithTimeout(viewCtx, 2*time.Minute)
+			ctx, cancel := context.WithTimeout(viewCtx, longOperation)
 			defer cancel()
 			err := m.client.SaveSupportBundle(ctx, path)
 			return supportSavedMsg{m.generation, requestID, path, err}

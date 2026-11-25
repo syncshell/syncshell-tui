@@ -6,7 +6,6 @@ package tui
 import (
 	"context"
 	"strings"
-	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
@@ -52,7 +51,7 @@ func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
 	selected, _ := m.selectedConflict()
 	viewCtx := m.currentViewContext()
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(viewCtx, longOperation)
 		defer cancel()
 		if scanScope != "" {
 			folderID, subdirectory := "", ""

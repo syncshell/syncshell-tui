@@ -31,7 +31,7 @@ func (c *Client) DismissPending(
 		path = "cluster/pending/folders"
 		query.Set("folder", folderID)
 	}
-	return c.request(ctx, c.http, http.MethodDelete, path, query, nil, nil)
+	return c.request(ctx, http.MethodDelete, path, query, nil, nil)
 }
 
 // ClearErrors acknowledges all current daemon errors.
@@ -65,7 +65,7 @@ func (c *Client) patchNotificationOptions(
 	}
 	var options map[string]any
 	if err := json.Unmarshal(document, &options); err != nil {
-		return failure(ErrorSchema, "notification", "options response is invalid", err)
+		return failure("notification", "options response is invalid", err)
 	}
 	values, _ := options["unackedNotificationIDs"].([]any)
 	remaining := make([]string, 0, len(values))
@@ -217,7 +217,7 @@ func (c *Client) SetUsageReporting(ctx context.Context, version int, accepted bo
 		URAccepted int `json:"urAccepted"`
 	}
 	if err := json.Unmarshal(document, &options); err != nil {
-		return failure(ErrorSchema, "usage reporting", "options response is invalid", err)
+		return failure("usage reporting", "options response is invalid", err)
 	}
 	acceptedVersion := options.URAccepted
 	if accepted {
@@ -235,11 +235,11 @@ func (c *Client) SetUsageReporting(ctx context.Context, version int, accepted bo
 func (c *Client) SaveSupportBundle(ctx context.Context, path string) error {
 	absolute, err := filepath.Abs(path)
 	if err != nil {
-		return failure(ErrorConfig, "support bundle", "output path is invalid", err)
+		return failure("support bundle", "output path is invalid", err)
 	}
 	temporary, err := os.CreateTemp(filepath.Dir(absolute), ".syncshell-support-*.tmp")
 	if err != nil {
-		return failure(ErrorConfig, "support bundle", "could not create output file", err)
+		return failure("support bundle", "could not create output file", err)
 	}
 	defer os.Remove(temporary.Name())
 	if err := c.downloadSupportBundle(ctx, temporary); err != nil {
@@ -248,9 +248,9 @@ func (c *Client) SaveSupportBundle(ctx context.Context, path string) error {
 	// Link fails on an existing name, which rename would silently replace.
 	if err := os.Link(temporary.Name(), absolute); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			return failure(ErrorConfig, "support bundle", "output file already exists", err)
+			return failure("support bundle", "output file already exists", err)
 		}
-		return failure(ErrorConfig, "support bundle", "could not finalize support bundle", err)
+		return failure("support bundle", "could not finalize support bundle", err)
 	}
 	return nil
 }
@@ -259,13 +259,15 @@ func (c *Client) SaveSupportBundle(ctx context.Context, path string) error {
 func (c *Client) downloadSupportBundle(ctx context.Context, file *os.File) error {
 	defer file.Close()
 	if err := file.Chmod(0o600); err != nil {
-		return failure(ErrorConfig, "support bundle", "could not protect output file", err)
+		return failure("support bundle", "could not protect output file", err)
 	}
 	request, err := c.newRequest(ctx, http.MethodGet, "debug/support", nil, nil)
 	if err != nil {
 		return err
 	}
-	response, err := c.longHTTP.Do(request)
+	request, cancel := withDeadline(request)
+	defer cancel()
+	response, err := c.http.Do(request)
 	if err != nil {
 		return classifyNetwork("support bundle", err)
 	}
@@ -284,7 +286,7 @@ func (c *Client) downloadSupportBundle(ctx context.Context, file *os.File) error
 		err = file.Close()
 	}
 	if err != nil {
-		return failure(ErrorHTTP, "support bundle", "could not save support bundle", err)
+		return failure("support bundle", "could not save support bundle", err)
 	}
 	return nil
 }

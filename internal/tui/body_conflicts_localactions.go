@@ -28,9 +28,16 @@ type localActionMsg struct {
 	err        error
 }
 
+// Local actions touch the daemon host's filesystem, which the daemon client's
+// request deadline does not cover.
+const (
+	hostVerifyTimeout  = 10 * time.Second
+	localActionTimeout = 30 * time.Second
+)
+
 func verifyHostCmd(ctx context.Context, client localfiles.Instance, generation int64) tea.Cmd {
 	return func() tea.Msg {
-		verifyCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		verifyCtx, cancel := context.WithTimeout(ctx, hostVerifyTimeout)
 		defer cancel()
 		return hostVerifiedMsg{generation, localfiles.Verify(verifyCtx, client)}
 	}
@@ -95,7 +102,7 @@ func (m Model) restoreConflictAction(index int) (Model, tea.Cmd) {
 	requestID := m.conflicts.requestID
 	folder := syncthing.Folder{ID: group.FolderID, Label: group.FolderName, Path: group.Root}
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
 		defer cancel()
 		capabilities := localfiles.Verify(ctx, m.client)
 		if !capabilities.Restore {
@@ -150,7 +157,7 @@ func (m Model) startLocalAction(
 	name := "local file action"
 	m.operation = name
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, 30*time.Second)
+		ctx, cancel := context.WithTimeout(m.ctx, localActionTimeout)
 		defer cancel()
 		return localActionMsg{m.generation, success, action(ctx)}
 	}

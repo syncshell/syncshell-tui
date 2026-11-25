@@ -82,10 +82,8 @@ func (m Model) openVersions() (Model, tea.Cmd) {
 
 func (m Model) loadVersionsCmd() tea.Cmd {
 	state := *m.versions()
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 30*time.Second)
-		defer cancel()
 		versions, err := m.client.Versions(ctx, state.folderID)
 		return versionsMsg{m.generation, state.requestID, versions, err}
 	}
@@ -312,7 +310,7 @@ func (m Model) restoreSelectedVersions() (Model, tea.Cmd) {
 	selection := maps.Clone(state.selection)
 	viewCtx := m.currentViewContext()
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 2*time.Minute)
+		ctx, cancel := context.WithTimeout(viewCtx, longOperation)
 		defer cancel()
 		failures, err := m.client.RestoreVersions(ctx, state.folderID, selection)
 		return versionsRestoredMsg{m.generation, requestID, failures, err}

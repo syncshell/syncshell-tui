@@ -44,7 +44,7 @@ func (c *Client) Resource(ctx context.Context, kind ResourceKind, id string) (js
 // DefaultResource reads the daemon-provided default for a folder or device.
 func (c *Client) DefaultResource(ctx context.Context, kind ResourceKind) (json.RawMessage, error) {
 	if kind != ResourceFolder && kind != ResourceDevice {
-		return nil, failure(ErrorConfig, "default", "resource kind is invalid", nil)
+		return nil, failure("default", "resource kind is invalid", nil)
 	}
 	var document json.RawMessage
 	err := c.get(ctx, "config/defaults/"+string(kind), nil, &document)
@@ -80,13 +80,13 @@ func (c *Client) DeleteResource(ctx context.Context, kind ResourceKind, id strin
 	if err != nil {
 		return err
 	}
-	return c.request(ctx, c.http, http.MethodDelete, path, nil, nil, nil)
+	return c.request(ctx, http.MethodDelete, path, nil, nil, nil)
 }
 
 // Section reads one independently writable configuration section.
 func (c *Client) Section(ctx context.Context, section ConfigSection) (json.RawMessage, error) {
 	if !validSection(section) {
-		return nil, failure(ErrorConfig, "section", "configuration section is invalid", nil)
+		return nil, failure("section", "configuration section is invalid", nil)
 	}
 	var document json.RawMessage
 	err := c.get(ctx, "config/"+string(section), nil, &document)
@@ -100,7 +100,7 @@ func (c *Client) ReplaceSection(
 	document json.RawMessage,
 ) error {
 	if !validSection(section) {
-		return failure(ErrorConfig, "section", "configuration section is invalid", nil)
+		return failure("section", "configuration section is invalid", nil)
 	}
 	return c.rawRequest(ctx, http.MethodPut, "config/"+string(section), nil, document, nil)
 }
@@ -148,7 +148,7 @@ func (c *Client) Themes(ctx context.Context) ([]string, error) {
 		return nil, err
 	}
 	var result ThemeList
-	if err := c.doRequest(c.http, request, &result); err != nil {
+	if err := c.doRequest(request, &result); err != nil {
 		return nil, err
 	}
 	return result.Themes, nil
@@ -161,13 +161,13 @@ func resourceCollectionPath(kind ResourceKind) (string, error) {
 	case ResourceDevice:
 		return "config/devices", nil
 	default:
-		return "", failure(ErrorConfig, "resource", "resource kind is invalid", nil)
+		return "", failure("resource", "resource kind is invalid", nil)
 	}
 }
 
 func resourcePath(kind ResourceKind, id string) (string, error) {
 	if strings.TrimSpace(id) == "" {
-		return "", failure(ErrorConfig, "resource", "resource identity is missing", nil)
+		return "", failure("resource", "resource identity is missing", nil)
 	}
 	collection, err := resourceCollectionPath(kind)
 	if err != nil {
@@ -200,7 +200,7 @@ func (c *Client) SetResourcesPaused(
 		case ResourceDevice:
 			return c.SetDevicePaused(ctx, id, paused)
 		default:
-			return failure(ErrorConfig, "pause", "resource kind is invalid", nil)
+			return failure("pause", "resource kind is invalid", nil)
 		}
 	})
 }
@@ -235,14 +235,14 @@ func (c *Client) updateResource(
 	}
 	var document map[string]any
 	if err := json.Unmarshal(current, &document); err != nil {
-		return failure(ErrorSchema, op, string(kind)+" response is invalid", err)
+		return failure(op, string(kind)+" response is invalid", err)
 	}
 	if !mutate(document) {
 		return nil
 	}
 	updated, err := json.Marshal(document)
 	if err != nil {
-		return failure(ErrorSchema, op, "could not encode "+string(kind), err)
+		return failure(op, "could not encode "+string(kind), err)
 	}
 	return c.ReplaceResource(ctx, kind, id, updated)
 }

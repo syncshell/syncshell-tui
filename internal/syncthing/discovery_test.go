@@ -58,7 +58,7 @@ func TestDiscoverRejectsUnprotectedCredential(t *testing.T) {
 	_, err := Discover(context.Background(), DiscoveryOptions{
 		Endpoint: "http://127.0.0.1:8384", CredentialFile: credential,
 	})
-	assertErrorKind(t, err, ErrorCredential)
+	assertSafeError(t, err, "credential file must be a private regular file")
 }
 
 func TestExplicitTargetDoesNotRequireSyncthingBinary(t *testing.T) {
@@ -143,7 +143,7 @@ func TestExplicitCertificateRequiresTLS(t *testing.T) {
 		Endpoint: "http://127.0.0.1:8384", CredentialFile: credential,
 		TLSCertificate: certificate,
 	})
-	assertErrorKind(t, err, ErrorTLS)
+	assertSafeError(t, err, "TLS certificate requires an HTTPS target")
 }
 
 func TestClientFormattingDoesNotExposeCredential(t *testing.T) {
@@ -169,11 +169,13 @@ func FuzzConfigXML(f *testing.F) {
 	})
 }
 
-func assertErrorKind(t *testing.T, err error, kind ErrorKind) {
+// assertSafeError checks that err crossed the package boundary as a safe
+// user-facing failure with the expected message.
+func assertSafeError(t *testing.T, err error, message string) {
 	t.Helper()
 	var target *Error
-	if !errors.As(err, &target) || target.Kind != kind {
-		t.Fatalf("error = %v, want kind %s", err, kind)
+	if !errors.As(err, &target) || !strings.Contains(target.Error(), message) {
+		t.Fatalf("error = %v, want %q", err, message)
 	}
 }
 

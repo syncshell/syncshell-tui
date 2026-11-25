@@ -10,7 +10,6 @@ import (
 	"maps"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -175,10 +174,8 @@ func newEditor(title string) *editorState {
 
 func (m Model) loadEditorCmd() tea.Cmd {
 	editor := *m.editor()
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 20*time.Second)
-		defer cancel()
 		msg := m.loadEditor(ctx, editor)
 		msg.generation = m.generation
 		msg.requestID = editor.requestID

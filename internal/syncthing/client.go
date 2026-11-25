@@ -28,13 +28,30 @@ import (
 
 const maxResponseBytes = 32 << 20
 
+// Deadlines: callers bound long operations through ctx; requests without a
+// deadline get defaultRequestTimeout. The transport limits are a safety net
+// for stalled connections and apply to every request.
+const (
+	defaultRequestTimeout = 20 * time.Second
+	dialTimeout           = 3 * time.Second
+	tlsHandshakeTimeout   = 5 * time.Second
+	responseHeaderTimeout = 12 * time.Second
+)
+
+// withDeadline applies defaultRequestTimeout unless the caller set a deadline.
+func withDeadline(request *http.Request) (*http.Request, context.CancelFunc) {
+	if _, set := request.Context().Deadline(); set {
+		return request, func() {}
+	}
+	ctx, cancel := context.WithTimeout(request.Context(), defaultRequestTimeout)
+	return request.WithContext(ctx), cancel
+}
+
 // Client owns authenticated transport to one selected Syncthing instance.
 type Client struct {
-	target    Target
-	http      *http.Client
-	eventHTTP *http.Client
-	longHTTP  *http.Client
-	base      string
+	target Target
+	http   *http.Client
+	base   string
 }
 
 // String returns only nonsecret client identity.
@@ -51,27 +68,17 @@ func NewClient(target Target) (*Client, error) {
 	}
 	origin, err := url.Parse(base)
 	if err != nil {
-		return nil, failure(ErrorConfig, "client", "Syncthing endpoint is invalid", err)
-	}
-	checkRedirect := sameOriginRedirects(origin)
-	newHTTP := func(timeout time.Duration) *http.Client {
-		return &http.Client{
-			Transport:     transport,
-			Timeout:       timeout,
-			CheckRedirect: checkRedirect,
-		}
+		return nil, failure("client", "Syncthing endpoint is invalid", err)
 	}
 	return &Client{
-		target:    target,
-		http:      newHTTP(20 * time.Second),
-		eventHTTP: newHTTP(70 * time.Second),
-		longHTTP:  newHTTP(5 * time.Minute),
-		base:      strings.TrimRight(base, "/"),
+		target: target,
+		http:   &http.Client{Transport: transport, CheckRedirect: sameOriginRedirects(origin)},
+		base:   strings.TrimRight(base, "/"),
 	}, nil
 }
 
 func newTransport(target Target) (*http.Transport, string, error) {
-	dialer := &net.Dialer{Timeout: 3 * time.Second, KeepAlive: 30 * time.Second}
+	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           dialer.DialContext,
@@ -79,8 +86,8 @@ func newTransport(target Target) (*http.Transport, string, error) {
 		MaxIdleConns:          8,
 		MaxIdleConnsPerHost:   4,
 		IdleConnTimeout:       45 * time.Second,
-		TLSHandshakeTimeout:   5 * time.Second,
-		ResponseHeaderTimeout: 12 * time.Second,
+		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+		ResponseHeaderTimeout: responseHeaderTimeout,
 	}
 	base := target.Endpoint
 	if target.unixSocket != "" {
@@ -137,15 +144,15 @@ func targetTLSConfig(target Target) (*tls.Config, error) {
 func pinnedTLSConfig(path string) (*tls.Config, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return nil, failure(ErrorTLS, "tls", "could not read TLS certificate", err)
+		return nil, failure("tls", "could not read TLS certificate", err)
 	}
 	block, _ := pem.Decode(contents)
 	if block == nil || block.Type != "CERTIFICATE" {
-		return nil, failure(ErrorTLS, "tls", "TLS certificate is invalid", nil)
+		return nil, failure("tls", "TLS certificate is invalid", nil)
 	}
 	certificate, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return nil, failure(ErrorTLS, "tls", "TLS certificate is invalid", err)
+		return nil, failure("tls", "TLS certificate is invalid", err)
 	}
 	expected := sha256.Sum256(certificate.Raw)
 	return &tls.Config{
@@ -173,8 +180,6 @@ func pinnedTLSConfig(path string) (*tls.Config, error) {
 // Close releases idle network connections.
 func (c *Client) Close() {
 	c.http.CloseIdleConnections()
-	c.eventHTTP.CloseIdleConnections()
-	c.longHTTP.CloseIdleConnections()
 }
 
 // Endpoint returns the sanitized target URL.
@@ -233,7 +238,7 @@ func (c *Client) Scan(ctx context.Context, folderID, subdirectory string) error 
 	if subdirectory != "" {
 		query.Set("sub", subdirectory)
 	}
-	return c.request(ctx, c.longHTTP, http.MethodPost, "db/scan", query, nil, nil)
+	return c.request(ctx, http.MethodPost, "db/scan", query, nil, nil)
 }
 
 // EventCursor captures the newest event ID without consuming history.
@@ -263,12 +268,12 @@ func (c *Client) Events(
 		query.Set("events", strings.Join(types, ","))
 	}
 	var events []Event
-	err := c.request(ctx, c.eventHTTP, http.MethodGet, "events", query, nil, &events)
+	err := c.request(ctx, http.MethodGet, "events", query, nil, &events)
 	return events, err
 }
 
 func (c *Client) get(ctx context.Context, path string, query url.Values, destination any) error {
-	return c.request(ctx, c.http, http.MethodGet, path, query, nil, destination)
+	return c.request(ctx, http.MethodGet, path, query, nil, destination)
 }
 
 func (c *Client) post(
@@ -298,15 +303,14 @@ func (c *Client) jsonRequest(
 	if value != nil {
 		body, err = json.Marshal(value)
 		if err != nil {
-			return failure(ErrorSchema, "request", "could not encode Syncthing request", err)
+			return failure("request", "could not encode Syncthing request", err)
 		}
 	}
-	return c.request(ctx, c.http, method, path, query, body, destination)
+	return c.request(ctx, method, path, query, body, destination)
 }
 
 func (c *Client) request(
 	ctx context.Context,
-	httpClient *http.Client,
 	method string,
 	path string,
 	query url.Values,
@@ -317,21 +321,19 @@ func (c *Client) request(
 	if err != nil {
 		return err
 	}
-	return c.doRequest(httpClient, request, destination)
+	return c.doRequest(request, destination)
 }
 
-func (c *Client) doRequest(
-	httpClient *http.Client,
-	request *http.Request,
-	destination any,
-) error {
-	response, err := httpClient.Do(request)
+func (c *Client) doRequest(request *http.Request, destination any) error {
+	request, cancel := withDeadline(request)
+	defer cancel()
+	response, err := c.http.Do(request)
 	if err != nil {
 		return classifyNetwork("request", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
-		return failure(ErrorUnauthorized, "request", "Syncthing authorization failed", nil)
+		return failure("request", "Syncthing authorization failed", nil)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return c.responseError("request", response)
@@ -346,10 +348,10 @@ func (c *Client) doRequest(
 		return classifyNetwork("response", err)
 	}
 	if len(contents) > maxResponseBytes {
-		return failure(ErrorSchema, "response", "Syncthing response is too large", nil)
+		return failure("response", "Syncthing response is too large", nil)
 	}
 	if err := json.Unmarshal(contents, destination); err != nil {
-		return failure(ErrorSchema, "response", "Syncthing response is invalid", err)
+		return failure("response", "Syncthing response is invalid", err)
 	}
 	return nil
 }
@@ -373,7 +375,7 @@ func (c *Client) responseError(op string, response *http.Response) error {
 	if detail != "" {
 		message += ": " + detail
 	}
-	return &Error{Kind: ErrorHTTP, Op: op, Message: message, Status: response.StatusCode}
+	return &Error{Op: op, Message: message, Status: response.StatusCode}
 }
 
 func (c *Client) rawRequest(
@@ -385,9 +387,9 @@ func (c *Client) rawRequest(
 	destination any,
 ) error {
 	if !json.Valid(body) {
-		return failure(ErrorSchema, "request", "configuration JSON is invalid", nil)
+		return failure("request", "configuration JSON is invalid", nil)
 	}
-	return c.request(ctx, c.http, method, path, query, body, destination)
+	return c.request(ctx, method, path, query, body, destination)
 }
 
 func (c *Client) newRequest(
@@ -412,7 +414,7 @@ func (c *Client) newRequestURL(
 ) (*http.Request, error) {
 	request, err := http.NewRequestWithContext(ctx, method, requestURL, bytes.NewReader(body))
 	if err != nil {
-		return nil, failure(ErrorConfig, "request", "could not create Syncthing request", err)
+		return nil, failure("request", "could not create Syncthing request", err)
 	}
 	request.Header.Set("Accept", "application/json")
 	if body != nil {

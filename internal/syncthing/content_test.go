@@ -165,8 +165,7 @@ func TestRestoreTagWaitRespectsCancellation(t *testing.T) {
 	err := waitPastRestoreTags(ctx, RestoreSelection{
 		"file.txt": time.Now().Add(time.Minute),
 	})
-	var requestError *Error
-	if !errors.As(err, &requestError) || requestError.Kind != ErrorCanceled {
+	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("error = %#v", err)
 	}
 }

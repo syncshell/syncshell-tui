@@ -4,10 +4,8 @@
 package tui
 
 import (
-	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -114,10 +112,8 @@ func (m Model) openRemoteItems() (Model, tea.Cmd) {
 func (m Model) loadItemsCmd() tea.Cmd {
 	state := *m.items()
 	folderID := state.folderIDs[state.folderIndex]
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 30*time.Second)
-		defer cancel()
 		page, err := m.client.FolderItems(ctx, state.kind, folderID,
 			state.deviceID, state.page, state.perPage)
 		return itemsMsg{m.generation, state.requestID, page, err}
@@ -209,10 +205,8 @@ func (m Model) prioritizeItem() (Model, tea.Cmd) {
 	m.items().loading = true
 	m.items().requestID = state.requestID
 	folderID := state.folderIDs[state.folderIndex]
-	viewCtx := m.currentViewContext()
+	ctx := m.currentViewContext()
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(viewCtx, 20*time.Second)
-		defer cancel()
 		page, err := m.client.Prioritize(ctx, folderID, item.Name,
 			state.page, state.perPage)
 		return itemsMsg{m.generation, state.requestID, page, err}
