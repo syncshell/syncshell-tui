@@ -32,6 +32,7 @@ type fakeClient struct {
 	resource       json.RawMessage
 	configDocument json.RawMessage
 	replacedConfig json.RawMessage
+	folderWrites   map[string]json.RawMessage
 	replacements   int
 	blockEvents    bool
 	eventActive    int
@@ -112,9 +113,27 @@ func (f *fakeClient) ReplaceConfigDocument(_ context.Context, document json.RawM
 	return nil
 }
 
-func (f *fakeClient) Resource(context.Context, syncthing.ResourceKind, string) (json.RawMessage, error) {
+func (f *fakeClient) Resource(
+	_ context.Context,
+	kind syncthing.ResourceKind,
+	id string,
+) (json.RawMessage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if kind == syncthing.ResourceFolder && len(f.configDocument) > 0 {
+		var config struct {
+			Folders []json.RawMessage `json:"folders"`
+		}
+		_ = json.Unmarshal(f.configDocument, &config)
+		for _, folder := range config.Folders {
+			var identity struct {
+				ID string `json:"id"`
+			}
+			if json.Unmarshal(folder, &identity) == nil && identity.ID == id {
+				return folder, nil
+			}
+		}
+	}
 	return append(json.RawMessage(nil), f.resource...), nil
 }
 
@@ -122,10 +141,21 @@ func (f *fakeClient) DefaultResource(context.Context, syncthing.ResourceKind) (j
 	return json.RawMessage(`{}`), nil
 }
 
-func (f *fakeClient) ReplaceResource(context.Context, syncthing.ResourceKind, string, json.RawMessage) error {
+func (f *fakeClient) ReplaceResource(
+	_ context.Context,
+	kind syncthing.ResourceKind,
+	id string,
+	document json.RawMessage,
+) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.replacements++
+	if kind == syncthing.ResourceFolder {
+		if f.folderWrites == nil {
+			f.folderWrites = make(map[string]json.RawMessage)
+		}
+		f.folderWrites[id] = append(json.RawMessage(nil), document...)
+	}
 	return nil
 }
 

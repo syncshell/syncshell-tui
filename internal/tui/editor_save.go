@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -26,10 +27,10 @@ var errConfigChanged = errors.New("configuration changed externally; close and r
 type editorSave struct {
 	editor         editorState
 	identity       string
-	document       json.RawMessage
-	configDocument json.RawMessage
-	patterns       []string
-	ignoreChanged  bool
+	document      json.RawMessage
+	shares        []folderShare
+	patterns      []string
+	ignoreChanged bool
 }
 
 func (m Model) saveEditor() (Model, tea.Cmd) {
@@ -87,10 +88,13 @@ func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
 		return editorSave{}, err
 	}
 	if len(editor.configBaseline) > 0 {
-		save.configDocument, err = editor.form.deviceConfigDocument(
-			editor.configBaseline, masked, save.identity)
+		var config json.RawMessage
+		config, err = editor.form.deviceConfigDocument(editor.configBaseline, masked, save.identity)
 		if err == nil {
-			err = m.validateDeviceConfigSharing(save.identity, save.configDocument)
+			err = m.validateDeviceConfigSharing(save.identity, config)
+		}
+		if err == nil {
+			save.shares, err = folderShareChanges(editor.configBaseline, config, save.identity)
 		}
 		if err != nil {
 			return editorSave{}, err
@@ -163,21 +167,18 @@ func pausedFolder(document json.RawMessage) (json.RawMessage, bool, error) {
 // on has changed on the daemon.
 func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 	editor := save.editor
-	if len(editor.configBaseline) > 0 {
-		current, err := m.client.ConfigDocument(ctx)
-		if err != nil {
-			return err
-		}
-		if !sameJSON(current, editor.configBaseline) {
-			return errConfigChanged
-		}
-	} else if !editor.add {
+	if !editor.add {
 		current, err := currentEditorDocument(ctx, m.client, m.client, editor)
 		if err != nil {
 			return err
 		}
 		if !sameJSON(current, editor.baseline) {
 			return errConfigChanged
+		}
+	}
+	for _, share := range save.shares {
+		if _, err := m.currentSharedFolder(ctx, save.identity, share); err != nil {
+			return err
 		}
 	}
 	if !save.ignoreChanged {
@@ -195,9 +196,6 @@ func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 
 func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	editor := save.editor
-	if len(editor.configBaseline) > 0 {
-		return m.client.ReplaceConfigDocument(ctx, save.configDocument)
-	}
 	switch editor.target() {
 	case targetFullConfig:
 		return m.client.ReplaceConfigDocument(ctx, save.document)
@@ -212,10 +210,67 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	case targetSection:
 		return m.client.ReplaceSection(ctx, editor.section, save.document)
 	}
+	var err error
 	if editor.add {
-		return m.client.AddResource(ctx, editor.resourceKind, save.document)
+		err = m.client.AddResource(ctx, editor.resourceKind, save.document)
+	} else {
+		err = m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
 	}
-	return m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
+	if err != nil || len(save.shares) == 0 {
+		return err
+	}
+	return m.writeFolderShares(ctx, save.identity, save.shares)
+}
+
+// writeFolderShares changes only the edited device's entry in each folder,
+// starting from the folder's current document so concurrent edits to other
+// fields and members survive. Syncthing has no multi-object transaction, so a
+// failure names each folder whose sharing was not updated.
+func (m Model) writeFolderShares(ctx context.Context, deviceID string, shares []folderShare) error {
+	var failures []error
+	for _, share := range shares {
+		if err := m.writeFolderShare(ctx, deviceID, share); err != nil {
+			failures = append(failures, fmt.Errorf("folder %s: %w", share.folderID, err))
+		}
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("device saved, but sharing was not updated: %w", errors.Join(failures...))
+	}
+	return nil
+}
+
+func (m Model) writeFolderShare(ctx context.Context, deviceID string, share folderShare) error {
+	folder, err := m.currentSharedFolder(ctx, deviceID, share)
+	if err != nil {
+		return err
+	}
+	withMemberEntry(folder, deviceID, share.after)
+	updated, err := json.Marshal(folder)
+	if err != nil {
+		return err
+	}
+	return m.client.ReplaceResource(ctx, syncthing.ResourceFolder, share.folderID, updated)
+}
+
+// currentSharedFolder reads a folder and refuses it when the device's entry
+// moved past the draft's baseline; other changes to the folder are kept.
+func (m Model) currentSharedFolder(
+	ctx context.Context,
+	deviceID string,
+	share folderShare,
+) (map[string]any, error) {
+	document, err := m.client.Resource(ctx, syncthing.ResourceFolder, share.folderID)
+	if err != nil {
+		return nil, err
+	}
+	var folder map[string]any
+	if err := json.Unmarshal(document, &folder); err != nil || folder == nil {
+		return nil, errors.New("folder configuration must be a JSON object")
+	}
+	if !reflect.DeepEqual(memberEntry(folder, deviceID), share.before) {
+		return nil, errConfigChanged
+	}
+	return folder, nil
 }
 
 func (m Model) currentEditorIgnores(

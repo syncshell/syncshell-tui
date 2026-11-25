@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -149,7 +150,66 @@ func TestSettingsEditorSavesTypedFullConfiguration(t *testing.T) {
 
 func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
 	t.Parallel()
-	client := &fakeClient{
+	client := deviceSharingClient()
+	model := openDeviceSharing(t, client)
+	result := saveDeviceSharing(t, model)
+	if result.err != nil {
+		t.Fatalf("save result = %#v", result)
+	}
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	written := string(client.folderWrites["docs"])
+	if len(client.replacedConfig) > 0 || !strings.Contains(written, `"deviceID":"REMOTE"`) {
+		t.Fatalf("full config = %s, folder docs = %s", client.replacedConfig, written)
+	}
+}
+
+func TestDeviceSharingKeepsConcurrentFolderChanges(t *testing.T) {
+	t.Parallel()
+	client := deviceSharingClient()
+	model := openDeviceSharing(t, client)
+	client.mu.Lock()
+	client.configDocument = json.RawMessage(`{
+		"folders":[{"id":"docs","label":"Renamed","devices":[{"deviceID":"OTHER"}]}],
+		"devices":[{"deviceID":"REMOTE","name":"Remote"}],
+		"options":{"changed":true},"gui":{"address":"127.0.0.1:8384"}
+	}`)
+	client.mu.Unlock()
+	result := saveDeviceSharing(t, model)
+	if result.err != nil {
+		t.Fatalf("save result = %#v", result)
+	}
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	written := string(client.folderWrites["docs"])
+	for _, want := range []string{`"label":"Renamed"`, `"deviceID":"OTHER"`, `"deviceID":"REMOTE"`} {
+		if !strings.Contains(written, want) {
+			t.Fatalf("folder docs = %s, missing %s", written, want)
+		}
+	}
+}
+
+func TestDeviceSharingRefusesChangedMembership(t *testing.T) {
+	t.Parallel()
+	client := deviceSharingClient()
+	model := openDeviceSharing(t, client)
+	client.mu.Lock()
+	client.configDocument = json.RawMessage(`{
+		"folders":[{"id":"docs","devices":[{"deviceID":"REMOTE","encryptionPassword":"x"}]}],
+		"devices":[{"deviceID":"REMOTE","name":"Remote"}],
+		"options":{},"gui":{"address":"127.0.0.1:8384"}
+	}`)
+	client.mu.Unlock()
+	result := saveDeviceSharing(t, model)
+	client.mu.Lock()
+	defer client.mu.Unlock()
+	if !errors.Is(result.err, errConfigChanged) || client.replacements != 0 {
+		t.Fatalf("result = %v, replacements = %d", result.err, client.replacements)
+	}
+}
+
+func deviceSharingClient() *fakeClient {
+	return &fakeClient{
 		resource: json.RawMessage(`{"deviceID":"REMOTE","name":"Remote"}`),
 		configDocument: json.RawMessage(`{
 			"folders":[{"id":"docs","label":"Documents","devices":[]}],
@@ -157,6 +217,10 @@ func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
 			"options":{},"gui":{"address":"127.0.0.1:8384"}
 		}`),
 	}
+}
+
+func openDeviceSharing(t *testing.T, client *fakeClient) Model {
+	t.Helper()
 	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE", false)
@@ -164,21 +228,16 @@ func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
 	share := findFolderMembership(t, model.editor().form, "docs")
 	share.boolValue = true
 	share.changed = true
-	model, command = model.saveEditor()
+	return model
+}
+
+func saveDeviceSharing(t *testing.T, model Model) editorSavedMsg {
+	t.Helper()
+	model, command := model.saveEditor()
 	if command == nil {
 		t.Fatalf("device was not saveable: %v", model.editor().err)
 	}
-	result := command().(editorSavedMsg)
-	if result.err != nil {
-		t.Fatalf("save result = %#v", result)
-	}
-	client.mu.Lock()
-	written := append(json.RawMessage(nil), client.replacedConfig...)
-	client.mu.Unlock()
-	if !strings.Contains(string(written), `"id":"docs"`) ||
-		!strings.Contains(string(written), `"deviceID":"REMOTE"`) {
-		t.Fatalf("saved config = %s", written)
-	}
+	return command().(editorSavedMsg)
 }
 
 func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
