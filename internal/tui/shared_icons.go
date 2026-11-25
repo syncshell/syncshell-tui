@@ -5,7 +5,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 )
 
 // IconProfile selects the terminal glyph family.
@@ -115,15 +114,6 @@ func ParseIconProfile(value string) (IconProfile, error) {
 	default:
 		return "", fmt.Errorf("invalid icon profile %q: use unicode, nerd, or ascii", value)
 	}
-}
-
-func iconNames() []string {
-	names := make([]string, 0, len(iconRegistry))
-	for name := range iconRegistry {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	return names
 }
 
 type iconSet struct {

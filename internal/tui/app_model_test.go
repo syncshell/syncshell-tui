@@ -398,7 +398,7 @@ func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 	model.task = newEditor("Edit")
 	model.editor().loading = false
 	model.editor().ignoreFolderID = "folder"
-	form, err := newDocumentForm(*model.editor(), json.RawMessage(`{"ignore":[]}`))
+	form, err := newDocumentForm(*model.editor(), json.RawMessage(`{"ignore":[]}`), formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}

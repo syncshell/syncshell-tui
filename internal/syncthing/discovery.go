@@ -32,10 +32,6 @@ type DiscoveryOptions struct {
 	TLSCertificate   string
 	ExpectedDeviceID string
 	InsecureTLS      bool
-	SyncthingBinary  string
-
-	Home      string
-	StateHome string
 }
 
 // Target is a selected endpoint. Secret transport fields stay private.
@@ -322,14 +318,8 @@ func validCredential(value string) bool {
 }
 
 func candidateConfigPaths(options DiscoveryOptions) []string {
-	home := options.Home
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	stateHome := options.StateHome
-	if stateHome == "" {
-		stateHome = os.Getenv("XDG_STATE_HOME")
-	}
+	home, _ := os.UserHomeDir()
+	stateHome := os.Getenv("XDG_STATE_HOME")
 	paths := []string{
 		filepath.Join(os.Getenv("STCONFDIR"), "config.xml"),
 		filepath.Join(os.Getenv("STHOMEDIR"), "config.xml"),
@@ -398,13 +388,9 @@ func regularFile(filePath string) bool {
 }
 
 func syncthingConfigPath(ctx context.Context, options DiscoveryOptions) (string, error) {
-	binary := options.SyncthingBinary
-	if binary == "" {
-		var err error
-		binary, err = exec.LookPath("syncthing")
-		if err != nil {
-			return "", err
-		}
+	binary, err := exec.LookPath("syncthing")
+	if err != nil {
+		return "", err
 	}
 	command := exec.CommandContext(ctx, binary, "paths")
 	output, err := command.Output()

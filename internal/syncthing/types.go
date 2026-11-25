@@ -36,10 +36,7 @@ type Folder struct {
 
 // FolderVersioning contains the configured versioner type.
 type FolderVersioning struct {
-	Type             string            `json:"type"`
-	Params           map[string]string `json:"params"`
-	CleanupIntervalS int               `json:"cleanupIntervalS"`
-	FSPath           string            `json:"fsPath"`
+	Type string `json:"type"`
 }
 
 // FolderDevice is one folder-sharing relationship.
@@ -62,9 +59,6 @@ type Device struct {
 	Introducer        bool     `json:"introducer"`
 	AutoAcceptFolders bool     `json:"autoAcceptFolders"`
 	RemoteGUIPort     int      `json:"remoteGUIPort"`
-	MaxRecvKbps       int      `json:"maxRecvKbps"`
-	MaxSendKbps       int      `json:"maxSendKbps"`
-	NumConnections    int      `json:"numConnections"`
 }
 
 // SystemStatus contains identity and current aggregate daemon state.
@@ -75,9 +69,7 @@ type SystemStatus struct {
 	Tilde                   string                     `json:"tilde"`
 	Uptime                  int64                      `json:"uptime"`
 	StartTime               time.Time                  `json:"startTime"`
-	Alloc                   int64                      `json:"alloc"`
 	Sys                     int64                      `json:"sys"`
-	Goroutines              int                        `json:"goroutines"`
 	URVersionMax            int                        `json:"urVersionMax"`
 	ConnectionServiceStatus map[string]json.RawMessage `json:"connectionServiceStatus"`
 	DiscoveryStatus         map[string]json.RawMessage `json:"discoveryStatus"`
@@ -90,11 +82,9 @@ type SystemPaths struct {
 
 // Version contains the selected daemon version and architecture.
 type Version struct {
-	Version     string `json:"version"`
-	LongVersion string `json:"longVersion"`
-	OS          string `json:"os"`
-	Arch        string `json:"arch"`
-	IsCandidate bool   `json:"isCandidate"`
+	Version string `json:"version"`
+	OS      string `json:"os"`
+	Arch    string `json:"arch"`
 }
 
 // FolderStatus is the current indexed folder summary.
@@ -111,8 +101,6 @@ type FolderStatus struct {
 	LocalFiles              int    `json:"localFiles"`
 	LocalDirectories        int    `json:"localDirectories"`
 	LocalBytes              int64  `json:"localBytes"`
-	InSyncFiles             int    `json:"inSyncFiles"`
-	InSyncBytes             int64  `json:"inSyncBytes"`
 	ReceiveOnlyTotalItems   int    `json:"receiveOnlyTotalItems"`
 	ReceiveOnlyChangedBytes int64  `json:"receiveOnlyChangedBytes"`
 	WatchError              string `json:"watchError"`

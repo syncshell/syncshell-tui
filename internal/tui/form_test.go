@@ -20,7 +20,7 @@ func TestFormPreservesUnknownAndAbsentFields(t *testing.T) {
 		resourceKind: syncthing.ResourceFolder,
 	}, json.RawMessage(`{
 		"id":"folder","path":"/data","future":{"enabled":true}
-	}`))
+	}`), formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestFormSerializesTypedChanges(t *testing.T) {
 	}, json.RawMessage(`{
 		"id":"folder","path":"/data","fsWatcherEnabled":false,
 		"type":"sendreceive"
-	}`))
+	}`), formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestFormNavigationAndInputOwnership(t *testing.T) {
 	t.Parallel()
 	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data"}`))
+	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestFormRejectsInvalidNumber(t *testing.T) {
 	t.Parallel()
 	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data"}`))
+	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestFormPasswordPlaceholderRestoresSecret(t *testing.T) {
 	}`)
 	form, err := newDocumentForm(editorState{
 		section: syncthing.SectionGUI,
-	}, baseline)
+	}, baseline, formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestFolderSharingPreservesSecretsByDeviceIdentity(t *testing.T) {
 			{"deviceID":"SECOND","encryptionPassword":"second-secret"}
 		]
 	}`)
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, baseline, formContext{
 		myID: "LOCAL",
@@ -195,7 +195,7 @@ func TestFolderSharingPreservesSecretsByDeviceIdentity(t *testing.T) {
 
 func TestFolderFormUsesWebUITabOrder(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[]}`),
 		formContext{
@@ -219,7 +219,7 @@ func TestFolderFormUsesWebUITabOrder(t *testing.T) {
 
 func TestIgnorePatternsAreExternalToFolderDocument(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{
 		ignorePatterns: []string{"*.tmp", "(?d)cache"},
@@ -245,7 +245,7 @@ func TestIgnorePatternsAreExternalToFolderDocument(t *testing.T) {
 
 func TestSettingsFormUsesWebUITabsAndArrayPaths(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentFormWithContext(editorState{settings: true}, json.RawMessage(`{
+	form, err := newDocumentForm(editorState{settings: true}, json.RawMessage(`{
 		"devices":[{"deviceID":"LOCAL","name":"Old"}],
 		"options":{"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":-1},
 		"gui":{"address":"127.0.0.1:8384","theme":"default"}
@@ -281,7 +281,7 @@ func TestSettingsFormUsesWebUITabsAndArrayPaths(t *testing.T) {
 
 func TestSettingsFormRemovesOnlySelectedIgnoredEntries(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentFormWithContext(editorState{settings: true}, json.RawMessage(`{
+	form, err := newDocumentForm(editorState{settings: true}, json.RawMessage(`{
 		"remoteIgnoredDevices":[
 			{"deviceID":"FIRST","name":"First"},{"deviceID":"SECOND","name":"Second"}
 		],
@@ -329,7 +329,7 @@ func TestDeviceSharingWritesOneCompleteConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	device := json.RawMessage(`{"deviceID":"REMOTE","name":"Old"}`)
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceDevice,
 	}, device, formContext{config: config})
 	if err != nil {
@@ -397,7 +397,7 @@ func findFolderMembership(t *testing.T, form *formState, folderID string) *formF
 
 func TestSharedDeviceWithoutPasswordStaysClean(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
 		{"deviceID":"LOCAL"},{"deviceID":"REMOTE"}
@@ -424,7 +424,7 @@ func TestSharedDeviceWithoutPasswordStaysClean(t *testing.T) {
 
 func TestPasswordEditingShowsTheRowAndHowToFinish(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
 		{"deviceID":"LOCAL"},{"deviceID":"REMOTE","encryptionPassword":""}

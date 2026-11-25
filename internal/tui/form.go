@@ -77,11 +77,7 @@ type formState struct {
 	initial  json.RawMessage
 }
 
-func newDocumentForm(editor editorState, document json.RawMessage) (*formState, error) {
-	return newDocumentFormWithContext(editor, document, formContext{})
-}
-
-func newDocumentFormWithContext(
+func newDocumentForm(
 	editor editorState,
 	document json.RawMessage,
 	formCtx formContext,

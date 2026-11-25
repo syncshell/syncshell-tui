@@ -30,8 +30,7 @@ const (
 
 // IgnorePatterns is the daemon's active folder ignore file.
 type IgnorePatterns struct {
-	Ignore   []string `json:"ignore"`
-	Expanded []string `json:"expanded,omitempty"`
+	Ignore []string `json:"ignore"`
 }
 
 // ItemKind identifies a paged folder item collection.
@@ -46,15 +45,13 @@ const (
 
 // FileItem is one indexed, queued, failed, or changed path.
 type FileItem struct {
-	Name       string    `json:"name"`
-	Path       string    `json:"path"`
-	Type       any       `json:"type"`
-	Size       int64     `json:"size"`
-	Modified   time.Time `json:"modified"`
-	ModifiedBy string    `json:"modifiedBy"`
-	Flags      int       `json:"flags"`
-	Error      string    `json:"error"`
-	Category   string    `json:"-"`
+	Name     string    `json:"name"`
+	Path     string    `json:"path"`
+	Type     any       `json:"type"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+	Error    string    `json:"error"`
+	Category string    `json:"-"`
 }
 
 // ItemPage is one page of folder items.
@@ -96,13 +93,11 @@ type Completion struct {
 	NeedBytes   int64   `json:"needBytes"`
 	NeedItems   int     `json:"needItems"`
 	NeedDeletes int     `json:"needDeletes"`
-	RemoteState string  `json:"remoteState"`
 }
 
 // FileVersion is one archived revision of a path.
 type FileVersion struct {
 	VersionTime time.Time `json:"versionTime"`
-	ModTime     time.Time `json:"modTime"`
 	Size        int64     `json:"size"`
 }
 
@@ -156,8 +151,7 @@ type LogEntry struct {
 
 // LogFacilities contains current levels and package descriptions.
 type LogFacilities struct {
-	Levels   map[string]string `json:"levels"`
-	Packages map[string]string `json:"packages"`
+	Levels map[string]string `json:"levels"`
 }
 
 // RestartStatus reports whether saved configuration needs a restart.

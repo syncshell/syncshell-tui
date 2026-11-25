@@ -319,7 +319,7 @@ func (m Model) updateEditorLoaded(msg editorLoadedMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 	}
-	editor.form, err = newDocumentFormWithContext(*editor, document, formContext{
+	editor.form, err = newDocumentForm(*editor, document, formContext{
 		myID:           m.snapshot.System.MyID,
 		devices:        m.snapshot.Config.Devices,
 		ignorePatterns: msg.ignorePatterns,

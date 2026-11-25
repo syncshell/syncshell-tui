@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -678,7 +679,7 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	model.width, model.height = 120, 40
 	model.task = newEditor("Edit folder")
 	model.editor().loading = false
-	form, err := newDocumentFormWithContext(editorState{
+	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
 	}, []byte(`{"id":"docs","path":"/data","devices":[]}`), formContext{
 		devices: []syncthing.Device{{DeviceID: "REMOTE", Name: "Remote"}},
@@ -716,7 +717,7 @@ func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 	model.editor().loading = false
 	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
-	}, []byte(`{"id":"docs","label":"Documents","path":"/data"}`))
+	}, []byte(`{"id":"docs","label":"Documents","path":"/data"}`), formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -817,4 +818,13 @@ func assertFrameGeometry(t *testing.T, content string, width, height int) {
 			t.Fatalf("line %d width = %d, want %d", index, got, width)
 		}
 	}
+}
+
+func iconNames() []string {
+	names := make([]string, 0, len(iconRegistry))
+	for name := range iconRegistry {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
 }

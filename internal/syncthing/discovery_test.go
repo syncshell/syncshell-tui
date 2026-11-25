@@ -22,11 +22,13 @@ func TestDiscoverCurrentConfigAndExplicitPrecedence(t *testing.T) {
 	t.Setenv("STHOMEDIR", "")
 	t.Setenv("XDG_STATE_HOME", "")
 	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", home)
 	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
 	current := filepath.Join(defaultConfigDir(runtime.GOOS, home, "", os.Getenv("LOCALAPPDATA")), "config.xml")
 	writeConfig(t, current, "127.0.0.1:8384", false)
-	target, err := Discover(context.Background(), DiscoveryOptions{Home: home,
-		SyncthingBinary: filepath.Join(home, "missing")})
+	target, err := Discover(context.Background(), DiscoveryOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,9 +67,9 @@ func TestExplicitTargetDoesNotRequireSyncthingBinary(t *testing.T) {
 	if err := os.WriteFile(credential, []byte(testAPIKey), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("PATH", directory)
 	target, err := Discover(context.Background(), DiscoveryOptions{
 		Endpoint: "https://remote.example/syncthing", CredentialFile: credential,
-		SyncthingBinary: filepath.Join(directory, "missing-syncthing"),
 	})
 	if err != nil {
 		t.Fatal(err)
