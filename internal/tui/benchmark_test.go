@@ -14,7 +14,7 @@ import (
 func BenchmarkOverviewViewManyFolders(b *testing.B) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.width = 120
 	model.height = 40
 	model.snapshot.FolderStatus = make(map[string]syncthing.FolderStatus, 1000)

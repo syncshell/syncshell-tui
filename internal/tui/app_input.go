@@ -96,7 +96,7 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 	case "s":
 		return m.scanSelected()
 	case "r":
-		if m.reconnectRequired || m.shutdownComplete {
+		if m.link.ended() {
 			m.feedback = footerNote{text: "Restart the TUI to establish a new daemon connection", role: roleWarning}
 			return m, nil
 		}

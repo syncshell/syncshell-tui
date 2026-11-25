@@ -291,7 +291,7 @@ func TestShellRendersInitialAndConnectedStates(t *testing.T) {
 		t.Fatalf("failure frame:\n%s", failure)
 	}
 
-	model.online = true
+	model.link = linkOnline
 	model.err = nil
 	model.updatedAt = time.Now()
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Documents"}}
@@ -310,7 +310,7 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.snapshot.Config.Folders = []syncthing.Folder{
 		{ID: "alpha", Label: "Alpha"},
@@ -446,7 +446,7 @@ func TestFooterWrapsHintsAndReservesScreenRows(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.width, model.height = 80, 24
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	footer := model.footerView(model.width)
 	lines := strings.Split(ansi.Strip(footer), "\n")
@@ -580,7 +580,7 @@ func TestOverviewDetailDisclosuresUseSpatialKeys(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.snapshot.Config.Folders = []syncthing.Folder{{
@@ -610,7 +610,7 @@ func TestMouseTogglesDetailSectionHeading(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Documents"}}
@@ -633,7 +633,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.snapshot.Config.Folders = []syncthing.Folder{
@@ -674,7 +674,7 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.task = newEditor("Edit folder")
@@ -710,7 +710,7 @@ func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.task = newEditor("Edit folder")
@@ -770,7 +770,7 @@ func TestConflictAndNotificationWorkspacesUseMasterDetail(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 

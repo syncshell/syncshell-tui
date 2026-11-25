@@ -211,7 +211,7 @@ func TestPauseCommandCapturesSelectedIdentity(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
 	model := New(context.Background(), client, Options{})
-	model.online = true
+	model.link = linkOnline
 	model.loading = false
 	model.folderID = "alpha"
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "alpha"}, {ID: "beta"}}
@@ -338,7 +338,7 @@ func TestShellExposesTabsAndSanitizesDaemonText(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.width = 80
 	model.height = 24
 	model.folderID = "folder"
@@ -427,7 +427,7 @@ func TestNarrowViewsKeepSelectionVisible(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.width = 80
 	model.height = 24
 	for index := range 30 {
@@ -485,7 +485,7 @@ func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 	client := &fakeClient{}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.task = newEditor("Edit")
 	model.editor().loading = false
 	model.editor().ignoreFolderID = "folder"
@@ -540,7 +540,7 @@ func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 	started := time.Now().Add(-time.Hour).Round(time.Second)
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.operation = "confirm restart"
 	model.snapshot.System.StartTime = started
 	updated, command := model.updateOperation(operationMsg{
@@ -548,7 +548,7 @@ func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 		lifecycle: "restart",
 	})
 	model = updated
-	if command == nil || model.lifecycle != "restart" || model.operation == "" {
+	if command == nil || model.restart == nil || model.operation == "" {
 		t.Fatalf("restart state = %#v", model)
 	}
 	updated, _ = model.updateHydration(hydrationMsg{
@@ -559,7 +559,7 @@ func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 		},
 	})
 	model = updated
-	if model.lifecycle != "" || model.operation != "" ||
+	if model.restart != nil || model.operation != "" ||
 		!strings.Contains(model.feedback.text, "completed") {
 		t.Fatalf("restart completion state = %#v", model)
 	}
@@ -650,25 +650,24 @@ func TestHydrationEndsRefreshingFeedbackOnly(t *testing.T) {
 	}
 }
 
-func TestLifecycleWaitExpiresWhenDaemonNeverReturns(t *testing.T) {
+func TestRestartWaitExpiresWhenDaemonNeverReturns(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.updatedAt = time.Now()
-	model.lifecycle = "restart"
+	model.restart = &restartWait{deadline: time.Now().Add(time.Minute)}
 	model.operation = "waiting for Syncthing restart"
-	model.lifecycleDeadline = time.Now().Add(time.Minute)
 	failure := hydrationMsg{
 		generation: model.generation, id: model.hydrationID, err: errors.New("connection refused"),
 	}
 
 	waiting, _ := model.updateHydration(failure)
-	if waiting.lifecycle != "restart" || waiting.operation == "" {
+	if waiting.restart == nil || waiting.operation == "" {
 		t.Fatalf("wait ended before its deadline: %#v", waiting)
 	}
 
-	waiting.lifecycleDeadline = time.Now().Add(-time.Second)
+	waiting.restart.deadline = time.Now().Add(-time.Second)
 	expired, command := waiting.updateHydration(failure)
-	if expired.lifecycle != "" || expired.operation != "" {
+	if expired.restart != nil || expired.operation != "" {
 		t.Fatalf("wait survived its deadline: %#v", expired)
 	}
 	if expired.err == nil || !strings.Contains(expired.err.Error(), "restart was requested") {
@@ -784,5 +783,33 @@ func TestFeedbackFooterUsesItsRole(t *testing.T) {
 	}
 	if model.roleStyle(roleDanger).Render("x") == model.roleStyle(roleSuccess).Render("x") {
 		t.Fatal("danger and success feedback look the same")
+	}
+}
+
+func TestHeaderReportsLinkState(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		link    linkState
+		updated bool
+		err     error
+		want    string
+	}{
+		{linkDown, false, nil, "CONNECTING"},
+		{linkDown, false, errors.New("refused"), "OFFLINE"},
+		{linkDown, true, errors.New("refused"), "STALE"},
+		{linkOnline, true, nil, "CONNECTED"},
+		{linkReconnect, true, nil, "RECONNECT"},
+		{linkShutdown, true, nil, "SHUTDOWN"},
+	}
+	for _, test := range tests {
+		model := New(context.Background(), &fakeClient{}, Options{})
+		model.link, model.err = test.link, test.err
+		if test.updated {
+			model.updatedAt = time.Now()
+		}
+		if header := model.headerView(120); !strings.Contains(header, test.want) {
+			t.Errorf("link %d updated %v err %v: header %q lacks %s",
+				test.link, test.updated, test.err, header, test.want)
+		}
 	}
 }

@@ -26,7 +26,7 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 	if layout.mode == layoutTooSmall {
 		return m.tooSmallView(layout)
 	}
-	if m.updatedAt.IsZero() && !m.online {
+	if m.updatedAt.IsZero() && m.link != linkOnline {
 		if m.err != nil && !m.loading {
 			return m.initialErrorView(layout)
 		}

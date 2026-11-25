@@ -76,13 +76,13 @@ func (m Model) headerView(width int) string {
 	marker := m.icons.glyph("status-small")
 	state := m.styles.muted.Bold(true).Render(marker + " CONNECTING")
 	switch {
-	case m.shutdownComplete:
+	case m.link == linkShutdown:
 		state = m.styles.warning.Bold(true).Render(marker + " SHUTDOWN")
-	case m.reconnectRequired:
+	case m.link == linkReconnect:
 		state = m.styles.warning.Bold(true).Render(marker + " RECONNECT")
-	case m.online:
+	case m.link == linkOnline:
 		state = m.styles.success.Render(marker + " CONNECTED")
-	case m.stale:
+	case !m.updatedAt.IsZero():
 		state = m.styles.warning.Bold(true).Render(marker + " STALE")
 	case m.err != nil:
 		state = m.styles.danger.Render(marker + " OFFLINE")

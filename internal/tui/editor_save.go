@@ -25,8 +25,8 @@ var errConfigChanged = errors.New("configuration changed externally; close and r
 
 // editorSave is one validated draft ready to be written.
 type editorSave struct {
-	editor         editorState
-	identity       string
+	editor        editorState
+	identity      string
 	document      json.RawMessage
 	shares        []folderShare
 	patterns      []string
@@ -316,9 +316,7 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	m.feedback = footerNote{text: "Configuration saved", role: roleSuccess}
 	if msg.reconnect {
 		m.feedback = footerNote{text: "Connection settings saved; update any credential file and restart the TUI", role: roleWarning}
-		m.online = false
-		m.stale = true
-		m.reconnectRequired = true
+		m.link = linkReconnect
 		m.generation++
 		return m, nil
 	}

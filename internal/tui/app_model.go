@@ -17,7 +17,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -58,21 +57,16 @@ type Model struct {
 	reconcileID int64
 
 	// Daemon state and connection health.
-	snapshot          syncthing.Snapshot
-	rates             syncthing.TransferRates
-	connectionRates   map[string]syncthing.TransferRates
-	downloadProgress  map[string]map[string]transferProgress
-	updatedAt         time.Time
-	loading           bool
-	dirty             bool
-	polling           bool
-	online            bool
-	stale             bool
-	reconnectRequired bool
-	shutdownComplete  bool
-	lifecycle         string
-	lifecycleStart    time.Time
-	lifecycleDeadline time.Time
+	snapshot         syncthing.Snapshot
+	rates            syncthing.TransferRates
+	connectionRates  map[string]syncthing.TransferRates
+	downloadProgress map[string]map[string]transferProgress
+	updatedAt        time.Time
+	loading          bool
+	dirty            bool
+	polling          bool
+	link             linkState
+	restart          *restartWait
 
 	// Workspace selection and layout.
 	activeTab      int
@@ -104,9 +98,8 @@ type Model struct {
 	connectionDetails bool
 
 	// Verified capabilities of the daemon's host.
-	host         localfiles.Capabilities
-	hostChecked  bool
-	hostChecking bool
+	host             localfiles.Capabilities
+	hostCheckStarted bool
 }
 
 // Options controls terminal presentation choices.
@@ -213,8 +206,6 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	case hostVerifiedMsg:
 		if msg.generation == m.generation {
 			m.host = msg.capabilities
-			m.hostChecked = true
-			m.hostChecking = false
 		}
 		return m, nil
 	case localActionMsg:
@@ -233,6 +224,26 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// linkState is the daemon connection. Down covers connecting, offline, and
+// stale; the header tells them apart by updatedAt and err.
+type linkState int
+
+const (
+	linkDown linkState = iota
+	linkOnline
+	linkReconnect // connection settings changed; only a TUI restart reconnects
+	linkShutdown
+)
+
+// ended reports a connection this TUI session will not re-establish.
+func (l linkState) ended() bool { return l == linkReconnect || l == linkShutdown }
+
+// restartWait tracks a requested daemon restart until a new start time shows.
+type restartWait struct {
+	start    time.Time
+	deadline time.Time
+}
+
 func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	if msg.generation != m.generation || msg.id != m.hydrationID {
 		return m, nil
@@ -242,10 +253,9 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		m.feedback = footerNote{}
 	}
 	if msg.err != nil {
-		m.online = false
-		m.stale = !m.updatedAt.IsZero()
+		m.link = linkDown
 		m.err = msg.err
-		m.expireLifecycle()
+		m.expireRestart()
 		if m.updatedAt.IsZero() {
 			return m, nil
 		}
@@ -254,20 +264,18 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	m.rates, m.connectionRates = syncthing.RatesBetween(
 		m.snapshot.Connections, msg.snapshot.Connections)
 	m.snapshot = msg.snapshot
-	m.online = true
-	m.stale = false
+	m.link = linkOnline
 	m.err = nil
 	m.updatedAt = time.Now()
 	m.keepSelections()
 	m.keepNoticeSelection()
-	if m.lifecycle != "" {
-		if !m.snapshot.System.StartTime.IsZero() &&
-			!m.snapshot.System.StartTime.Equal(m.lifecycleStart) {
-			m.feedback = footerNote{text: "Syncthing " + m.lifecycle + " completed", role: roleSuccess}
+	if m.restart != nil {
+		if started := m.snapshot.System.StartTime; !started.IsZero() && !started.Equal(m.restart.start) {
+			m.feedback = footerNote{text: "Syncthing restart completed", role: roleSuccess}
 			m.operation = ""
-			m.lifecycle = ""
+			m.restart = nil
 		} else {
-			m.expireLifecycle()
+			m.expireRestart()
 		}
 	}
 	var commands []tea.Cmd
@@ -277,7 +285,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 			pollEventsCmd(m.ctx, m.client, m.generation, m.snapshot.Cursor))
 	}
 	reconcileDelay := 30 * time.Second
-	if m.lifecycle != "" {
+	if m.restart != nil {
 		reconcileDelay = time.Second
 	}
 	var reconcile tea.Cmd
@@ -289,22 +297,22 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		m, refresh = m.startHydration()
 		commands = append(commands, refresh)
 	}
-	if !m.hostChecked && !m.hostChecking {
-		m.hostChecking = true
+	if !m.hostCheckStarted {
+		m.hostCheckStarted = true
 		commands = append(commands, verifyHostCmd(m.ctx, m.client, m.generation))
 	}
 	return m, tea.Batch(commands...)
 }
 
-// expireLifecycle stops waiting for a daemon that never started again, so the
+// expireRestart stops waiting for a daemon that never started again, so the
 // wait cannot block other actions forever.
-func (m *Model) expireLifecycle() {
-	if m.lifecycle == "" || !time.Now().After(m.lifecycleDeadline) {
+func (m *Model) expireRestart() {
+	if m.restart == nil || !time.Now().After(m.restart.deadline) {
 		return
 	}
-	m.err = fmt.Errorf("%s was requested but a new daemon start was not observed", m.lifecycle)
+	m.err = errors.New("restart was requested but a new daemon start was not observed")
 	m.operation = ""
-	m.lifecycle = ""
+	m.restart = nil
 }
 
 func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
@@ -313,14 +321,12 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 	}
 	m.polling = false
 	if msg.err != nil {
-		m.online = false
-		m.stale = !m.updatedAt.IsZero()
+		m.link = linkDown
 		m.err = msg.err
 		return m.scheduleReconcile(2 * time.Second)
 	}
 	cursor := msg.cursor
 	if cursor < m.snapshot.Cursor {
-		m.stale = true
 		return m.startHydration()
 	}
 	m.snapshot.Cursor = cursor
@@ -330,7 +336,6 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 	var refresh tea.Cmd
 	switch {
 	case msg.gap:
-		m.stale = true
 		m.downloadProgress = make(map[string]map[string]transferProgress)
 		m.feedback = footerNote{text: "Event gap detected; rebuilding current state", role: roleWarning}
 		m, refresh = m.startHydration()
@@ -364,17 +369,16 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 	}
 	switch msg.lifecycle {
 	case "shutdown":
-		m.online = false
-		m.stale = true
-		m.shutdownComplete = true
+		m.link = linkShutdown
 		m.feedback = footerNote{text: "Syncthing shutdown completed", role: roleSuccess}
 		m.generation++
 		return m, nil
 	case "restart":
-		m.lifecycle = msg.lifecycle
-		m.lifecycleStart = m.snapshot.System.StartTime
-		m.lifecycleDeadline = time.Now().Add(2 * time.Minute)
-		m.operation = "waiting for Syncthing " + msg.lifecycle
+		m.restart = &restartWait{
+			start:    m.snapshot.System.StartTime,
+			deadline: time.Now().Add(2 * time.Minute),
+		}
+		m.operation = "waiting for Syncthing restart"
 		return m.startHydration()
 	}
 	m.feedback = footerNote{text: msg.success, role: roleSuccess}
@@ -383,10 +387,7 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 }
 
 func (m Model) startHydration() (Model, tea.Cmd) {
-	if m.reconnectRequired {
-		return m, nil
-	}
-	if m.shutdownComplete {
+	if m.link.ended() {
 		return m, nil
 	}
 	if m.loading {
@@ -408,7 +409,7 @@ func (m Model) scheduleReconcile(delay time.Duration) (Model, tea.Cmd) {
 }
 
 func (m Model) pauseSelected() (Model, tea.Cmd) {
-	if m.activeTab != overviewTab || m.operation != "" || !m.online {
+	if m.activeTab != overviewTab || m.operation != "" || m.link != linkOnline {
 		return m, nil
 	}
 	if m.focus == foldersFocus {
@@ -437,7 +438,7 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 
 func (m Model) scanSelected() (Model, tea.Cmd) {
 	if m.activeTab != overviewTab || m.focus != foldersFocus ||
-		m.operation != "" || !m.online {
+		m.operation != "" || m.link != linkOnline {
 		return m, nil
 	}
 	folder, ok := m.selectedFolder()

@@ -245,7 +245,7 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
 	model.polling = true
-	model.online = true
+	model.link = linkOnline
 	model.folderID = "selected"
 	model.snapshot = syncthing.Snapshot{
 		Cursor: 10,
@@ -256,7 +256,7 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 		events: []syncthing.Event{{ID: 20, Type: "ConfigSaved"}},
 	})
 	model = updated
-	if !model.loading || !model.stale {
+	if !model.loading {
 		t.Fatal("event gap did not start authoritative hydration")
 	}
 	updated, _ = model.updateHydration(hydrationMsg{
@@ -270,8 +270,8 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 		},
 	})
 	model = updated
-	if model.stale || model.folderID != "selected" {
-		t.Fatalf("reconciled state = stale:%t selection:%q", model.stale, model.folderID)
+	if model.link != linkOnline || model.folderID != "selected" {
+		t.Fatalf("reconciled state = link:%d selection:%q", model.link, model.folderID)
 	}
 }
 
@@ -280,7 +280,7 @@ func TestNavigationRemainsResponsiveDuringFolderMutation(t *testing.T) {
 	client := &fakeClient{}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.folderID = "folder"
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "folder"}}
 	updated, command := model.pauseSelected()
@@ -306,7 +306,7 @@ func TestScanSuccessDoesNotClaimSynchronization(t *testing.T) {
 	client := &fakeClient{}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model.online = true
+	model.link = linkOnline
 	model.folderID = "folder"
 	folder := syncthing.Folder{ID: "folder", Devices: []syncthing.FolderDevice{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}}}
 	model.snapshot.Config.Folders = []syncthing.Folder{folder}
