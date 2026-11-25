@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -39,6 +40,7 @@ type fakeClient struct {
 	eventMaximum   int
 	eventStarted   chan struct{}
 	events         []syncthing.Event
+	eventTypes     []string
 	eventErr       error
 }
 
@@ -57,8 +59,11 @@ func (f *fakeClient) Events(
 	_ int64,
 	_ int,
 	_ int,
-	_ []string,
+	types []string,
 ) ([]syncthing.Event, error) {
+	f.mu.Lock()
+	f.eventTypes = types
+	f.mu.Unlock()
 	if f.blockEvents {
 		f.mu.Lock()
 		f.eventActive++
@@ -241,17 +246,73 @@ func TestLateHydrationIsIgnored(t *testing.T) {
 	}
 }
 
-func TestEventCommandDetectsCursorGap(t *testing.T) {
+func TestEventCommandDetectsFullPageAsGap(t *testing.T) {
 	t.Parallel()
-	client := &fakeClient{events: []syncthing.Event{{ID: 1012}, {ID: 1013}}}
-	message := pollEventsCmd(context.Background(), client, 1, 10)().(eventsMsg)
-	if !message.gap || message.cursor != 1013 {
-		t.Fatalf("event result = %#v", message)
+	full := make([]syncthing.Event, eventLimit)
+	for index := range full {
+		full[index].ID = int64(11 + index)
 	}
-	client.events = []syncthing.Event{{ID: 13}}
+	client := &fakeClient{events: full}
+	message := pollEventsCmd(context.Background(), client, 1, 10)().(eventsMsg)
+	if !message.gap || message.cursor != full[len(full)-1].ID {
+		t.Fatalf("full page gap = %v, cursor = %d", message.gap, message.cursor)
+	}
+	if !slices.Equal(client.eventTypes, eventTypes) {
+		t.Fatalf("event filter = %v", client.eventTypes)
+	}
+	client.events = []syncthing.Event{{ID: 500}}
 	message = pollEventsCmd(context.Background(), client, 1, 10)().(eventsMsg)
 	if message.gap {
-		t.Fatal("ordinary filtered event IDs were treated as a buffer gap")
+		t.Fatal("skipped filtered event IDs were treated as a gap")
+	}
+}
+
+func TestPayloadEventsPatchSnapshotWithoutReload(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle"}}
+	model.snapshot.Completion = map[string]map[string]syncthing.Completion{}
+	reload := model.applyEvents([]syncthing.Event{
+		{Type: "StateChanged", Data: json.RawMessage(`{"folder":"docs","to":"syncing"}`)},
+		{Type: "FolderCompletion", Data: json.RawMessage(
+			`{"folder":"docs","device":"REMOTE","completion":42,"needBytes":7}`)},
+		{Type: "FolderSummary", Data: json.RawMessage(
+			`{"folder":"music","summary":{"state":"scanning"}}`)},
+	})
+	completion := model.snapshot.Completion["REMOTE"]["docs"]
+	if reload || model.snapshot.FolderStatus["docs"].State != "syncing" ||
+		model.snapshot.FolderStatus["music"].State != "scanning" ||
+		completion.Completion != 42 || completion.NeedBytes != 7 {
+		t.Fatalf("reload = %v, snapshot = %#v", reload, model.snapshot)
+	}
+	if !model.applyEvents([]syncthing.Event{{Type: "ConfigSaved"}}) {
+		t.Fatal("config change did not request a reload")
+	}
+}
+
+func TestEventReloadWaitsForRefreshInterval(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.loading = false
+	model.updatedAt = time.Now()
+	reconcile := model.reconcileID
+	updated, _ := model.updateEvents(eventsMsg{
+		generation: model.generation,
+		events:     []syncthing.Event{{ID: 1, Type: "ConfigSaved"}},
+		cursor:     1,
+	})
+	if updated.loading || updated.reconcileID == reconcile {
+		t.Fatalf("loading = %v, reconcile scheduled = %v",
+			updated.loading, updated.reconcileID != reconcile)
+	}
+	updated.updatedAt = time.Now().Add(-eventRefreshInterval)
+	updated, _ = updated.updateEvents(eventsMsg{
+		generation: updated.generation,
+		events:     []syncthing.Event{{ID: 2, Type: "ConfigSaved"}},
+		cursor:     2,
+	})
+	if !updated.loading {
+		t.Fatal("reload did not start after the refresh interval")
 	}
 }
 

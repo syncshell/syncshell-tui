@@ -59,7 +59,7 @@ nfpms:
       - syncshell-tui
     package_name: syncshell-tui-bin
     vendor: Syncshell
-    homepage: https://syncshell.ai/
+    homepage: https://syncshell.io/
     maintainer: Syncshell Authors
     description: Keyboard-first terminal control surface for Syncthing
     license: MPL-2.0
@@ -71,7 +71,7 @@ nfpms:
       - syncshell-tui
     package_name: syncshell-tui
     vendor: Syncshell
-    homepage: https://syncshell.ai/
+    homepage: https://syncshell.io/
     maintainer: Syncshell Authors
     description: Keyboard-first terminal control surface for Syncthing
     license: MPL-2.0
@@ -87,7 +87,7 @@ nfpms:
 
 homebrew_casks:
   - name: syncshell-tui
-    homepage: https://syncshell.ai/
+    homepage: https://syncshell.io/
     description: Keyboard-first terminal control surface for Syncthing
     license: MPL-2.0
     repository:
@@ -98,7 +98,7 @@ homebrew_casks:
 
 scoops:
   - name: syncshell-tui
-    homepage: https://syncshell.ai/
+    homepage: https://syncshell.io/
     description: Keyboard-first terminal control surface for Syncthing
     license: MPL-2.0
     repository:
@@ -109,7 +109,7 @@ scoops:
 
 aurs:
   - name: syncshell-tui-bin
-    homepage: https://syncshell.ai/
+    homepage: https://syncshell.io/
     description: Keyboard-first terminal control surface for Syncthing
     license: MPL-2.0
     maintainers:

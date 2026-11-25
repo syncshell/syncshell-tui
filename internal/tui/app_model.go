@@ -324,19 +324,29 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 		return m.startHydration()
 	}
 	m.snapshot.Cursor = cursor
-	m.applyEvents(msg.events)
-	if msg.gap {
+	reload := m.applyEvents(msg.events)
+	m.polling = true
+	poll := pollEventsCmd(m.ctx, m.client, m.generation, cursor)
+	var refresh tea.Cmd
+	switch {
+	case msg.gap:
 		m.stale = true
 		m.downloadProgress = make(map[string]map[string]transferProgress)
 		m.feedback = footerNote{text: "Event gap detected; rebuilding current state", role: roleWarning}
+		m, refresh = m.startHydration()
+	case reload:
+		m, refresh = m.refreshSoon()
 	}
-	m.polling = true
-	poll := pollEventsCmd(m.ctx, m.client, m.generation, cursor)
-	if len(msg.events) == 0 {
-		return m, poll
-	}
-	m, refresh := m.startHydration()
 	return m, tea.Batch(poll, refresh)
+}
+
+// refreshSoon starts a full reload, or defers it until eventRefreshInterval
+// has passed since the last one.
+func (m Model) refreshSoon() (Model, tea.Cmd) {
+	if wait := time.Until(m.updatedAt.Add(eventRefreshInterval)); wait > 0 {
+		return m.scheduleReconcile(wait)
+	}
+	return m.startHydration()
 }
 
 func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {

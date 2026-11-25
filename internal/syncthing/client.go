@@ -238,7 +238,8 @@ func (c *Client) Scan(ctx context.Context, folderID, subdirectory string) error 
 
 // EventCursor captures the newest event ID without consuming history.
 func (c *Client) EventCursor(ctx context.Context) (int64, error) {
-	events, err := c.Events(ctx, -1, 1, 0, nil)
+	// With more events buffered than limit, the daemon returns the newest.
+	events, err := c.Events(ctx, 0, 1, 0, nil)
 	if err != nil || len(events) == 0 {
 		return 0, err
 	}

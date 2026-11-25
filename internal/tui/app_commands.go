@@ -12,7 +12,20 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-const eventBufferSize = 1000
+// eventLimit bounds one poll; a full page means the TUI may have fallen behind.
+const eventLimit = 256
+
+// eventRefreshInterval spaces event-driven full reloads so a burst of config
+// or connection events costs one hydration, not one per batch.
+const eventRefreshInterval = 2 * time.Second
+
+// eventTypes are the events the TUI renders; others are filtered by the daemon.
+var eventTypes = []string{
+	"ConfigSaved", "DeviceConnected", "DeviceDisconnected", "DevicePaused",
+	"DeviceResumed", "DownloadProgress", "FolderCompletion", "FolderPaused",
+	"FolderResumed", "FolderSummary", "PendingDevicesChanged",
+	"PendingFoldersChanged", "StateChanged",
+}
 
 type hydrationMsg struct {
 	generation int64
@@ -58,8 +71,7 @@ func pollEventsCmd(
 	cursor int64,
 ) tea.Cmd {
 	return func() tea.Msg {
-		previous := cursor
-		events, err := client.Events(ctx, cursor, 256, 30, nil)
+		events, err := client.Events(ctx, cursor, eventLimit, 30, eventTypes)
 		if err != nil {
 			return eventsMsg{generation: generation, cursor: cursor, err: err}
 		}
@@ -68,11 +80,10 @@ func pollEventsCmd(
 				cursor = event.ID
 			}
 		}
-		// Filtered event IDs can skip normally; only a buffer-sized jump proves
-		// that reconciliation may have missed retained events.
-		gap := len(events) > 0 && previous >= 0 &&
-			events[0].ID-previous > eventBufferSize
-		return eventsMsg{generation: generation, events: events, cursor: cursor, gap: gap}
+		return eventsMsg{
+			generation: generation, events: events, cursor: cursor,
+			gap: len(events) == eventLimit,
+		}
 	}
 }
 
