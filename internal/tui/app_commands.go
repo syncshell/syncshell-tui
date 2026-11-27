@@ -121,14 +121,33 @@ func pauseCmd(
 
 func scanCmd(ctx context.Context, client Client, generation int64, folderID string) tea.Cmd {
 	return func() tea.Msg {
-		requestCtx, cancel := context.WithTimeout(ctx, longOperation)
-		defer cancel()
-		err := client.Scan(requestCtx, folderID, "")
 		return operationMsg{
 			generation: generation,
 			name:       "folder scan",
-			success:    "Folder scan started",
-			err:        err,
+			success:    "Folder scan requested",
+			err:        requestScan(ctx, client, folderID),
 		}
+	}
+}
+
+// scanAnswerWait is how long a scan request may take to fail. Syncthing answers
+// db/scan only once the scan ends, so a request still open after this has been
+// accepted; folder state events report the rest.
+const scanAnswerWait = 3 * time.Second
+
+// requestScan returns early errors, such as an unknown folder, and otherwise
+// leaves the request running so the scan never holds the operation slot.
+func requestScan(ctx context.Context, client Client, folderID string) error {
+	done := make(chan error, 1)
+	go func() {
+		requestCtx, cancel := context.WithTimeout(ctx, longOperation)
+		defer cancel()
+		done <- client.Scan(requestCtx, folderID, "")
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(scanAnswerWait):
+		return nil
 	}
 }

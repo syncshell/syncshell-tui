@@ -232,7 +232,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.pauseAllDevices(entry.kind == actionPauseDevices)
 	case actionScanAll:
 		return m.startOperation("scan all folders", func(ctx context.Context) error {
-			return m.client.Scan(ctx, "", "")
+			return requestScan(ctx, m.client, "")
 		})
 
 	case actionRemoveFolder, actionRemoveDevice, actionOverride, actionRevert,
