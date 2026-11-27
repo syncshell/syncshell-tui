@@ -21,7 +21,6 @@ const (
 	viewerRecentChanges viewerKind = iota
 	viewerDiagnostics
 	viewerLogs
-	viewerUsageReport
 	viewerAbout
 	viewerIdentification
 )
@@ -30,22 +29,19 @@ var viewerTitles = map[viewerKind]string{
 	viewerRecentChanges:  "Recent changes",
 	viewerDiagnostics:    "Connection diagnostics",
 	viewerLogs:           "Syncthing logs",
-	viewerUsageReport:    "Anonymous usage report",
 	viewerAbout:          "About",
 	viewerIdentification: "Device identification",
 }
 
 type viewerState struct {
-	kind          viewerKind
-	title         string
-	viewport      viewport.Model
-	loading       bool
-	requestID     int64
-	err           error
-	reportVersion int
-	reportDiff    bool
-	target        string
-	page          int
+	kind      viewerKind
+	title     string
+	viewport  viewport.Model
+	loading   bool
+	requestID int64
+	err       error
+	target    string
+	page      int
 }
 
 type viewerMsg struct {
@@ -64,9 +60,6 @@ func (m Model) openViewer(kind viewerKind, target string) (Model, tea.Cmd) {
 		loading:   true,
 		requestID: 1,
 		target:    target,
-	}
-	if kind == viewerUsageReport {
-		viewer.reportVersion = max(2, m.snapshot.System.URVersionMax)
 	}
 	viewer.viewport.SoftWrap = true
 	m.task = viewer
@@ -102,8 +95,6 @@ func (m Model) viewerContent(ctx context.Context, state viewerState) (string, er
 		})
 	case viewerLogs:
 		return m.logContent(ctx)
-	case viewerUsageReport:
-		return m.usageReportContent(ctx, state)
 	case viewerAbout:
 		pages := []string{
 			"Syncshell TUI\n\nOne Syncthing, every interface.\n\n" +
@@ -132,27 +123,6 @@ func (m Model) logContent(ctx context.Context) (string, error) {
 			entry.Level, sanitize(entry.Message)))
 	}
 	return strings.Join(lines, "\n"), nil
-}
-
-func (m Model) usageReportContent(ctx context.Context, state viewerState) (string, error) {
-	report, err := m.client.UsageReport(ctx, state.reportVersion)
-	if err != nil {
-		return "", err
-	}
-	if state.reportDiff && state.reportVersion > 2 {
-		previous, err := m.client.UsageReport(ctx, state.reportVersion-1)
-		if err != nil {
-			return "", err
-		}
-		if report, err = usageReportDiff(report, previous); err != nil {
-			return "", err
-		}
-	}
-	var output bytes.Buffer
-	if err := json.Indent(&output, report, "", "  "); err != nil {
-		return "", err
-	}
-	return output.String(), nil
 }
 
 func (m Model) updateViewer(msg viewerMsg) (Model, tea.Cmd) {
@@ -184,27 +154,13 @@ func (m Model) updateViewerKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	case "left", "h":
-		if m.viewer().kind == viewerUsageReport && m.viewer().reportVersion > 2 && !m.viewer().loading {
-			m.viewer().reportVersion--
-			return m.reloadViewer()
-		}
 		if m.viewer().kind == viewerAbout {
 			m.viewer().page = wrapIndex(m.viewer().page-1, 2)
 			return m.reloadViewer()
 		}
 	case "right", "l":
-		maximum := max(2, m.snapshot.System.URVersionMax)
-		if m.viewer().kind == viewerUsageReport && m.viewer().reportVersion < maximum && !m.viewer().loading {
-			m.viewer().reportVersion++
-			return m.reloadViewer()
-		}
 		if m.viewer().kind == viewerAbout {
 			m.viewer().page = wrapIndex(m.viewer().page+1, 2)
-			return m.reloadViewer()
-		}
-	case "d":
-		if m.viewer().kind == viewerUsageReport && m.viewer().reportVersion > 2 && !m.viewer().loading {
-			m.viewer().reportDiff = !m.viewer().reportDiff
 			return m.reloadViewer()
 		}
 	}
@@ -229,12 +185,6 @@ func (m *Model) resizeViewer() {
 
 func (m Model) viewerView() string {
 	title := m.viewer().title
-	if m.viewer().kind == viewerUsageReport {
-		title += fmt.Sprintf(" v%d", m.viewer().reportVersion)
-		if m.viewer().reportDiff {
-			title += " changes only"
-		}
-	}
 	if m.viewer().kind == viewerAbout {
 		pages := []string{"General", "License"}
 		title += " · " + pages[wrapIndex(m.viewer().page, len(pages))]
@@ -248,9 +198,6 @@ func (m Model) viewerView() string {
 		lines = append(lines, m.viewer().viewport.View())
 	}
 	help := "j/k scroll  PgUp/PgDn page  r refresh  Esc close"
-	if m.viewer().kind == viewerUsageReport {
-		help = "j/k scroll  h/l report version  d changes only  r refresh  Esc close"
-	}
 	if m.viewer().kind == viewerAbout {
 		help = "h/l tabs  j/k scroll  Esc close"
 	}
@@ -268,20 +215,4 @@ func prettyJSON(value any) (string, error) {
 		return "", err
 	}
 	return output.String(), nil
-}
-
-func usageReportDiff(current, previous json.RawMessage) (json.RawMessage, error) {
-	var currentValues, previousValues map[string]any
-	if err := json.Unmarshal(current, &currentValues); err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(previous, &previousValues); err != nil {
-		return nil, err
-	}
-	for key := range currentValues {
-		if _, existed := previousValues[key]; existed {
-			delete(currentValues, key)
-		}
-	}
-	return json.Marshal(currentValues)
 }

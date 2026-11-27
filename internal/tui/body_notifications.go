@@ -33,7 +33,6 @@ var (
 	answerYes          = actionEntry{label: "Yes", kind: actionNoticeYes}
 	answerNo           = actionEntry{label: "No", kind: actionNoticeNo}
 	answerRestart      = actionEntry{label: "Restart", kind: actionNoticeRestart}
-	answerPreview      = actionEntry{label: "Preview", kind: actionNoticePreview}
 	answerAddDevice    = actionEntry{label: "Add device", kind: actionNoticeAddDevice}
 	answerAddFolder    = actionEntry{label: "Add", kind: actionNoticeAddFolder}
 	answerShare        = actionEntry{label: "Share", kind: actionNoticeShare}
@@ -174,8 +173,8 @@ func (m Model) persistedNotices(authenticated bool, options noticeOptions) []not
 		options.URAccepted < m.snapshot.System.URVersionMax {
 		result = append(result, notice{
 			id: "usage-report", title: "Allow anonymous usage reporting?", severity: severityInfo,
-			detail:  "Preview the report before deciding. No report is uploaded by the TUI.",
-			actions: []actionEntry{answerPreview, answerYes, answerNo},
+			detail:  "Preview the report in the Syncthing web GUI before deciding.",
+			actions: []actionEntry{answerYes, answerNo},
 		})
 	}
 	return result

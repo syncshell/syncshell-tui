@@ -6,7 +6,6 @@ package syncthing
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -192,13 +191,6 @@ func (c *Client) LogFacilities(ctx context.Context) (LogFacilities, error) {
 // ReplaceLogLevels writes the complete current facility-level mapping.
 func (c *Client) ReplaceLogLevels(ctx context.Context, levels map[string]string) error {
 	return c.post(ctx, "system/loglevels", nil, levels, nil)
-}
-
-// UsageReport reads one report schema version for local preview.
-func (c *Client) UsageReport(ctx context.Context, version int) (json.RawMessage, error) {
-	var report json.RawMessage
-	err := c.get(ctx, "svc/report", url.Values{"version": {fmt.Sprint(version)}}, &report)
-	return report, err
 }
 
 // SetUsageReporting records the user's decision for the current report schema.

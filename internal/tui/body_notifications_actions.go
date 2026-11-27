@@ -23,8 +23,6 @@ func (m Model) dispatchNoticeAction(kind actionKind) (Model, tea.Cmd) {
 		return m.openSettingsEditor(tab)
 	case actionNoticeRestart:
 		return m.askConfirmation(actionRestart), nil
-	case actionNoticePreview:
-		return m.openViewer(viewerUsageReport, "")
 	}
 	if !selected {
 		return m, nil

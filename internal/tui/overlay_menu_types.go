@@ -36,7 +36,6 @@ const (
 	actionRecentChanges
 	actionDiagnostics
 	actionLogs
-	actionUsageReport
 	actionAbout
 	actionIdentification
 	actionIgnoredEntries
@@ -67,7 +66,6 @@ const (
 	actionNoticeIgnore
 	actionNoticeDismiss
 	actionNoticeAcknowledge
-	actionNoticePreview
 	actionNoticeYes
 	actionNoticeNo
 	actionNoticeEnableCrashReporting

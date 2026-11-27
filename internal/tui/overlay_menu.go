@@ -127,7 +127,6 @@ func (m Model) openGlobalMenu() Model {
 		actionEntry{label: "Connection diagnostics", kind: actionDiagnostics},
 		actionEntry{label: "Logs", kind: actionLogs},
 		actionEntry{label: "Logging levels", kind: actionLogLevels},
-		actionEntry{label: "Usage report", kind: actionUsageReport},
 		actionEntry{label: "About", kind: actionAbout},
 		actionEntry{label: "Restart Syncthing", kind: actionRestart},
 		actionEntry{label: "Shut down Syncthing", kind: actionShutdown},
@@ -210,8 +209,6 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.openViewer(viewerDiagnostics, "")
 	case actionLogs:
 		return m.openViewer(viewerLogs, "")
-	case actionUsageReport:
-		return m.openViewer(viewerUsageReport, "")
 	case actionAbout:
 		return m.openViewer(viewerAbout, "")
 	case actionIdentification:
@@ -240,7 +237,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 
 	case actionNoticeSettings, actionNoticeRestart, actionNoticeAddDevice,
 		actionNoticeAddFolder, actionNoticeShare, actionNoticeIgnore,
-		actionNoticeDismiss, actionNoticeAcknowledge, actionNoticePreview,
+		actionNoticeDismiss, actionNoticeAcknowledge,
 		actionNoticeYes, actionNoticeNo, actionNoticeEnableCrashReporting,
 		actionNoticeDisableCrashReporting:
 		return m.dispatchNoticeAction(entry.kind)

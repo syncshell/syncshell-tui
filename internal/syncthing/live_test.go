@@ -100,9 +100,6 @@ func TestDisposableDaemonWorkflows(t *testing.T) {
 	if err := client.ReplaceLogLevels(ctx, facilities.Levels); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.UsageReport(ctx, max(2, snapshot.System.URVersionMax)); err != nil {
-		t.Fatal(err)
-	}
 	verifyFolderRemovalKeepsFiles(t, ctx, client, folder)
 	verifyDeviceRemoval(t, ctx, client, snapshot)
 }
