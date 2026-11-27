@@ -29,13 +29,14 @@ import (
 const maxResponseBytes = 32 << 20
 
 // Deadlines: callers bound long operations through ctx; requests without a
-// deadline get defaultRequestTimeout. The transport limits are a safety net
-// for stalled connections and apply to every request.
+// deadline get defaultRequestTimeout. There is no response-header limit:
+// Syncthing answers db/scan only once the scan finishes, so the request
+// deadline alone bounds the wait. Dial and handshake limits fail fast on
+// unreachable targets.
 const (
 	defaultRequestTimeout = 20 * time.Second
 	dialTimeout           = 3 * time.Second
 	tlsHandshakeTimeout   = 5 * time.Second
-	responseHeaderTimeout = 12 * time.Second
 )
 
 // withDeadline applies defaultRequestTimeout unless the caller set a deadline.
@@ -80,14 +81,13 @@ func NewClient(target Target) (*Client, error) {
 func newTransport(target Target) (*http.Transport, string, error) {
 	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
-		Proxy:                 http.ProxyFromEnvironment,
-		DialContext:           dialer.DialContext,
-		ForceAttemptHTTP2:     true,
-		MaxIdleConns:          8,
-		MaxIdleConnsPerHost:   4,
-		IdleConnTimeout:       45 * time.Second,
-		TLSHandshakeTimeout:   tlsHandshakeTimeout,
-		ResponseHeaderTimeout: responseHeaderTimeout,
+		Proxy:               http.ProxyFromEnvironment,
+		DialContext:         dialer.DialContext,
+		ForceAttemptHTTP2:   true,
+		MaxIdleConns:        8,
+		MaxIdleConnsPerHost: 4,
+		IdleConnTimeout:     45 * time.Second,
+		TLSHandshakeTimeout: tlsHandshakeTimeout,
 	}
 	base := target.Endpoint
 	if target.unixSocket != "" {
