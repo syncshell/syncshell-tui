@@ -128,7 +128,6 @@ func (m Model) openGlobalMenu() Model {
 		actionEntry{label: "Logs", kind: actionLogs},
 		actionEntry{label: "Logging levels", kind: actionLogLevels},
 		actionEntry{label: "Usage report", kind: actionUsageReport},
-		actionEntry{label: "Save support bundle", kind: actionSupportBundle},
 		actionEntry{label: "About", kind: actionAbout},
 		actionEntry{label: "Restart Syncthing", kind: actionRestart},
 		actionEntry{label: "Shut down Syncthing", kind: actionShutdown},
@@ -219,8 +218,6 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		if device, ok := m.selectedDevice(); ok {
 			return m.openViewer(viewerIdentification, device.DeviceID)
 		}
-	case actionSupportBundle:
-		return m.openSupportPrompt()
 	case actionIgnoredEntries:
 		return m.openIgnored()
 	case actionOpenConflictFolder:

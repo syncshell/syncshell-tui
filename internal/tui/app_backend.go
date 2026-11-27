@@ -53,7 +53,6 @@ type Client interface {
 	LogFacilities(context.Context) (syncthing.LogFacilities, error)
 	ReplaceLogLevels(context.Context, map[string]string) error
 	UsageReport(context.Context, int) (json.RawMessage, error)
-	SaveSupportBundle(context.Context, string) error
 	SetUsageReporting(context.Context, int, bool) error
 	SetResourcesPaused(context.Context, syncthing.ResourceKind, []string, bool) syncthing.BulkFailures
 	SetNotificationOption(context.Context, string, string, bool) error

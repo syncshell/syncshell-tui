@@ -103,15 +103,6 @@ func TestDisposableDaemonWorkflows(t *testing.T) {
 	if _, err := client.UsageReport(ctx, max(2, snapshot.System.URVersionMax)); err != nil {
 		t.Fatal(err)
 	}
-	if os.Getenv("SYNCSHELL_TUI_TEST_SUPPORT") != "" {
-		bundle := filepath.Join(t.TempDir(), "support.zip")
-		if err := client.SaveSupportBundle(ctx, bundle); err != nil {
-			t.Fatal(err)
-		}
-		if info, err := os.Stat(bundle); err != nil || info.Size() == 0 || info.Mode().Perm() != 0o600 {
-			t.Fatalf("support bundle = %#v, %v", info, err)
-		}
-	}
 	verifyFolderRemovalKeepsFiles(t, ctx, client, folder)
 	verifyDeviceRemoval(t, ctx, client, snapshot)
 }

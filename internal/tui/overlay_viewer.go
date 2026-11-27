@@ -7,12 +7,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"strings"
 	"time"
 
-	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 )
@@ -54,20 +52,6 @@ type viewerMsg struct {
 	generation int64
 	requestID  int64
 	content    string
-	err        error
-}
-
-type supportPrompt struct {
-	input     textinput.Model
-	saving    bool
-	requestID int64
-	err       error
-}
-
-type supportSavedMsg struct {
-	generation int64
-	requestID  int64
-	path       string
 	err        error
 }
 
@@ -272,81 +256,6 @@ func (m Model) viewerView() string {
 	}
 	lines = append(lines, "", m.styles.muted.Render(help))
 	return strings.Join(lines, "\n")
-}
-
-func (m Model) openSupportPrompt() (Model, tea.Cmd) {
-	m.beginViewContext()
-	input := textinput.New()
-	input.Prompt = "Path: "
-	input.SetValue("syncshell-support-" + time.Now().Format("20060102-150405") + ".zip")
-	m.task = &supportPrompt{input: input, requestID: 1}
-	return m, input.Focus()
-}
-
-func (m Model) updateSupportKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
-	if m.support().saving {
-		return m, nil
-	}
-	switch message.String() {
-	case "esc":
-		m.closeViewContext()
-		m.task = nil
-		return m, nil
-	case "enter":
-		path := strings.TrimSpace(m.support().input.Value())
-		if path == "" {
-			m.support().err = errors.New("output path is required")
-			return m, nil
-		}
-		m.support().saving = true
-		m.support().requestID++
-		requestID := m.support().requestID
-		viewCtx := m.currentViewContext()
-		return m, func() tea.Msg {
-			ctx, cancel := context.WithTimeout(viewCtx, longOperation)
-			defer cancel()
-			err := m.client.SaveSupportBundle(ctx, path)
-			return supportSavedMsg{m.generation, requestID, path, err}
-		}
-	}
-	var command tea.Cmd
-	m.support().input, command = m.support().input.Update(message)
-	m.support().err = nil
-	return m, command
-}
-
-func (m Model) updateSupportSaved(msg supportSavedMsg) (Model, tea.Cmd) {
-	if m.support() == nil || msg.generation != m.generation ||
-		msg.requestID != m.support().requestID {
-		return m, nil
-	}
-	m.support().saving = false
-	if msg.err != nil {
-		m.support().err = msg.err
-		return m, nil
-	}
-	m.task = nil
-	m.closeViewContext()
-	m.feedback = footerNote{text: "Support bundle saved to " + msg.path, role: roleSuccess}
-	return m, nil
-}
-
-func (m Model) supportView() string {
-	lines := []string{
-		m.styles.selected.Render("Save support bundle"),
-		"",
-		"The bundle may contain sensitive diagnostics. It is saved privately and never uploaded.",
-		"",
-		m.support().input.View(),
-	}
-	if m.support().err != nil {
-		lines = append(lines, "", m.styles.danger.Render(sanitize(m.support().err.Error())))
-	}
-	status := "Enter save  Esc cancel"
-	if m.support().saving {
-		status = "Saving support bundle..."
-	}
-	return strings.Join(append(lines, "", m.styles.muted.Render(status)), "\n")
 }
 
 func prettyJSON(value any) (string, error) {

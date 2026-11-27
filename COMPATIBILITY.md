@@ -100,7 +100,3 @@ Status and notification colors use the terminal's native ANSI roles. Success,
 warning, danger, and cyan/teal therefore follow the terminal theme rather than
 hard-coded RGB values. Text and symbols remain present when colors are muted or
 unavailable.
-
-Support-bundle saving depends on `/rest/debug/support`. A tested Arch Linux
-Syncthing 2.1.3 package closed that endpoint without a response; Syncshell TUI
-reports the daemon failure and does not substitute another collection path.

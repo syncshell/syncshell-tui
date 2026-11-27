@@ -79,8 +79,6 @@ func (m Model) taskFooterView(width int) string {
 		hints = []footerHint{
 			{"j/k", "scroll"}, {"r", "refresh"}, {"esc", "close"}, {"q", "quit"},
 		}
-	case *supportPrompt:
-		hints = []footerHint{{"enter", "save"}, {"esc", "close"}, {"q", "quit"}}
 	}
 	return renderFooterHints(m.styles, width, hints...)
 }

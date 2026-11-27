@@ -12,9 +12,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -174,39 +171,6 @@ func TestRequestCancellation(t *testing.T) {
 	defer cancel()
 	_, err = client.Events(ctx, 0, 1, 30, nil)
 	assertSafeError(t, err, "request timed out")
-}
-
-func TestSaveSupportBundleIsPrivateAndDoesNotReplace(t *testing.T) {
-	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/rest/debug/support" || request.Header.Get("X-API-Key") != "secret" {
-			http.NotFound(response, request)
-			return
-		}
-		response.Header().Set("Content-Type", "application/zip")
-		io.WriteString(response, "fixture bundle")
-	}))
-	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	path := filepath.Join(t.TempDir(), "support.zip")
-	if err := client.SaveSupportBundle(context.Background(), path); err != nil {
-		t.Fatal(err)
-	}
-	info, err := os.Stat(path)
-	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
-		t.Fatalf("support bundle permissions = %#v, %v", info, err)
-	}
-	if err := client.SaveSupportBundle(context.Background(), path); err == nil {
-		t.Fatal("existing support bundle was replaced")
-	}
-	contents, err := os.ReadFile(path)
-	if err != nil || string(contents) != "fixture bundle" {
-		t.Fatal("support bundle contents changed")
-	}
 }
 
 func TestRunBoundedLimitsConcurrency(t *testing.T) {

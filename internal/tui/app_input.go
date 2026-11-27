@@ -113,9 +113,6 @@ func (m Model) textInputFocused() bool {
 	if m.editor() != nil && m.editor().form != nil && m.editor().form.inputFocused() {
 		return true
 	}
-	if m.support() != nil && m.support().input.Focused() {
-		return true
-	}
 	if m.versions() != nil {
 		return m.versions().filter.Focused() || m.versions().fromInput.Focused() ||
 			m.versions().toInput.Focused()

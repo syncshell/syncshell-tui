@@ -201,8 +201,6 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateVersionsRestored(msg)
 	case viewerMsg:
 		return m.updateViewer(msg)
-	case supportSavedMsg:
-		return m.updateSupportSaved(msg)
 	case hostVerifiedMsg:
 		if msg.generation == m.generation {
 			m.host = msg.capabilities

@@ -53,11 +53,6 @@ func (*viewerState) updateKey(m Model, key tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m.updateViewerKey(key)
 }
 
-func (*supportPrompt) view(m Model) string { return m.supportView() }
-func (*supportPrompt) updateKey(m Model, key tea.KeyPressMsg) (Model, tea.Cmd) {
-	return m.updateSupportKey(key)
-}
-
 func (*ignoredState) view(m Model) string { return m.ignoredView() }
 func (*ignoredState) updateKey(m Model, key tea.KeyPressMsg) (Model, tea.Cmd) {
 	return m.updateIgnoredKey(key)
@@ -71,5 +66,4 @@ func (m Model) editor() *editorState     { t, _ := m.task.(*editorState); return
 func (m Model) items() *itemsState       { t, _ := m.task.(*itemsState); return t }
 func (m Model) versions() *versionsState { t, _ := m.task.(*versionsState); return t }
 func (m Model) viewer() *viewerState     { t, _ := m.task.(*viewerState); return t }
-func (m Model) support() *supportPrompt  { t, _ := m.task.(*supportPrompt); return t }
 func (m Model) ignored() *ignoredState   { t, _ := m.task.(*ignoredState); return t }

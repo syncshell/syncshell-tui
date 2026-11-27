@@ -13,7 +13,7 @@ import (
 )
 
 // longOperation bounds daemon work that outlasts one ordinary request, such as
-// scans, saves with restarts, restores, and support bundles. Shorter requests
+// scans, saves with restarts, and restores. Shorter requests
 // rely on the client's default deadline.
 const longOperation = 2 * time.Minute
 

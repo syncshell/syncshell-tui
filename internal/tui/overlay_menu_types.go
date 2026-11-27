@@ -39,7 +39,6 @@ const (
 	actionUsageReport
 	actionAbout
 	actionIdentification
-	actionSupportBundle
 	actionIgnoredEntries
 	actionOpenConflictFolder
 

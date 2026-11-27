@@ -6,18 +6,12 @@ package syncthing
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 )
-
-const maxSupportBundleBytes = 256 << 20
 
 // DismissPending removes one unaccepted device or folder offer.
 func (c *Client) DismissPending(
@@ -229,64 +223,4 @@ func (c *Client) SetUsageReporting(ctx context.Context, version int, accepted bo
 		"urAccepted": acceptedVersion,
 		"urSeen":     version,
 	}, nil)
-}
-
-// SaveSupportBundle saves a private bundle without replacing an existing file.
-func (c *Client) SaveSupportBundle(ctx context.Context, path string) error {
-	absolute, err := filepath.Abs(path)
-	if err != nil {
-		return failure("support bundle", "output path is invalid", err)
-	}
-	temporary, err := os.CreateTemp(filepath.Dir(absolute), ".syncshell-support-*.tmp")
-	if err != nil {
-		return failure("support bundle", "could not create output file", err)
-	}
-	defer os.Remove(temporary.Name())
-	if err := c.downloadSupportBundle(ctx, temporary); err != nil {
-		return err
-	}
-	// Link fails on an existing name, which rename would silently replace.
-	if err := os.Link(temporary.Name(), absolute); err != nil {
-		if errors.Is(err, os.ErrExist) {
-			return failure("support bundle", "output file already exists", err)
-		}
-		return failure("support bundle", "could not finalize support bundle", err)
-	}
-	return nil
-}
-
-// downloadSupportBundle fills and always closes file.
-func (c *Client) downloadSupportBundle(ctx context.Context, file *os.File) error {
-	defer file.Close()
-	if err := file.Chmod(0o600); err != nil {
-		return failure("support bundle", "could not protect output file", err)
-	}
-	request, err := c.newRequest(ctx, http.MethodGet, "debug/support", nil, nil)
-	if err != nil {
-		return err
-	}
-	request, cancel := withDeadline(request)
-	defer cancel()
-	response, err := c.http.Do(request)
-	if err != nil {
-		return classifyNetwork("support bundle", err)
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return c.responseError("support bundle", response)
-	}
-	written, err := io.Copy(file, io.LimitReader(response.Body, maxSupportBundleBytes+1))
-	if err == nil && written > maxSupportBundleBytes {
-		err = errors.New("support bundle is too large")
-	}
-	if err == nil {
-		err = file.Sync()
-	}
-	if err == nil {
-		err = file.Close()
-	}
-	if err != nil {
-		return failure("support bundle", "could not save support bundle", err)
-	}
-	return nil
 }
