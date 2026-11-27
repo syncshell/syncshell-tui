@@ -50,8 +50,6 @@ type Client interface {
 	ShareFolder(context.Context, string, string) error
 	RecentChanges(context.Context, int) ([]syncthing.Event, error)
 	Logs(context.Context, time.Time) (syncthing.LogResponse, error)
-	LogFacilities(context.Context) (syncthing.LogFacilities, error)
-	ReplaceLogLevels(context.Context, map[string]string) error
 	SetUsageReporting(context.Context, int, bool) error
 	SetResourcesPaused(context.Context, syncthing.ResourceKind, []string, bool) syncthing.BulkFailures
 	SetNotificationOption(context.Context, string, string, bool) error

@@ -93,13 +93,6 @@ func TestDisposableDaemonWorkflows(t *testing.T) {
 	if _, err := client.Logs(ctx, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
-	facilities, err := client.LogFacilities(ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := client.ReplaceLogLevels(ctx, facilities.Levels); err != nil {
-		t.Fatal(err)
-	}
 	verifyFolderRemovalKeepsFiles(t, ctx, client, folder)
 	verifyDeviceRemoval(t, ctx, client, snapshot)
 }

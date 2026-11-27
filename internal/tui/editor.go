@@ -35,21 +35,12 @@ type editorState struct {
 	prefill        map[string]any
 	shareDeviceID  string
 	ignoreFolderID string
-	logLevels      bool
 	settings       bool
 	advanced       bool
 	initialTab     string
 	ignoreBaseline []string
 	includeIgnores bool
 	configBaseline json.RawMessage
-}
-
-func (m Model) openLogLevelEditor() (Model, tea.Cmd) {
-	m.beginViewContext()
-	m.task = newEditor("Edit logging levels")
-	m.editor().logLevels = true
-	m.resizeEditor()
-	return m, m.loadEditorCmd()
 }
 
 func (m Model) openSettingsEditor(tab string) (Model, tea.Cmd) {
@@ -79,7 +70,6 @@ type editorTarget uint8
 const (
 	targetResource editorTarget = iota
 	targetFullConfig
-	targetLogLevels
 	targetIgnores
 	targetSection
 )
@@ -88,8 +78,6 @@ func (e editorState) target() editorTarget {
 	switch {
 	case e.fullConfig():
 		return targetFullConfig
-	case e.logLevels:
-		return targetLogLevels
 	case e.ignoreFolderID != "":
 		return targetIgnores
 	case e.section != "":
@@ -211,12 +199,6 @@ func (m Model) loadEditorDocument(ctx context.Context, editor editorState) edito
 			if err == nil {
 				msg.hints = appendThemeHint(msg.hints, msg.themes)
 			}
-		}
-	case targetLogLevels:
-		facilities, err := m.client.LogFacilities(ctx)
-		msg.err = err
-		if err == nil {
-			msg.document, msg.err = json.Marshal(facilities.Levels)
 		}
 	case targetIgnores:
 		patterns, err := m.client.IgnorePatterns(ctx, editor.ignoreFolderID)

@@ -24,7 +24,6 @@ const (
 	actionDefaultFolder
 	actionDefaultDevice
 	actionDefaultIgnores
-	actionLogLevels
 	actionIgnores
 
 	// Content views.

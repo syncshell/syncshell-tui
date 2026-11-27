@@ -42,19 +42,6 @@ func formSpecs(
 	if editor.settings {
 		return settingsFormSpecs(document, formCtx)
 	}
-	if editor.logLevels {
-		keys := make([]string, 0, len(document))
-		for key := range document {
-			keys = append(keys, key)
-		}
-		slices.Sort(keys)
-		fields := make([]fieldSpec, 0, len(keys))
-		for _, key := range keys {
-			fields = append(fields, selectField(key, key,
-				"DEBUG", "INFO", "WARN", "ERROR"))
-		}
-		return []formTabSpec{{name: "Facilities", fields: fields}}
-	}
 	if editor.resourceKind == syncthing.ResourceFolder ||
 		editor.section == syncthing.SectionDefaultFolder {
 		return folderFormSpecs(editor.section == syncthing.SectionDefaultFolder, formCtx)

@@ -139,9 +139,9 @@ remain pending. Its parenthesized count uses the terminal's native success,
 warning, or danger color for the highest displayed severity.
 
 Press `Ctrl-P` for settings/defaults, bulk pause/resume and scans, ignored
-offers, recent changes, listener/discovery diagnostics, logs and log levels,
-restart, and shutdown. Syncthing updates stay with your package manager or the
-Syncthing web GUI.
+offers, recent changes, listener/discovery diagnostics, logs, restart, and
+shutdown. Syncthing updates stay with your package manager or the Syncthing web
+GUI.
 
 ## Keyboard
 

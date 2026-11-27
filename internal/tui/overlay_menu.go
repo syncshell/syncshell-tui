@@ -126,7 +126,6 @@ func (m Model) openGlobalMenu() Model {
 		actionEntry{label: "Recent changes", kind: actionRecentChanges},
 		actionEntry{label: "Connection diagnostics", kind: actionDiagnostics},
 		actionEntry{label: "Logs", kind: actionLogs},
-		actionEntry{label: "Logging levels", kind: actionLogLevels},
 		actionEntry{label: "About", kind: actionAbout},
 		actionEntry{label: "Restart Syncthing", kind: actionRestart},
 		actionEntry{label: "Shut down Syncthing", kind: actionShutdown},
@@ -186,8 +185,6 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.openSectionEditor(syncthing.SectionDefaultDevice)
 	case actionDefaultIgnores:
 		return m.openSectionEditor(syncthing.SectionDefaultIgnores)
-	case actionLogLevels:
-		return m.openLogLevelEditor()
 	case actionIgnores:
 		if folder, ok := m.selectedFolder(); ok {
 			return m.openIgnoreEditor(folder.ID)

@@ -196,12 +196,6 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	switch editor.target() {
 	case targetFullConfig:
 		return m.client.ReplaceConfigDocument(ctx, save.document)
-	case targetLogLevels:
-		var levels map[string]string
-		if err := json.Unmarshal(save.document, &levels); err != nil {
-			return errors.New("logging levels must be a JSON string map")
-		}
-		return m.client.ReplaceLogLevels(ctx, levels)
 	case targetIgnores:
 		return m.client.ReplaceIgnorePatterns(ctx, editor.ignoreFolderID, save.patterns)
 	case targetSection:
@@ -326,12 +320,6 @@ func currentEditorDocument(ctx context.Context, client Client, editor editorStat
 		return client.ConfigDocument(ctx)
 	case targetSection:
 		return client.Section(ctx, editor.section)
-	case targetLogLevels:
-		facilities, err := client.LogFacilities(ctx)
-		if err != nil {
-			return nil, err
-		}
-		return json.Marshal(facilities.Levels)
 	case targetIgnores:
 		patterns, err := client.IgnorePatterns(ctx, editor.ignoreFolderID)
 		if err != nil {
@@ -345,7 +333,7 @@ func currentEditorDocument(ctx context.Context, client Client, editor editorStat
 
 func editorIdentity(editor editorState, document json.RawMessage) (string, error) {
 	switch editor.target() {
-	case targetFullConfig, targetSection, targetLogLevels:
+	case targetFullConfig, targetSection:
 		return "", nil
 	case targetIgnores:
 		return editor.ignoreFolderID, nil

@@ -149,11 +149,6 @@ type LogEntry struct {
 	Data    json.RawMessage `json:"data"`
 }
 
-// LogFacilities contains current levels and package descriptions.
-type LogFacilities struct {
-	Levels map[string]string `json:"levels"`
-}
-
 // RestartStatus reports whether saved configuration needs a restart.
 type RestartStatus struct {
 	RequiresRestart bool `json:"requiresRestart"`

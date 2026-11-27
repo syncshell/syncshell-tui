@@ -181,18 +181,6 @@ func (c *Client) Logs(ctx context.Context, since time.Time) (LogResponse, error)
 	return result, err
 }
 
-// LogFacilities reads current daemon log levels.
-func (c *Client) LogFacilities(ctx context.Context) (LogFacilities, error) {
-	var result LogFacilities
-	err := c.get(ctx, "system/loglevels", nil, &result)
-	return result, err
-}
-
-// ReplaceLogLevels writes the complete current facility-level mapping.
-func (c *Client) ReplaceLogLevels(ctx context.Context, levels map[string]string) error {
-	return c.post(ctx, "system/loglevels", nil, levels, nil)
-}
-
 // SetUsageReporting records the user's decision for the current report schema.
 func (c *Client) SetUsageReporting(ctx context.Context, version int, accepted bool) error {
 	document, err := c.Section(ctx, SectionOptions)
