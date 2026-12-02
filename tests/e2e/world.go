@@ -36,11 +36,12 @@ type instance struct {
 
 // world is two disposable Syncthing instances that only reach localhost.
 type world struct {
-	root  string
-	a, b  *instance
-	mu    sync.Mutex
-	wire  []string
-	proxy *http.Server
+	root   string
+	direct bool
+	a, b   *instance
+	mu     sync.Mutex
+	wire   []string
+	proxy  *http.Server
 }
 
 func newWorld(root string) *world {
@@ -64,7 +65,7 @@ func (w *world) env() []string {
 }
 
 // lockConfig runs before the first start, so nothing is announced beyond
-// localhost and the API key is known.
+// localhost, the API key is known and no address is a default one.
 func (w *world) lockConfig(st *instance) error {
 	path := filepath.Join(st.home, "config.xml")
 	raw, err := os.ReadFile(path)
@@ -72,6 +73,13 @@ func (w *world) lockConfig(st *instance) error {
 		return err
 	}
 	text := regexp.MustCompile(`<apikey>.*?</apikey>`).ReplaceAllString(string(raw), "<apikey>"+apiKey+"</apikey>")
+	// The TUI reads the GUI address from here, so A's points at the proxy and
+	// never at the default port, which may be the host's own Syncthing. Each
+	// instance itself serves on --gui-address. Direct worlds skip the proxy:
+	// local actions require the listener to be Syncthing itself.
+	address := fmt.Sprintf("127.0.0.1:%d", map[bool]int{true: proxyPort, false: st.gui}[st == w.a && !w.direct])
+	text = regexp.MustCompile(`(?s)(<gui[^>]*>.*?)<address>[^<]*</address>`).ReplaceAllString(text,
+		"${1}<address>"+address+"</address>")
 	options := ""
 	for _, kv := range [][2]string{
 		{"listenAddress", fmt.Sprintf("tcp://127.0.0.1:%d", st.listen)}, {"globalAnnounceEnabled", "false"},
@@ -123,9 +131,6 @@ func (w *world) start(folder string) error {
 		st.deviceID = status.MyID
 	}
 	if err := w.shareFolder(folder); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(w.root, "apikey"), []byte(apiKey), 0o600); err != nil {
 		return err
 	}
 	return w.startProxy()
@@ -247,21 +252,54 @@ func reap(home string) {
 	}
 }
 
-// do runs a world step: "files COUNT KB" writes COUNT files of KB each into
-// A's folder, enough for a scan that lasts a few seconds.
+// do runs a world step straight against an instance, so the proxy does not
+// record it:
+//
+//	files COUNT KB     COUNT files of KB each in A's folder (a slow scan)
+//	offer ID           B shares a new folder ID with A
+//	folder_type TYPE   A's folder becomes TYPE (sendonly, receiveonly, ...)
+//	versioning         A keeps simple versions of its folder
+//	write a|b NAME     writes NAME in that instance's folder and rescans there
 func (w *world) do(folder, action string) error {
-	var count, kb int
-	if _, err := fmt.Sscanf(action, "files %d %d", &count, &kb); err != nil {
-		return fmt.Errorf("unknown world step %q", action)
-	}
-	chunk := bytes.Repeat([]byte{0}, max(kb<<10, 2))
-	for i := range count {
-		chunk[0], chunk[1] = byte(i), byte(i>>8) // distinct blocks, so each file is hashed
-		if err := os.WriteFile(filepath.Join(w.root, "fx", "a", folder, fmt.Sprintf("part-%05d.bin", i)), chunk, 0o644); err != nil {
+	verb, arg, _ := strings.Cut(action, " ")
+	switch verb {
+	case "files":
+		var count, kb int
+		if _, err := fmt.Sscanf(arg, "%d %d", &count, &kb); err != nil {
 			return err
 		}
+		chunk := bytes.Repeat([]byte{0}, max(kb<<10, 2))
+		for i := range count {
+			chunk[0], chunk[1] = byte(i), byte(i>>8) // distinct blocks, so each file is hashed
+			if err := os.WriteFile(filepath.Join(w.root, "fx", "a", folder, fmt.Sprintf("part-%05d.bin", i)), chunk, 0o644); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "offer":
+		path := filepath.Join(w.root, "fx", "b", arg)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+		return w.api(w.b, "POST", "/rest/config/folders", map[string]any{"id": arg, "label": arg, "path": path,
+			"devices": []map[string]string{{"deviceID": w.a.deviceID}}}, nil)
+	case "folder_type":
+		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{"type": arg}, nil)
+	case "versioning":
+		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{"versioning": map[string]any{
+			"type": "simple", "params": map[string]string{"keep": "5"}}}, nil)
+	case "write":
+		name, file, _ := strings.Cut(arg, " ")
+		st := map[string]*instance{"a": w.a, "b": w.b}[name]
+		if st == nil {
+			return fmt.Errorf("no instance %q", name)
+		}
+		if err := os.WriteFile(filepath.Join(w.root, "fx", name, folder, file), []byte(action+" "+time.Now().String()), 0o644); err != nil {
+			return err
+		}
+		return w.api(st, "POST", "/rest/db/scan?folder="+folder, nil, nil)
 	}
-	return nil
+	return fmt.Errorf("unknown world step %q", action)
 }
 
 // ids fills placeholders in steps and expectations: {a} and {b} are the

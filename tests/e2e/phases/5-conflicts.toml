@@ -1,0 +1,20 @@
+# Phase V: a conflict copy whose original is gone is restored to its name.
+id = 5
+title = "conflicts: find and restore"
+folder = "alpha"
+size = [120, 36]
+# Local actions require the API listener to be Syncthing itself.
+direct = true
+
+[[stage]]
+name = "conflict-found"
+steps = ["wait_text alpha 20", "world write a doc.sync-conflict-20261202-120000-ABCDEFG.txt", "pause 2",
+  "key 2", "wait_text doc 30", "shot conflicts"]
+ui = [{ text = "1 conflicts" }]
+
+[[stage]]
+name = "restore-conflict"
+steps = ["key a", "select Restore doc.sync-conflict", "shot conflict-actions", "key enter",
+  "wait_text Restore original name", "shot restore-confirm", "key y", "wait_text (?i)restored 20", "shot conflict-restored"]
+disk_exists = ["{root}/fx/a/alpha/doc.txt"]
+disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261202-120000-ABCDEFG.txt"]

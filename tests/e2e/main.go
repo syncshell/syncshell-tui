@@ -45,6 +45,7 @@ type phase struct {
 	Title  string
 	Folder string
 	Size   [2]int
+	Direct bool // no proxy, so no wire checks
 	Stage  []stage
 }
 
@@ -93,6 +94,7 @@ func run(phasePath string) (int, error) {
 		binary += ".exe"
 	}
 	w := newWorld(filepath.Join(base, "world"))
+	w.direct = ph.Direct
 	defer w.stop()
 	var t *term
 	err = os.MkdirAll(runDir, 0o755)
@@ -100,8 +102,8 @@ func run(phasePath string) (int, error) {
 		err = buildAndStart(w, binary, ph.Folder)
 	}
 	if err == nil {
-		t, err = startTerm(ph.Size[0], ph.Size[1], hostPalette(), tuiEnv(w), binary, "--endpoint", fmt.Sprintf("http://127.0.0.1:%d",
-			proxyPort), "--api-key-file", filepath.Join(w.root, "apikey"), "--color", "always")
+		t, err = startTerm(ph.Size[0], ph.Size[1], hostPalette(), tuiEnv(w), binary, "--config",
+			filepath.Join(w.a.home, "config.xml"), "--color", "always")
 	}
 	if err != nil {
 		report = append(report, "world: invalid: "+err.Error())
@@ -154,6 +156,10 @@ func runSteps(t *term, w *world, folder string, steps []string, runDir string, f
 				}
 			}
 			err = t.waitText(pattern, timeout)
+		case "pause":
+			seconds, perr := strconv.Atoi(arg)
+			time.Sleep(time.Duration(seconds) * time.Second)
+			err = perr
 		case "select":
 			err = t.selectEntry(arg)
 		case "world":

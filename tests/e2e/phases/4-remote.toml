@@ -1,0 +1,63 @@
+# Phase IV: answers to the peer: folder offers, override, revert, versions.
+id = 4
+title = "remote: offers, override, revert, versions"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "offer-arrives"
+steps = ["wait_text alpha 20", "world offer gamma", "wait_text NOTIFICATIONS \\(2\\) 30", "key 3", "shot notifications"]
+
+[[stage]]
+name = "accept-offer"
+steps = ["select ! New folder", "key a", "select Add", "key enter", "wait_text Add folder",
+  "select Folder Path", "key enter", "type {root}/fx/a/gamma", "key enter", "shot offer-form",
+  "key ctrl+s", "wait_text Configuration saved", "wait_text NOTIFICATIONS \\(1\\) 15"]
+wire = ["POST /rest/config/folders"]
+changes = ["+folder gamma"]
+
+[[stage]]
+name = "ignore-offer"
+steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select ! New folder", "key a",
+  "select Ignore", "key enter", "wait_text NOTIFICATIONS \\(1\\) 15", "shot offer-ignored"]
+wire = ["PUT /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
+changes = ["~device {b}"]
+
+# A send-only folder that B changed: A is out of sync until it overrides.
+[[stage]]
+name = "override-prepare"
+steps = ["key 1", "world folder_type sendonly", "world write b from-b.txt", "wait_text OUT OF SYNC|LOCAL CHANGES|CHANGED 60", "shot override-ready"]
+
+[[stage]]
+name = "override"
+steps = ["select ▣ alpha", "key a", "select Override remote changes", "key enter", "shot override-confirm",
+  "key y", "wait_text UP TO DATE 60"]
+wire = ["POST /rest/db/override"]
+changes = []
+
+# A receive-only folder with a file only A has: revert removes it.
+[[stage]]
+name = "revert-prepare"
+steps = ["world folder_type receiveonly", "world write a local-only.txt", "wait_text LOCAL ADDITIONS|LOCAL CHANGES|OUT OF SYNC 60", "shot revert-ready"]
+
+[[stage]]
+name = "revert"
+steps = ["select ▣ alpha", "key a", "select Revert local changes", "key enter", "shot revert-confirm",
+  "key y", "wait_text UP TO DATE 60"]
+wire = ["POST /rest/db/revert"]
+changes = []
+disk_absent = ["{root}/fx/a/alpha/local-only.txt"]
+
+# B changes a file twice; A keeps the old copy as a version.
+[[stage]]
+name = "versions-prepare"
+steps = ["world folder_type sendreceive", "world versioning", "world write b doc.txt", "pause 3",
+  "world write b doc.txt", "wait_text UP TO DATE 60", "pause 3"]
+
+[[stage]]
+name = "restore-version"
+steps = ["select ▣ alpha", "key a", "select Restore versions", "key enter", "wait_text doc.txt",
+  "key l", "shot version-picked", "key enter", "wait_text Restore 1 selected", "key y",
+  "wait_text (?i)restored", "shot version-restored"]
+wire = ["POST /rest/folder/versions"]
+changes = []
