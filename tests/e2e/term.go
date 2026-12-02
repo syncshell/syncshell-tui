@@ -31,7 +31,7 @@ import (
 var keys = map[string]string{
 	"enter": "\r", "esc": "\x1b", "tab": "\t", "shift+tab": "\x1b[Z", "space": " ",
 	"up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D",
-	"backspace": "\x7f", "ctrl+p": "\x10", "ctrl+c": "\x03",
+	"backspace": "\x7f", "ctrl+p": "\x10", "ctrl+c": "\x03", "ctrl+s": "\x13", "ctrl+u": "\x15",
 }
 
 // term runs the TUI in a real PTY and keeps its screen in an emulator.
@@ -85,6 +85,9 @@ func (t *term) key(name string) error {
 		text = name
 	}
 	_, err := t.pty.Write([]byte(text))
+	// A bare ESC directly followed by a key reads as alt+key, so keys are
+	// paced like typing, with a longer gap after ESC.
+	time.Sleep(map[bool]time.Duration{true: 150, false: 40}[text == "\x1b"] * time.Millisecond)
 	return err
 }
 
@@ -113,9 +116,10 @@ func (t *term) waitText(pattern string, timeout time.Duration) error {
 	}
 }
 
-// selectEntry presses down until the menu line marked "> " matches pattern.
+// selectEntry presses down until the line marked "> " (menus) or "▸ "
+// (forms, lists) matches pattern.
 func (t *term) selectEntry(pattern string) error {
-	re, err := regexp.Compile(`(?m)^\s*> ` + pattern)
+	re, err := regexp.Compile(`(?m)^\s*[>▸] ` + pattern)
 	if err != nil {
 		return err
 	}

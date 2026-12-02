@@ -1,0 +1,54 @@
+# Phase III: forms and removals: add, edit and remove a folder and a device.
+id = 3
+title = "forms: add, edit and remove folders and devices"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "add-folder"
+steps = ["wait_text alpha 20", "key ctrl+p", "select Add folder", "key enter", "wait_text Add folder",
+  "select Folder Label", "key enter", "type beta", "key enter",
+  "select Folder ID", "key enter", "key ctrl+u", "type beta", "key enter",
+  "select Folder Path", "key enter", "type {root}/fx/a/beta", "key enter", "shot add-folder-form",
+  "key ctrl+s", "wait_text Configuration saved", "wait_text ▣ beta", "shot folder-added"]
+wire = ["POST /rest/config/folders"]
+changes = ["+folder beta"]
+
+[[stage]]
+name = "edit-folder"
+steps = ["select ▣ beta", "key a", "select Edit folder", "key enter", "wait_text Edit folder",
+  "select Folder Label", "key enter", "key ctrl+u", "type beta-renamed", "key enter",
+  "key ctrl+s", "wait_text Configuration saved", "wait_text beta-renamed", "shot folder-edited"]
+wire = ["PUT /rest/config/folders/beta"]
+changes = ["~folder beta"]
+
+[[stage]]
+name = "remove-folder"
+steps = ["select ▣ beta-renamed", "key a", "select Remove folder", "key enter",
+  "wait_text Files remain on disk", "shot remove-folder-confirm", "key y", "wait_text Folders\\] \\(1\\)"]
+wire = ["DELETE /rest/config/folders/beta"]
+changes = ["-folder beta"]
+disk_exists = ["{root}/fx/a/beta"]
+
+[[stage]]
+name = "edit-device"
+steps = ["key l", "select \\S+ b ", "key a", "select Edit device", "key enter", "wait_text Edit device",
+  "select Device Name", "key enter", "key ctrl+u", "type peer-b", "key enter", "shot edit-device-form",
+  "key ctrl+s", "wait_text Configuration saved", "wait_text peer-b"]
+wire = ["PUT /rest/config/devices/{b}"]
+changes = ["~device {b}"]
+
+[[stage]]
+name = "remove-device"
+steps = ["select \\S+ peer-b ", "key a", "select Remove device", "key enter", "shot remove-device-confirm",
+  "key y", "wait_text Devices\\] \\(1\\)"]
+wire = ["DELETE /rest/config/devices/{b}"]
+changes = ["-device {b}", "~folder alpha"]
+
+[[stage]]
+name = "add-device"
+steps = ["key ctrl+p", "select Add remote device", "key enter", "wait_text Add device",
+  "select Device ID", "key enter", "type {b}", "key enter", "select Device Name", "key enter", "type b", "key enter",
+  "shot add-device-form", "key ctrl+s", "wait_text Configuration saved", "wait_text Devices\\] \\(2\\)"]
+wire = ["POST /rest/config/devices"]
+changes = ["+device {b}"]

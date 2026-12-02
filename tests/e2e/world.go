@@ -263,3 +263,9 @@ func (w *world) do(folder, action string) error {
 	}
 	return nil
 }
+
+// ids fills placeholders in steps and expectations: {a} and {b} are the
+// instances' device IDs, {root} the world directory.
+func (w *world) ids() *strings.Replacer {
+	return strings.NewReplacer("{a}", w.a.deviceID, "{b}", w.b.deviceID, "{root}", w.root)
+}

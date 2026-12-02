@@ -35,6 +35,9 @@ type stage struct {
 	Wire    *[]string
 	Changes *[]string
 	UI      []struct{ Text string }
+	// Paths that must or must not exist afterwards.
+	DiskExists []string `toml:"disk_exists"`
+	DiskAbsent []string `toml:"disk_absent"`
 }
 
 type phase struct {
@@ -70,7 +73,10 @@ func run(phasePath string) (int, error) {
 	var ph phase
 	cache, err := os.UserCacheDir()
 	if err == nil {
-		_, err = toml.DecodeFile(phasePath, &ph)
+		var meta toml.MetaData
+		if meta, err = toml.DecodeFile(phasePath, &ph); err == nil && len(meta.Undecoded()) > 0 {
+			err = fmt.Errorf("unknown keys %v", meta.Undecoded())
+		}
 	}
 	if err != nil {
 		return 2, err
@@ -117,7 +123,7 @@ func run(phasePath string) (int, error) {
 			report = append(report, fmt.Sprintf("- %s: invalid\n  - %v", st.Name, err))
 			return 2, err
 		}
-		problems := check(st, wire, configChanges(before, after), t.text(), strings.NewReplacer("{a}", w.a.deviceID, "{b}", w.b.deviceID))
+		problems := check(st, wire, configChanges(before, after), t.text(), w.ids())
 		report = append(report, fmt.Sprintf("- %s: %s", st.Name, map[bool]string{true: "pass", false: "fail"}[len(problems) == 0]))
 		for _, problem := range problems {
 			report, code = append(report, "  - "+problem), 1
@@ -135,7 +141,7 @@ func buildAndStart(w *world, binary, folder string) error {
 
 func runSteps(t *term, w *world, folder string, steps []string, runDir string, face font.Face) error {
 	for _, step := range steps {
-		verb, arg, _ := strings.Cut(step, " ")
+		verb, arg, _ := strings.Cut(w.ids().Replace(step), " ")
 		var err error
 		switch verb {
 		case "key", "type":
@@ -164,8 +170,7 @@ func runSteps(t *term, w *world, folder string, steps []string, runDir string, f
 	return nil
 }
 
-// check compares only the keys a stage names; {a} and {b} stand for the
-// instances' device IDs.
+// check compares only the keys a stage names.
 func check(st stage, wire, changes []string, screen string, ids *strings.Replacer) []string {
 	var problems []string
 	for _, list := range []*[]string{st.Wire, st.Changes} {
@@ -178,6 +183,16 @@ func check(st stage, wire, changes []string, screen string, ids *strings.Replace
 	}
 	if st.Changes != nil && !slices.Equal(changes, *st.Changes) {
 		problems = append(problems, fmt.Sprintf("changes = %q, want %q", changes, *st.Changes))
+	}
+	for _, path := range st.DiskExists {
+		if _, err := os.Stat(ids.Replace(path)); err != nil {
+			problems = append(problems, fmt.Sprintf("disk: %s missing", path))
+		}
+	}
+	for _, path := range st.DiskAbsent {
+		if _, err := os.Stat(ids.Replace(path)); err == nil {
+			problems = append(problems, fmt.Sprintf("disk: %s still exists", path))
+		}
 	}
 	for _, ui := range st.UI {
 		if !regexp.MustCompile(ui.Text).MatchString(screen) {
