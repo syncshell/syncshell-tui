@@ -143,6 +143,10 @@ func (t *term) png(path string, face font.Face) error {
 				box := image.Rect(x*cw, y*ch, (x+cell.Width)*cw, (y+1)*ch)
 				draw.Draw(img, box, image.NewUniform(bg), image.Point{}, draw.Src)
 			}
+			if arms, ok := boxArms[cell.Content]; ok {
+				drawBox(img, image.Rect(x*cw, y*ch, (x+1)*cw, (y+1)*ch), arms, fg)
+				continue
+			}
 			d := font.Drawer{Dst: img, Src: image.NewUniform(fg), Face: face,
 				Dot: fixed.P(x*cw, y*ch+metrics.Ascent.Ceil())}
 			d.DrawString(cell.Content)
@@ -154,6 +158,23 @@ func (t *term) png(path string, face font.Face) error {
 	}
 	defer file.Close()
 	return png.Encode(file, img)
+}
+
+// boxArms lists which edges a light box-drawing glyph reaches; drawn as
+// lines they join across cells, which font glyphs often do not.
+var boxArms = map[string]string{"─": "lr", "│": "ud", "┌": "rd", "┐": "ld", "└": "ur", "┘": "ul",
+	"├": "udr", "┤": "udl", "┬": "lrd", "┴": "lru", "┼": "udlr"}
+
+func drawBox(img draw.Image, r image.Rectangle, arms string, c color.Color) {
+	mid := r.Min.Add(r.Size().Div(2))
+	paint := image.NewUniform(c)
+	for _, arm := range arms {
+		line := map[rune]image.Rectangle{
+			'l': image.Rect(r.Min.X, mid.Y, mid.X+1, mid.Y+1), 'r': image.Rect(mid.X, mid.Y, r.Max.X, mid.Y+1),
+			'u': image.Rect(mid.X, r.Min.Y, mid.X+1, mid.Y+1), 'd': image.Rect(mid.X, mid.Y, mid.X+1, r.Max.Y),
+		}[arm]
+		draw.Draw(img, line, paint, image.Point{}, draw.Src)
+	}
 }
 
 func (t *term) close() {

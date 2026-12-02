@@ -190,7 +190,8 @@ func (w *world) shareFolder(id string) error {
 		if err := os.MkdirAll(path, 0o755); err != nil {
 			return err
 		}
-		folder := map[string]any{"id": id, "label": id, "path": path,
+		// No watcher: files appear only on an explicit scan.
+		folder := map[string]any{"id": id, "label": id, "path": path, "fsWatcherEnabled": false,
 			"devices": []map[string]string{{"deviceID": peer.deviceID}}}
 		if err := w.api(local, "POST", "/rest/config/folders", folder, nil); err != nil {
 			return err
@@ -237,4 +238,21 @@ func reap(home string) {
 			}
 		}
 	}
+}
+
+// do runs a world step: "files COUNT KB" writes COUNT files of KB each into
+// A's folder, enough for a scan that lasts a few seconds.
+func (w *world) do(folder, action string) error {
+	var count, kb int
+	if _, err := fmt.Sscanf(action, "files %d %d", &count, &kb); err != nil {
+		return fmt.Errorf("unknown world step %q", action)
+	}
+	chunk := bytes.Repeat([]byte{0}, max(kb<<10, 2))
+	for i := range count {
+		chunk[0], chunk[1] = byte(i), byte(i>>8) // distinct blocks, so each file is hashed
+		if err := os.WriteFile(filepath.Join(w.root, "fx", "a", folder, fmt.Sprintf("part-%05d.bin", i)), chunk, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }

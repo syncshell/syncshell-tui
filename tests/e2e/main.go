@@ -95,15 +95,16 @@ func run(phasePath string) (int, error) {
 		mark := len(w.writes())
 		before, err := w.config()
 		if err == nil {
-			err = runSteps(t, st.Steps, runDir, face)
+			err = runSteps(t, w, ph.Folder, st.Steps, runDir, face)
 		}
 		after, cerr := w.config()
+		wire := w.writes()[mark:]
+		_ = os.WriteFile(filepath.Join(runDir, st.Name+".wire"), []byte(strings.Join(wire, "\n")+"\n"), 0o644)
 		if err = errors.Join(err, cerr); err != nil {
+			_ = t.shot(filepath.Join(runDir, st.Name+"-invalid"), face)
 			report = append(report, fmt.Sprintf("- %s: invalid\n  - %v", st.Name, err))
 			return 2, err
 		}
-		wire := w.writes()[mark:]
-		_ = os.WriteFile(filepath.Join(runDir, st.Name+".wire"), []byte(strings.Join(wire, "\n")+"\n"), 0o644)
 		problems := check(st, wire, configChanges(before, after), t.text())
 		report = append(report, fmt.Sprintf("- %s: %s", st.Name, map[bool]string{true: "pass", false: "fail"}[len(problems) == 0]))
 		for _, problem := range problems {
@@ -120,7 +121,7 @@ func buildAndStart(w *world, binary, folder string) error {
 	return w.start(folder)
 }
 
-func runSteps(t *term, steps []string, runDir string, face font.Face) error {
+func runSteps(t *term, w *world, folder string, steps []string, runDir string, face font.Face) error {
 	for _, step := range steps {
 		verb, arg, _ := strings.Cut(step, " ")
 		var err error
@@ -135,6 +136,8 @@ func runSteps(t *term, steps []string, runDir string, face font.Face) error {
 				}
 			}
 			err = t.waitText(pattern, timeout)
+		case "world":
+			err = w.do(folder, arg)
 		case "shot":
 			err = t.shot(filepath.Join(runDir, arg), face)
 		default:

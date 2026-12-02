@@ -4,16 +4,21 @@ title = "rescan a folder from the overview"
 folder = "alpha"
 size = [120, 36]
 
+# New files without a watcher: only the rescan finds them, and their number
+# keeps the folder in SCANNING long enough to see.
 [[stage]]
 name = "rescan-folder"
 steps = [
   "wait_text alpha 20",
   "shot overview",
+  "world files 40000 4",
   "key s",
   "wait_text Folder scan requested",
-  "wait_text SCANNING|UP TO DATE",
+  "wait_text SCANNING 15",
+  "shot scanning",
+  "wait_text UP TO DATE 120",
   "shot rescanned",
 ]
 wire = ["POST /rest/db/scan"]
 changes = []
-ui = [{ text = "SCANNING|UP TO DATE" }]
+ui = [{ text = "40\\.0k files" }]
