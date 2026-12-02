@@ -3,7 +3,7 @@
 // Command e2e drives the built TUI by keyboard against two disposable
 // Syncthing instances and judges the result from outside the UI.
 //
-//	go run -tags e2e ./tests/e2e -phase tests/e2e/phases/1-scan.toml
+//	go run -tags e2e ./tests/e2e -phase tests/e2e/phases/1-overview.toml
 //
 // Exit codes: 0 pass, 1 fail, 2 invalid evidence. Evidence goes to
 // ~/.cache/syncshell-tui-e2e/runs/<timestamp>/.
@@ -45,7 +45,7 @@ type phase struct {
 }
 
 func main() {
-	phasePath := flag.String("phase", "tests/e2e/phases/1-scan.toml", "phase file")
+	phasePath := flag.String("phase", "tests/e2e/phases/1-overview.toml", "phase file")
 	flag.Parse()
 	code, err := run(*phasePath)
 	if err != nil {
@@ -105,7 +105,7 @@ func run(phasePath string) (int, error) {
 			report = append(report, fmt.Sprintf("- %s: invalid\n  - %v", st.Name, err))
 			return 2, err
 		}
-		problems := check(st, wire, configChanges(before, after), t.text())
+		problems := check(st, wire, configChanges(before, after), t.text(), strings.NewReplacer("{a}", w.a.deviceID, "{b}", w.b.deviceID))
 		report = append(report, fmt.Sprintf("- %s: %s", st.Name, map[bool]string{true: "pass", false: "fail"}[len(problems) == 0]))
 		for _, problem := range problems {
 			report, code = append(report, "  - "+problem), 1
@@ -150,9 +150,15 @@ func runSteps(t *term, w *world, folder string, steps []string, runDir string, f
 	return nil
 }
 
-// check compares only the keys a stage names.
-func check(st stage, wire, changes []string, screen string) []string {
+// check compares only the keys a stage names; {a} and {b} stand for the
+// instances' device IDs.
+func check(st stage, wire, changes []string, screen string, ids *strings.Replacer) []string {
 	var problems []string
+	for _, list := range []*[]string{st.Wire, st.Changes} {
+		for i := range len(nilSafe(list)) {
+			(*list)[i] = ids.Replace((*list)[i])
+		}
+	}
 	if st.Wire != nil && !slices.Equal(wire, *st.Wire) {
 		problems = append(problems, fmt.Sprintf("wire = %q, want %q", wire, *st.Wire))
 	}
@@ -205,4 +211,11 @@ func index(list any, key string) map[string]any {
 		}
 	}
 	return out
+}
+
+func nilSafe(list *[]string) []string {
+	if list == nil {
+		return nil
+	}
+	return *list
 }
