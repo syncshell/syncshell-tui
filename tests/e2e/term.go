@@ -104,6 +104,24 @@ func (t *term) waitText(pattern string, timeout time.Duration) error {
 	}
 }
 
+// selectEntry presses down until the menu line marked "> " matches pattern.
+func (t *term) selectEntry(pattern string) error {
+	re, err := regexp.Compile(`(?m)^\s*> ` + pattern)
+	if err != nil {
+		return err
+	}
+	for range 40 {
+		if re.MatchString(t.text()) {
+			return nil
+		}
+		if err := t.key("down"); err != nil {
+			return err
+		}
+		time.Sleep(80 * time.Millisecond)
+	}
+	return fmt.Errorf("no menu entry %q", pattern)
+}
+
 // shot waits for two equal frames, then saves the text and a PNG of the cells.
 func (t *term) shot(base string, face font.Face) error {
 	frame := t.text()

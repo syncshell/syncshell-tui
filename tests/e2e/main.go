@@ -3,7 +3,7 @@
 // Command e2e drives the built TUI by keyboard against two disposable
 // Syncthing instances and judges the result from outside the UI.
 //
-//	go run -tags e2e ./tests/e2e -phase tests/e2e/phases/1-overview.toml
+//	go run -tags e2e ./tests/e2e [-phase tests/e2e/phases/1-overview.toml]
 //
 // Exit codes: 0 pass, 1 fail, 2 invalid evidence. Evidence goes to
 // ~/.cache/syncshell-tui-e2e/runs/<timestamp>/.
@@ -45,13 +45,20 @@ type phase struct {
 }
 
 func main() {
-	phasePath := flag.String("phase", "tests/e2e/phases/1-overview.toml", "phase file")
+	pattern := flag.String("phase", "tests/e2e/phases/*.toml", "phase file or glob; each phase gets a fresh world")
 	flag.Parse()
-	code, err := run(*phasePath)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "e2e:", err)
+	phases, _ := filepath.Glob(*pattern)
+	worst := 2 // no phase found is invalid evidence
+	for i, path := range phases {
+		code, err := run(path)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "e2e:", path+":", err)
+		}
+		if i == 0 || code > worst {
+			worst = code
+		}
 	}
-	os.Exit(code)
+	os.Exit(worst)
 }
 
 func run(phasePath string) (int, error) {
@@ -64,7 +71,7 @@ func run(phasePath string) (int, error) {
 		return 2, err
 	}
 	base := filepath.Join(cache, "syncshell-tui-e2e")
-	runDir := filepath.Join(base, "runs", time.Now().Format("20060102-150405"))
+	runDir := filepath.Join(base, "runs", fmt.Sprintf("%s-p%d", time.Now().Format("20060102-150405"), ph.ID))
 	report := []string{fmt.Sprintf("# Phase %d: %s\n", ph.ID, ph.Title)}
 	defer func() {
 		_ = os.WriteFile(filepath.Join(runDir, "report.md"), []byte(strings.Join(report, "\n")+"\n"), 0o644)
@@ -136,6 +143,8 @@ func runSteps(t *term, w *world, folder string, steps []string, runDir string, f
 				}
 			}
 			err = t.waitText(pattern, timeout)
+		case "select":
+			err = t.selectEntry(arg)
 		case "world":
 			err = w.do(folder, arg)
 		case "shot":

@@ -51,9 +51,16 @@ func newWorld(root string) *world {
 	}
 }
 
+// env keeps the host's basics (PATH, locale, Windows system variables) but
+// drops desktop and Syncthing settings, so neither instance nor TUI reads
+// the host's theme or configuration.
 func (w *world) env() []string {
-	return append(os.Environ(), "HOME="+filepath.Join(w.root, "home"), "STNOUPGRADE=1",
-		"STNODEFAULTFOLDER=1")
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "XDG_") || strings.HasPrefix(kv, "OMARCHY") || strings.HasPrefix(kv, "ST") ||
+			strings.HasPrefix(kv, "HOME=") || strings.HasPrefix(kv, "USERPROFILE=") || strings.HasPrefix(kv, "LOCALAPPDATA=")
+	})
+	home := filepath.Join(w.root, "home")
+	return append(env, "HOME="+home, "USERPROFILE="+home, "STNOUPGRADE=1", "STNODEFAULTFOLDER=1")
 }
 
 // lockConfig runs before the first start, so nothing is announced beyond
