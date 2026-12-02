@@ -53,6 +53,10 @@ type phase struct {
 // shots of a real terminal window on the host's desktop.
 var hostTheme, liveMode bool
 
+// tuiDir and tuiArgs pick the TUI under test, by default this repo's; another
+// TUI (such as a reference implementation) runs in the same world.
+var tuiDir, tuiArgs string
+
 func main() {
 	// Inside the live window, the same binary relays for the TUI.
 	if len(os.Args) > 4 && os.Args[1] == "relay" {
@@ -65,6 +69,8 @@ func main() {
 	pattern := flag.String("phase", "tests/e2e/phases/*.toml", "phase file or glob; each phase gets a fresh world")
 	flag.BoolVar(&hostTheme, "host-theme", false, "let the TUI read the host's Omarchy theme")
 	flag.BoolVar(&liveMode, "live", false, "run the TUI in a real terminal window on the host's Hyprland and shoot it too (implies -host-theme)")
+	flag.StringVar(&tuiDir, "tui", "./cmd/syncshell-tui", "main package of the TUI under test, built in its own module")
+	flag.StringVar(&tuiArgs, "tui-args", "--config {config} --color always", "TUI arguments; {config} is A's config.xml")
 	flag.Parse()
 	hostTheme = hostTheme || liveMode
 	phases, _ := filepath.Glob(*pattern)
@@ -113,7 +119,7 @@ func run(phasePath string) (int, error) {
 	if err == nil {
 		err = buildAndStart(w, binary, ph.Folder)
 	}
-	args := []string{"--config", filepath.Join(w.a.home, "config.xml"), "--color", "always"}
+	args := strings.Fields(strings.ReplaceAll(tuiArgs, "{config}", filepath.Join(w.a.home, "config.xml")))
 	switch {
 	case err != nil:
 	case liveMode:
@@ -154,7 +160,9 @@ func run(phasePath string) (int, error) {
 }
 
 func buildAndStart(w *world, binary, folder string) error {
-	if out, err := exec.Command("go", "build", "-o", binary, "./cmd/syncshell-tui").CombinedOutput(); err != nil {
+	build := exec.Command("go", "build", "-o", binary, ".")
+	build.Dir = tuiDir
+	if out, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build: %v: %s", err, out)
 	}
 	return w.start(folder)
