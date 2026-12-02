@@ -1,0 +1,56 @@
+name: e2e
+
+# Manual for now: the keyboard-driven test bed against disposable Syncthing
+# instances, on the three desktop platforms.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SYNCTHING_VERSION: v2.1.7
+
+jobs:
+  e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: linux-amd64
+            ext: tar.gz
+          - os: macos-latest
+            asset: macos-arm64
+            ext: zip
+          - os: windows-latest
+            asset: windows-amd64
+            ext: zip
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: true
+      - name: install syncthing
+        run: |
+          name="syncthing-${{ matrix.asset }}-$SYNCTHING_VERSION"
+          curl -fsSL -o "st.${{ matrix.ext }}" \
+            "https://github.com/syncthing/syncthing/releases/download/$SYNCTHING_VERSION/$name.${{ matrix.ext }}"
+          if [ "${{ matrix.ext }}" = zip ]; then unzip -q st.zip; else tar xzf st.tar.gz; fi
+          echo "$PWD/$name" >> "$GITHUB_PATH"
+      - run: syncthing --version
+      - run: go run -tags e2e ./tests/e2e
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-${{ matrix.os }}
+          path: |
+            ~/.cache/syncshell-tui-e2e/runs
+            ~/Library/Caches/syncshell-tui-e2e/runs
+            ~/AppData/Local/syncshell-tui-e2e/runs
+          if-no-files-found: warn
