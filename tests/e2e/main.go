@@ -1,0 +1,205 @@
+//go:build e2e
+
+// Command e2e drives the built TUI by keyboard against two disposable
+// Syncthing instances and judges the result from outside the UI.
+//
+//	go run -tags e2e ./tests/e2e -phase tests/e2e/phases/1-scan.toml
+//
+// Exit codes: 0 pass, 1 fail, 2 invalid evidence. Evidence goes to
+// ~/.cache/syncshell-tui-e2e/runs/<timestamp>/.
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/BurntSushi/toml"
+	"golang.org/x/image/font"
+)
+
+type stage struct {
+	Name    string
+	Steps   []string
+	Wire    *[]string
+	Changes *[]string
+	UI      []struct{ Text string }
+}
+
+type phase struct {
+	ID     int
+	Title  string
+	Folder string
+	Size   [2]int
+	Stage  []stage
+}
+
+func main() {
+	phasePath := flag.String("phase", "tests/e2e/phases/1-scan.toml", "phase file")
+	flag.Parse()
+	code, err := run(*phasePath)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "e2e:", err)
+	}
+	os.Exit(code)
+}
+
+func run(phasePath string) (int, error) {
+	var ph phase
+	cache, err := os.UserCacheDir()
+	if err == nil {
+		_, err = toml.DecodeFile(phasePath, &ph)
+	}
+	if err != nil {
+		return 2, err
+	}
+	base := filepath.Join(cache, "syncshell-tui-e2e")
+	runDir := filepath.Join(base, "runs", time.Now().Format("20060102-150405"))
+	report := []string{fmt.Sprintf("# Phase %d: %s\n", ph.ID, ph.Title)}
+	defer func() {
+		_ = os.WriteFile(filepath.Join(runDir, "report.md"), []byte(strings.Join(report, "\n")+"\n"), 0o644)
+		fmt.Println(runDir)
+	}()
+	binary := filepath.Join(base, "syncshell-tui")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	w := newWorld(filepath.Join(base, "world"))
+	defer w.stop()
+	var t *term
+	err = os.MkdirAll(runDir, 0o755)
+	if err == nil {
+		err = buildAndStart(w, binary, ph.Folder)
+	}
+	if err == nil {
+		t, err = startTerm(ph.Size[0], ph.Size[1], w.env(), binary, "--endpoint", fmt.Sprintf("http://127.0.0.1:%d",
+			proxyPort), "--api-key-file", filepath.Join(w.root, "apikey"), "--color", "always")
+	}
+	if err != nil {
+		report = append(report, "world: invalid: "+err.Error())
+		return 2, err
+	}
+	defer t.close()
+	face, code := loadFace(), 0
+	for _, st := range ph.Stage {
+		mark := len(w.writes())
+		before, err := w.config()
+		if err == nil {
+			err = runSteps(t, st.Steps, runDir, face)
+		}
+		after, cerr := w.config()
+		if err = errors.Join(err, cerr); err != nil {
+			report = append(report, fmt.Sprintf("- %s: invalid\n  - %v", st.Name, err))
+			return 2, err
+		}
+		wire := w.writes()[mark:]
+		_ = os.WriteFile(filepath.Join(runDir, st.Name+".wire"), []byte(strings.Join(wire, "\n")+"\n"), 0o644)
+		problems := check(st, wire, configChanges(before, after), t.text())
+		report = append(report, fmt.Sprintf("- %s: %s", st.Name, map[bool]string{true: "pass", false: "fail"}[len(problems) == 0]))
+		for _, problem := range problems {
+			report, code = append(report, "  - "+problem), 1
+		}
+	}
+	return code, nil
+}
+
+func buildAndStart(w *world, binary, folder string) error {
+	if out, err := exec.Command("go", "build", "-o", binary, "./cmd/syncshell-tui").CombinedOutput(); err != nil {
+		return fmt.Errorf("build: %v: %s", err, out)
+	}
+	return w.start(folder)
+}
+
+func runSteps(t *term, steps []string, runDir string, face font.Face) error {
+	for _, step := range steps {
+		verb, arg, _ := strings.Cut(step, " ")
+		var err error
+		switch verb {
+		case "key", "type":
+			err = t.key(arg)
+		case "wait_text":
+			pattern, timeout := arg, 10*time.Second
+			if i := strings.LastIndex(arg, " "); i > 0 {
+				if seconds, perr := strconv.Atoi(arg[i+1:]); perr == nil {
+					pattern, timeout = arg[:i], time.Duration(seconds)*time.Second
+				}
+			}
+			err = t.waitText(pattern, timeout)
+		case "shot":
+			err = t.shot(filepath.Join(runDir, arg), face)
+		default:
+			err = fmt.Errorf("unknown step")
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", step, err)
+		}
+	}
+	return nil
+}
+
+// check compares only the keys a stage names.
+func check(st stage, wire, changes []string, screen string) []string {
+	var problems []string
+	if st.Wire != nil && !slices.Equal(wire, *st.Wire) {
+		problems = append(problems, fmt.Sprintf("wire = %q, want %q", wire, *st.Wire))
+	}
+	if st.Changes != nil && !slices.Equal(changes, *st.Changes) {
+		problems = append(problems, fmt.Sprintf("changes = %q, want %q", changes, *st.Changes))
+	}
+	for _, ui := range st.UI {
+		if !regexp.MustCompile(ui.Text).MatchString(screen) {
+			problems = append(problems, fmt.Sprintf("ui %q not on screen", ui.Text))
+		}
+	}
+	return problems
+}
+
+// configChanges names added (+), removed (-) and changed (~) folders and
+// devices, and changed top-level sections, as "+folder ID".
+func configChanges(before, after map[string]any) []string {
+	var out []string
+	for _, kind := range []struct{ section, key, name string }{
+		{"folders", "id", "folder"}, {"devices", "deviceID", "device"}} {
+		old, cur := index(before[kind.section], kind.key), index(after[kind.section], kind.key)
+		for id, value := range cur {
+			if prev, ok := old[id]; !ok {
+				out = append(out, "+"+kind.name+" "+id)
+			} else if !reflect.DeepEqual(prev, value) {
+				out = append(out, "~"+kind.name+" "+id)
+			}
+		}
+		for id := range old {
+			if _, ok := cur[id]; !ok {
+				out = append(out, "-"+kind.name+" "+id)
+			}
+		}
+	}
+	for section := range after {
+		if section != "folders" && section != "devices" && !reflect.DeepEqual(before[section], after[section]) {
+			out = append(out, "~"+section)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func index(list any, key string) map[string]any {
+	out := map[string]any{}
+	items, _ := list.([]any)
+	for _, item := range items {
+		if m, ok := item.(map[string]any); ok {
+			out[fmt.Sprint(m[key])] = m
+		}
+	}
+	return out
+}

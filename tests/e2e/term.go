@@ -1,0 +1,189 @@
+//go:build e2e
+
+package main
+
+import (
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"io"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/charmbracelet/x/vt"
+	"github.com/charmbracelet/x/xpty"
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/basicfont"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
+)
+
+// keys maps step names to the bytes a terminal sends; anything else is typed
+// as is.
+var keys = map[string]string{
+	"enter": "\r", "esc": "\x1b", "tab": "\t", "shift+tab": "\x1b[Z", "space": " ",
+	"up": "\x1b[A", "down": "\x1b[B", "right": "\x1b[C", "left": "\x1b[D",
+	"backspace": "\x7f", "ctrl+p": "\x10", "ctrl+c": "\x03",
+}
+
+// term runs the TUI in a real PTY and keeps its screen in an emulator.
+type term struct {
+	pty xpty.Pty
+	cmd *exec.Cmd
+	mu  sync.Mutex
+	emu *vt.Emulator
+}
+
+func startTerm(cols, rows int, env []string, name string, args ...string) (*term, error) {
+	pty, err := xpty.NewPty(cols, rows)
+	if err != nil {
+		return nil, err
+	}
+	t := &term{pty: pty, emu: vt.NewEmulator(cols, rows), cmd: exec.Command(name, args...)}
+	t.cmd.Env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	if err := pty.Start(t.cmd); err != nil {
+		pty.Close()
+		return nil, err
+	}
+	go func() {
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := pty.Read(buf)
+			if n > 0 {
+				t.mu.Lock()
+				_, _ = t.emu.Write(buf[:n])
+				t.mu.Unlock()
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	// Answers to terminal queries, such as the background color.
+	go func() { _, _ = io.Copy(pty, t.emu) }()
+	return t, nil
+}
+
+func (t *term) key(name string) error {
+	text, ok := keys[name]
+	if !ok {
+		text = name
+	}
+	_, err := t.pty.Write([]byte(text))
+	return err
+}
+
+func (t *term) text() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	lines := strings.Split(t.emu.String(), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (t *term) waitText(pattern string, timeout time.Duration) error {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(timeout); ; time.Sleep(100 * time.Millisecond) {
+		if re.MatchString(t.text()) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%q not on screen after %s", pattern, timeout)
+		}
+	}
+}
+
+// shot waits for two equal frames, then saves the text and a PNG of the cells.
+func (t *term) shot(base string, face font.Face) error {
+	frame := t.text()
+	for i := 0; i < 20; i++ {
+		time.Sleep(150 * time.Millisecond)
+		next := t.text()
+		if next == frame {
+			break
+		}
+		frame = next
+	}
+	if err := os.WriteFile(base+".txt", []byte(frame+"\n"), 0o644); err != nil {
+		return err
+	}
+	return t.png(base+".png", face)
+}
+
+func (t *term) png(path string, face font.Face) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	metrics := face.Metrics()
+	cw := font.MeasureString(face, "M").Ceil()
+	ch := metrics.Height.Ceil()
+	img := image.NewRGBA(image.Rect(0, 0, cw*t.emu.Width(), ch*t.emu.Height()))
+	draw.Draw(img, img.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
+	for y := 0; y < t.emu.Height(); y++ {
+		for x := 0; x < t.emu.Width(); x++ {
+			cell := t.emu.CellAt(x, y)
+			if cell == nil || cell.Width == 0 {
+				continue
+			}
+			fg, bg := color.Color(color.RGBA{0xd0, 0xd0, 0xd0, 0xff}), cell.Style.Bg
+			if cell.Style.Fg != nil {
+				fg = cell.Style.Fg
+			}
+			if bg != nil {
+				box := image.Rect(x*cw, y*ch, (x+cell.Width)*cw, (y+1)*ch)
+				draw.Draw(img, box, image.NewUniform(bg), image.Point{}, draw.Src)
+			}
+			d := font.Drawer{Dst: img, Src: image.NewUniform(fg), Face: face,
+				Dot: fixed.P(x*cw, y*ch+metrics.Ascent.Ceil())}
+			d.DrawString(cell.Content)
+		}
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	return png.Encode(file, img)
+}
+
+func (t *term) close() {
+	_ = t.key("ctrl+c")
+	time.Sleep(300 * time.Millisecond)
+	if t.cmd.Process != nil {
+		_ = t.cmd.Process.Kill()
+	}
+	t.pty.Close()
+}
+
+// loadFace prefers a real monospace font so glyph problems show in the PNG:
+// SYNCSHELL_E2E_FONT, else fontconfig's monospace; the built-in face covers
+// ASCII only.
+func loadFace() font.Face {
+	path := os.Getenv("SYNCSHELL_E2E_FONT")
+	if out, err := exec.Command("fc-match", "-f", "%{file}", "monospace").Output(); path == "" && err == nil {
+		path = string(out)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return basicfont.Face7x13
+	}
+	parsed, err := opentype.Parse(raw)
+	if err != nil {
+		return basicfont.Face7x13
+	}
+	face, err := opentype.NewFace(parsed, &opentype.FaceOptions{Size: 14, DPI: 96})
+	if err != nil {
+		return basicfont.Face7x13
+	}
+	return face
+}

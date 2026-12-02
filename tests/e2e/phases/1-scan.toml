@@ -1,0 +1,19 @@
+# Phase I: rescan a folder from the overview.
+id = 1
+title = "rescan a folder from the overview"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "rescan-folder"
+steps = [
+  "wait_text alpha 20",
+  "shot overview",
+  "key s",
+  "wait_text Folder scan requested",
+  "wait_text SCANNING|UP TO DATE",
+  "shot rescanned",
+]
+wire = ["POST /rest/db/scan"]
+changes = []
+ui = [{ text = "SCANNING|UP TO DATE" }]

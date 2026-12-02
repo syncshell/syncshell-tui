@@ -1,0 +1,240 @@
+//go:build e2e
+
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Fixed localhost ports; A's GUI is only reached through the recording proxy.
+const (
+	proxyPort = 28410
+	apiKey    = "syncshell-tui-e2e-key"
+)
+
+type instance struct {
+	name           string
+	gui, listen    int
+	home, deviceID string
+	cmd            *exec.Cmd
+}
+
+// world is two disposable Syncthing instances that only reach localhost.
+type world struct {
+	root  string
+	a, b  *instance
+	mu    sync.Mutex
+	wire  []string
+	proxy *http.Server
+}
+
+func newWorld(root string) *world {
+	return &world{
+		root: root,
+		a:    &instance{name: "a", gui: 28411, listen: 28412, home: filepath.Join(root, "st", "a")},
+		b:    &instance{name: "b", gui: 28421, listen: 28422, home: filepath.Join(root, "st", "b")},
+	}
+}
+
+func (w *world) env() []string {
+	return append(os.Environ(), "HOME="+filepath.Join(w.root, "home"), "STNOUPGRADE=1",
+		"STNODEFAULTFOLDER=1")
+}
+
+// lockConfig runs before the first start, so nothing is announced beyond
+// localhost and the API key is known.
+func (w *world) lockConfig(st *instance) error {
+	path := filepath.Join(st.home, "config.xml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	text := regexp.MustCompile(`<apikey>.*?</apikey>`).ReplaceAllString(string(raw), "<apikey>"+apiKey+"</apikey>")
+	options := ""
+	for _, kv := range [][2]string{
+		{"listenAddress", fmt.Sprintf("tcp://127.0.0.1:%d", st.listen)}, {"globalAnnounceEnabled", "false"},
+		{"localAnnounceEnabled", "false"}, {"relaysEnabled", "false"}, {"natEnabled", "false"},
+		{"urAccepted", "-1"}, {"startBrowser", "false"}, {"autoUpgradeIntervalH", "0"},
+		{"crashReportingEnabled", "false"}, {"reconnectionIntervalS", "3"},
+	} {
+		text = regexp.MustCompile(`<`+kv[0]+`>[^<]*</`+kv[0]+`>\s*`).ReplaceAllString(text, "")
+		options += "<" + kv[0] + ">" + kv[1] + "</" + kv[0] + ">"
+	}
+	return os.WriteFile(path, []byte(strings.Replace(text, "<options>", "<options>"+options, 1)), 0o600)
+}
+
+// start brings up A and B sharing one folder, then the proxy.
+func (w *world) start(folder string) error {
+	reap(filepath.Join(w.root, "home"))
+	if err := os.RemoveAll(w.root); err != nil {
+		return err
+	}
+	for _, st := range []*instance{w.a, w.b} {
+		gen := exec.Command("syncthing", "generate", "--home="+st.home, "--no-port-probing")
+		gen.Env = w.env()
+		if out, err := gen.CombinedOutput(); err != nil {
+			return fmt.Errorf("generate %s: %v: %s", st.name, err, out)
+		}
+		if err := w.lockConfig(st); err != nil {
+			return err
+		}
+		log, err := os.Create(filepath.Join(w.root, "st-"+st.name+".log"))
+		if err != nil {
+			return err
+		}
+		st.cmd = exec.Command("syncthing", "serve", "--home="+st.home, "--no-browser", "--no-restart",
+			"--no-upgrade", "--no-port-probing", fmt.Sprintf("--gui-address=http://127.0.0.1:%d", st.gui))
+		st.cmd.Env, st.cmd.Stdout, st.cmd.Stderr = w.env(), log, log
+		if err := st.cmd.Start(); err != nil {
+			return err
+		}
+	}
+	for _, st := range []*instance{w.a, w.b} {
+		var status struct{ MyID string }
+		deadline := time.Now().Add(30 * time.Second)
+		for w.api(st, "GET", "/rest/system/status", nil, &status) != nil {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("instance %s never answered", st.name)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		st.deviceID = status.MyID
+	}
+	if err := w.shareFolder(folder); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(w.root, "apikey"), []byte(apiKey), 0o600); err != nil {
+		return err
+	}
+	return w.startProxy()
+}
+
+// startProxy records every write A receives; streaming stays intact for the
+// event long-poll.
+func (w *world) startProxy() error {
+	target, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", w.a.gui))
+	rp := httputil.NewSingleHostReverseProxy(target)
+	rp.FlushInterval = -1
+	w.proxy = &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", proxyPort),
+		Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet {
+				w.mu.Lock()
+				w.wire = append(w.wire, r.Method+" "+r.URL.Path)
+				w.mu.Unlock()
+			}
+			rp.ServeHTTP(rw, r)
+		})}
+	listener, err := net.Listen("tcp", w.proxy.Addr)
+	if err != nil {
+		return err
+	}
+	go func() { _ = w.proxy.Serve(listener) }()
+	return nil
+}
+
+// writes returns the recorded writes, in order.
+func (w *world) writes() []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return slices.Clone(w.wire)
+}
+
+func (w *world) api(st *instance, method, path string, body, out any) error {
+	var payload io.Reader
+	if body != nil {
+		raw, _ := json.Marshal(body)
+		payload = bytes.NewReader(raw)
+	}
+	req, _ := http.NewRequest(method, fmt.Sprintf("http://127.0.0.1:%d%s", st.gui, path), payload)
+	req.Header.Set("X-API-Key", apiKey)
+	client := http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 300 {
+		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+// shareFolder pairs A and B and shares one folder between them.
+func (w *world) shareFolder(id string) error {
+	for _, pair := range [][2]*instance{{w.a, w.b}, {w.b, w.a}} {
+		local, peer := pair[0], pair[1]
+		device := map[string]any{"deviceID": peer.deviceID, "name": peer.name,
+			"addresses": []string{fmt.Sprintf("tcp://127.0.0.1:%d", peer.listen)}}
+		if err := w.api(local, "POST", "/rest/config/devices", device, nil); err != nil {
+			return err
+		}
+		path := filepath.Join(w.root, "fx", local.name, id)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+		folder := map[string]any{"id": id, "label": id, "path": path,
+			"devices": []map[string]string{{"deviceID": peer.deviceID}}}
+		if err := w.api(local, "POST", "/rest/config/folders", folder, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// config is A's full configuration, read around the proxy.
+func (w *world) config() (map[string]any, error) {
+	var cfg map[string]any
+	return cfg, w.api(w.a, "GET", "/rest/config", nil, &cfg)
+}
+
+// stop kills the instances outright: their state is thrown away anyway.
+func (w *world) stop() {
+	if w.proxy != nil {
+		w.proxy.Close()
+	}
+	for _, st := range []*instance{w.a, w.b} {
+		if st.cmd != nil && st.cmd.Process != nil {
+			_ = st.cmd.Process.Kill()
+			_ = st.cmd.Wait()
+		}
+	}
+	reap(filepath.Join(w.root, "home"))
+}
+
+// reap kills leftovers of an earlier run: only processes whose HOME is the
+// harness home. Linux reads /proc; elsewhere the run's own children are all
+// stopped above.
+func reap(home string) {
+	entries, _ := os.ReadDir("/proc")
+	needle := []byte("HOME=" + home + "\x00")
+	for _, entry := range entries {
+		environ, err := os.ReadFile(filepath.Join("/proc", entry.Name(), "environ"))
+		if err != nil || !bytes.Contains(environ, needle) {
+			continue
+		}
+		var pid int
+		if _, err := fmt.Sscan(entry.Name(), &pid); err == nil && pid != os.Getpid() {
+			if p, err := os.FindProcess(pid); err == nil {
+				_ = p.Kill()
+			}
+		}
+	}
+}
