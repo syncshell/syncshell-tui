@@ -38,7 +38,7 @@ changes = []
 # A receive-only folder with a file only A has: revert removes it.
 [[stage]]
 name = "revert-prepare"
-steps = ["world folder_type receiveonly", "world write a local-only.txt", "wait_text LOCAL ADDITIONS|LOCAL CHANGES|OUT OF SYNC 60", "shot revert-ready"]
+steps = ["world folder_type receiveonly", "world write a local-only.txt", "wait_text LOCAL ADDITIONS 60", "shot revert-ready"]
 
 [[stage]]
 name = "revert"
