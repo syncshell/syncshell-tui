@@ -69,9 +69,12 @@ func (m Model) openVersions() (Model, tea.Cmd) {
 	fromInput := textinput.New()
 	fromInput.Prompt = ""
 	fromInput.Placeholder = "YYYY-MM-DD"
+	// Without a width the placeholder shows only its first letter.
+	fromInput.SetWidth(len(fromInput.Placeholder))
 	toInput := textinput.New()
 	toInput.Prompt = ""
 	toInput.Placeholder = "YYYY-MM-DD"
+	toInput.SetWidth(len(toInput.Placeholder))
 	m.task = &versionsState{
 		folderID: folder.ID, filter: filter, fromInput: fromInput, toInput: toInput,
 		selection: make(syncthing.RestoreSelection),

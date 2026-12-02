@@ -7,31 +7,31 @@ size = [120, 36]
 [[stage]]
 name = "pause-all-folders"
 steps = ["wait_text alpha 20", "key ctrl+p", "wait_text Global actions", "shot menu",
-  "select Pause all folders", "key enter", "wait_text PAUSED", "shot folders-paused"]
+  "select Pause all folders", "key enter", "wait_text All folders paused", "wait_text PAUSED", "shot folders-paused"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha"]
 
 [[stage]]
 name = "resume-all-folders"
-steps = ["key ctrl+p", "select Resume all folders", "key enter", "wait_text UP TO DATE 30"]
+steps = ["key ctrl+p", "select Resume all folders", "key enter", "wait_text All folders resumed", "wait_text UP TO DATE 30"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha"]
 
 [[stage]]
 name = "pause-all-devices"
-steps = ["key ctrl+p", "select Pause all remote devices", "key enter", "key l", "wait_text PAUSED",
+steps = ["key ctrl+p", "select Pause all remote devices", "key enter", "wait_text All remote devices paused", "key l", "wait_text PAUSED",
   "shot devices-paused"]
 wire = ["PATCH /rest/config/devices/{b}"]
 changes = ["~device {b}"]
 
 [[stage]]
 name = "resume-all-devices"
-steps = ["key ctrl+p", "select Resume all remote devices", "key enter", "wait_text \\sb +UP TO DATE 20", "shot devices-resumed"]
+steps = ["key ctrl+p", "select Resume all remote devices", "key enter", "wait_text All remote devices resumed", "wait_text \\sb +UP TO DATE 20", "shot devices-resumed"]
 wire = ["PATCH /rest/config/devices/{b}"]
 changes = ["~device {b}"]
 
 [[stage]]
 name = "scan-all"
-steps = ["key ctrl+p", "select Scan all folders", "key enter", "wait_text Scan of all folders requested|scan all folders complete"]
+steps = ["key ctrl+p", "select Scan all folders", "key enter", "wait_text Scan of all folders requested"]
 wire = ["POST /rest/db/scan"]
 changes = []

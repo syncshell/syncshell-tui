@@ -40,7 +40,7 @@ changes = ["~device {b}"]
 
 [[stage]]
 name = "remove-device"
-steps = ["select \\S+ peer-b ", "key a", "select Remove device", "key enter", "shot remove-device-confirm",
+steps = ["select \\S+ peer-b ", "key a", "select Remove device", "key enter", "wait_text Remove device peer-b\\?", "shot remove-device-confirm",
   "key y", "wait_text Devices\\] \\(1\\)"]
 wire = ["DELETE /rest/config/devices/{b}"]
 changes = ["-device {b}", "~folder alpha"]

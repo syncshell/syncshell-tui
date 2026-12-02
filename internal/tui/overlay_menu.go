@@ -222,9 +222,11 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionPauseDevices, actionResumeDevices:
 		return m.pauseAllDevices(entry.kind == actionPauseDevices)
 	case actionScanAll:
-		return m.startOperation("scan all folders", func(ctx context.Context) error {
-			return requestScan(ctx, m.client, "")
-		})
+		if m.operation != "" {
+			return m, nil
+		}
+		m.operation = "folder scan"
+		return m, scanCmd(m.ctx, m.client, m.generation, "")
 
 	case actionRemoveFolder, actionRemoveDevice, actionOverride, actionRevert,
 		actionRestart, actionShutdown:
@@ -281,7 +283,7 @@ func (m Model) askConfirmation(kind actionKind) Model {
 	case actionRemoveDevice:
 		if deviceOK {
 			m.task = &confirmState{
-				title: "Remove device " + shortID(device.DeviceID) + "?",
+				title: "Remove device " + cmp.Or(device.Name, shortID(device.DeviceID)) + "?",
 				detail: "Device " + device.DeviceID +
 					" and all of its folder-sharing memberships will be removed.",
 				kind:   kind,
@@ -338,6 +340,7 @@ func (m Model) startOperation(
 type bulkMsg struct {
 	generation int64
 	name       string
+	done       string
 	failures   syncthing.BulkFailures
 }
 
@@ -346,21 +349,30 @@ func (m Model) startBulkPause(
 	ids []string,
 	paused bool,
 ) (Model, tea.Cmd) {
-	name := "bulk " + string(kind) + " pause"
-	return m.startBulk(name, func(ctx context.Context) syncthing.BulkFailures {
+	noun, verb, done := "folders", "resuming", "resumed"
+	if kind == syncthing.ResourceDevice {
+		noun = "remote devices"
+	}
+	if paused {
+		verb, done = "pausing", "paused"
+	}
+	return m.startBulk(verb+" all "+noun, "All "+noun+" "+done, func(ctx context.Context) syncthing.BulkFailures {
 		return m.client.SetResourcesPaused(ctx, kind, ids, paused)
 	})
 }
 
+// startBulk runs action under the operation name; done is the footer text
+// once every item succeeded.
 func (m Model) startBulk(
 	name string,
+	done string,
 	action func(context.Context) syncthing.BulkFailures,
 ) (Model, tea.Cmd) {
 	m.operation = name
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
 		defer cancel()
-		return bulkMsg{m.generation, name, action(ctx)}
+		return bulkMsg{m.generation, name, done, action(ctx)}
 	}
 }
 
@@ -370,7 +382,7 @@ func (m Model) updateBulk(msg bulkMsg) (Model, tea.Cmd) {
 	}
 	m.operation = ""
 	if len(msg.failures) == 0 {
-		m.feedback = footerNote{text: "Bulk pause change complete", role: roleSuccess}
+		m.feedback = footerNote{text: msg.done, role: roleSuccess}
 	} else {
 		parts := make([]string, 0, len(msg.failures))
 		for _, id := range sortedKeys(msg.failures) {

@@ -119,12 +119,17 @@ func pauseCmd(
 	}
 }
 
+// scanCmd requests a scan of one folder, or of all with an empty folderID.
 func scanCmd(ctx context.Context, client Client, generation int64, folderID string) tea.Cmd {
+	success := "Folder scan requested"
+	if folderID == "" {
+		success = "Scan of all folders requested"
+	}
 	return func() tea.Msg {
 		return operationMsg{
 			generation: generation,
 			name:       "folder scan",
-			success:    "Folder scan requested",
+			success:    success,
 			err:        requestScan(ctx, client, folderID),
 		}
 	}
