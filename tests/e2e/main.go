@@ -49,13 +49,24 @@ type phase struct {
 	Stage  []stage
 }
 
-// hostTheme lets the theme in while the world stays isolated.
-var hostTheme bool
+// hostTheme lets the theme in while the world stays isolated; liveMode adds
+// shots of a real terminal window on the host's desktop.
+var hostTheme, liveMode bool
 
 func main() {
+	// Inside the live window, the same binary relays for the TUI.
+	if len(os.Args) > 4 && os.Args[1] == "relay" {
+		if err := relay(os.Args[2], os.Args[3], os.Args[4], os.Args[5:]); err != nil {
+			fmt.Fprintln(os.Stderr, "relay:", err)
+			time.Sleep(10 * time.Second) // keep the window open to read it
+		}
+		return
+	}
 	pattern := flag.String("phase", "tests/e2e/phases/*.toml", "phase file or glob; each phase gets a fresh world")
 	flag.BoolVar(&hostTheme, "host-theme", false, "let the TUI read the host's Omarchy theme")
+	flag.BoolVar(&liveMode, "live", false, "run the TUI in a real terminal window on the host's Hyprland and shoot it too (implies -host-theme)")
 	flag.Parse()
+	hostTheme = hostTheme || liveMode
 	phases, _ := filepath.Glob(*pattern)
 	worst := 2 // no phase found is invalid evidence
 	for i, path := range phases {
@@ -97,13 +108,21 @@ func run(phasePath string) (int, error) {
 	w.direct = ph.Direct
 	defer w.stop()
 	var t *term
+	var desk *live
 	err = os.MkdirAll(runDir, 0o755)
 	if err == nil {
 		err = buildAndStart(w, binary, ph.Folder)
 	}
-	if err == nil {
-		t, err = startTerm(ph.Size[0], ph.Size[1], hostPalette(), tuiEnv(w), binary, "--config",
-			filepath.Join(w.a.home, "config.xml"), "--color", "always")
+	args := []string{"--config", filepath.Join(w.a.home, "config.xml"), "--color", "always"}
+	switch {
+	case err != nil:
+	case liveMode:
+		desk, t, err = startLive(tuiEnv(w), binary, args...)
+	default:
+		t, err = startTerm(ph.Size[0], ph.Size[1], hostPalette(), tuiEnv(w), binary, args...)
+	}
+	if desk != nil {
+		defer desk.close()
 	}
 	if err != nil {
 		report = append(report, "world: invalid: "+err.Error())
@@ -115,7 +134,7 @@ func run(phasePath string) (int, error) {
 		mark := len(w.writes())
 		before, err := w.config()
 		if err == nil {
-			err = runSteps(t, w, ph.Folder, st.Steps, runDir, face)
+			err = runSteps(t, desk, w, ph.Folder, st.Steps, runDir, face)
 		}
 		after, cerr := w.config()
 		wire := w.writes()[mark:]
@@ -141,7 +160,7 @@ func buildAndStart(w *world, binary, folder string) error {
 	return w.start(folder)
 }
 
-func runSteps(t *term, w *world, folder string, steps []string, runDir string, face font.Face) error {
+func runSteps(t *term, desk *live, w *world, folder string, steps []string, runDir string, face font.Face) error {
 	for _, step := range steps {
 		verb, arg, _ := strings.Cut(w.ids().Replace(step), " ")
 		var err error
@@ -166,6 +185,9 @@ func runSteps(t *term, w *world, folder string, steps []string, runDir string, f
 			err = w.do(folder, arg)
 		case "shot":
 			err = t.shot(filepath.Join(runDir, arg), face)
+			if err == nil && desk != nil {
+				err = desk.shot(filepath.Join(runDir, arg+"-live.png"))
+			}
 		default:
 			err = fmt.Errorf("unknown step")
 		}

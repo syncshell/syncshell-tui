@@ -34,12 +34,13 @@ var keys = map[string]string{
 	"backspace": "\x7f", "ctrl+p": "\x10", "ctrl+c": "\x03", "ctrl+s": "\x13", "ctrl+u": "\x15",
 }
 
-// term runs the TUI in a real PTY and keeps its screen in an emulator.
+// term drives the TUI and keeps its screen in an emulator. The TUI runs in
+// the harness's own PTY, or behind a relay in a live window (live.go).
 type term struct {
-	pty xpty.Pty
-	cmd *exec.Cmd
-	mu  sync.Mutex
-	emu *vt.Emulator
+	io   io.ReadWriteCloser
+	stop func()
+	mu   sync.Mutex
+	emu  *vt.Emulator
 }
 
 func startTerm(cols, rows int, palette string, env []string, name string, args ...string) (*term, error) {
@@ -47,8 +48,13 @@ func startTerm(cols, rows int, palette string, env []string, name string, args .
 	if err != nil {
 		return nil, err
 	}
-	t := &term{pty: pty, emu: vt.NewEmulator(cols, rows), cmd: exec.Command(name, args...)}
-	t.cmd.Env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	t := &term{io: pty, emu: vt.NewEmulator(cols, rows), stop: func() {
+		if cmd.Process != nil {
+			_ = cmd.Process.Kill()
+		}
+	}}
 	// Before the TUI starts, so its color queries already get the theme.
 	if palette != "" {
 		if err := t.usePalette(palette); err != nil {
@@ -56,14 +62,22 @@ func startTerm(cols, rows int, palette string, env []string, name string, args .
 			return nil, err
 		}
 	}
-	if err := pty.Start(t.cmd); err != nil {
+	if err := pty.Start(cmd); err != nil {
 		pty.Close()
 		return nil, err
 	}
+	// The emulator answers terminal queries, such as the background color.
+	t.feed(pty)
+	return t, nil
+}
+
+// feed copies TUI output into the emulator and the emulator's answers to
+// answers; a live terminal answers for itself, so its emulator's are dropped.
+func (t *term) feed(answers io.Writer) {
 	go func() {
 		buf := make([]byte, 32<<10)
 		for {
-			n, err := pty.Read(buf)
+			n, err := t.io.Read(buf)
 			if n > 0 {
 				t.mu.Lock()
 				_, _ = t.emu.Write(buf[:n])
@@ -74,9 +88,7 @@ func startTerm(cols, rows int, palette string, env []string, name string, args .
 			}
 		}
 	}()
-	// Answers to terminal queries, such as the background color.
-	go func() { _, _ = io.Copy(pty, t.emu) }()
-	return t, nil
+	go func() { _, _ = io.Copy(answers, t.emu) }()
 }
 
 func (t *term) key(name string) error {
@@ -84,7 +96,7 @@ func (t *term) key(name string) error {
 	if !ok {
 		text = name
 	}
-	_, err := t.pty.Write([]byte(text))
+	_, err := t.io.Write([]byte(text))
 	// A bare ESC directly followed by a key reads as alt+key, so keys are
 	// paced like typing, with a longer gap after ESC.
 	time.Sleep(map[bool]time.Duration{true: 150, false: 40}[text == "\x1b"] * time.Millisecond)
@@ -250,10 +262,8 @@ func hexColor(hex string) color.Color {
 func (t *term) close() {
 	_ = t.key("ctrl+c")
 	time.Sleep(300 * time.Millisecond)
-	if t.cmd.Process != nil {
-		_ = t.cmd.Process.Kill()
-	}
-	t.pty.Close()
+	t.stop()
+	t.io.Close()
 }
 
 // loadFace prefers a real monospace font so glyph problems show in the PNG:
