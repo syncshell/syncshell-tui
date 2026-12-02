@@ -128,18 +128,19 @@ func (t *term) waitText(pattern string, timeout time.Duration) error {
 	}
 }
 
-// selectEntry presses down until the line marked "> " (menus) or "▸ "
+// selectEntry moves until the line marked "> " (menus) or "▸ "
 // (forms, lists) matches pattern.
 func (t *term) selectEntry(pattern string) error {
 	re, err := regexp.Compile(`(?m)^\s*[>▸] ` + pattern)
 	if err != nil {
 		return err
 	}
-	for range 40 {
+	// Down first, then back up past the start, for a target above the cursor.
+	for i := range 80 {
 		if re.MatchString(t.text()) {
 			return nil
 		}
-		if err := t.key("down"); err != nil {
+		if err := t.key(map[bool]string{true: "down", false: "up"}[i < 40]); err != nil {
 			return err
 		}
 		time.Sleep(80 * time.Millisecond)

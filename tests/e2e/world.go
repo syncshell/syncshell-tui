@@ -168,7 +168,11 @@ func (w *world) writes() []string {
 
 func (w *world) api(st *instance, method, path string, body, out any) error {
 	var payload io.Reader
-	if body != nil {
+	switch body := body.(type) {
+	case nil:
+	case string: // plain text, such as an error report
+		payload = strings.NewReader(body)
+	default:
 		raw, _ := json.Marshal(body)
 		payload = bytes.NewReader(raw)
 	}
@@ -260,6 +264,9 @@ func reap(home string) {
 //	folder_type TYPE   A's folder becomes TYPE (sendonly, receiveonly, ...)
 //	versioning         A keeps simple versions of its folder
 //	write a|b NAME     writes NAME in that instance's folder and rescans there
+//	error TEXT         A reports TEXT as a system error
+//	forget_b           A drops device b, which keeps asking to connect
+//	local_folder ID    A gets folder ID shared with nobody
 func (w *world) do(folder, action string) error {
 	verb, arg, _ := strings.Cut(action, " ")
 	switch verb {
@@ -288,6 +295,16 @@ func (w *world) do(folder, action string) error {
 	case "versioning":
 		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{"versioning": map[string]any{
 			"type": "simple", "params": map[string]string{"keep": "5"}}}, nil)
+	case "error":
+		return w.api(w.a, "POST", "/rest/system/error", arg, nil)
+	case "forget_b":
+		return w.api(w.a, "DELETE", "/rest/config/devices/"+w.b.deviceID, nil, nil)
+	case "local_folder":
+		path := filepath.Join(w.root, "fx", "a", arg)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+		return w.api(w.a, "POST", "/rest/config/folders", map[string]any{"id": arg, "label": arg, "path": path}, nil)
 	case "write":
 		name, file, _ := strings.Cut(arg, " ")
 		st := map[string]*instance{"a": w.a, "b": w.b}[name]
