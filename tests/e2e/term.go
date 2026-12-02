@@ -16,6 +16,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/BurntSushi/toml"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/charmbracelet/x/vt"
 	"github.com/charmbracelet/x/xpty"
 	"golang.org/x/image/font"
@@ -40,13 +42,20 @@ type term struct {
 	emu *vt.Emulator
 }
 
-func startTerm(cols, rows int, env []string, name string, args ...string) (*term, error) {
+func startTerm(cols, rows int, palette string, env []string, name string, args ...string) (*term, error) {
 	pty, err := xpty.NewPty(cols, rows)
 	if err != nil {
 		return nil, err
 	}
 	t := &term{pty: pty, emu: vt.NewEmulator(cols, rows), cmd: exec.Command(name, args...)}
 	t.cmd.Env = append(env, "TERM=xterm-256color", "COLORTERM=truecolor")
+	// Before the TUI starts, so its color queries already get the theme.
+	if palette != "" {
+		if err := t.usePalette(palette); err != nil {
+			pty.Close()
+			return nil, err
+		}
+	}
 	if err := pty.Start(t.cmd); err != nil {
 		pty.Close()
 		return nil, err
@@ -146,17 +155,14 @@ func (t *term) png(path string, face font.Face) error {
 	cw := font.MeasureString(face, "M").Ceil()
 	ch := metrics.Height.Ceil()
 	img := image.NewRGBA(image.Rect(0, 0, cw*t.emu.Width(), ch*t.emu.Height()))
-	draw.Draw(img, img.Bounds(), image.NewUniform(color.Black), image.Point{}, draw.Src)
+	draw.Draw(img, img.Bounds(), image.NewUniform(t.emu.BackgroundColor()), image.Point{}, draw.Src)
 	for y := 0; y < t.emu.Height(); y++ {
 		for x := 0; x < t.emu.Width(); x++ {
 			cell := t.emu.CellAt(x, y)
 			if cell == nil || cell.Width == 0 {
 				continue
 			}
-			fg, bg := color.Color(color.RGBA{0xd0, 0xd0, 0xd0, 0xff}), cell.Style.Bg
-			if cell.Style.Fg != nil {
-				fg = cell.Style.Fg
-			}
+			fg, bg := t.resolve(cell.Style.Fg, t.emu.ForegroundColor()), t.resolve(cell.Style.Bg, nil)
 			if bg != nil {
 				box := image.Rect(x*cw, y*ch, (x+cell.Width)*cw, (y+1)*ch)
 				draw.Draw(img, box, image.NewUniform(bg), image.Point{}, draw.Src)
@@ -193,6 +199,48 @@ func drawBox(img draw.Image, r image.Rectangle, arms string, c color.Color) {
 		}[arm]
 		draw.Draw(img, line, paint, image.Point{}, draw.Src)
 	}
+}
+
+// resolve maps palette colors through the emulator, so a loaded theme
+// palette shows in the PNG.
+func (t *term) resolve(c, fallback color.Color) color.Color {
+	switch c := c.(type) {
+	case nil:
+		return fallback
+	case ansi.BasicColor:
+		return t.emu.IndexedColor(int(c))
+	case ansi.IndexedColor:
+		return t.emu.IndexedColor(int(c))
+	}
+	return c
+}
+
+// usePalette loads an Alacritty theme file, the format Omarchy themes ship.
+func (t *term) usePalette(path string) error {
+	var theme struct {
+		Colors struct {
+			Primary        struct{ Background, Foreground string }
+			Normal, Bright map[string]string
+		}
+	}
+	if _, err := toml.DecodeFile(path, &theme); err != nil {
+		return err
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.emu.SetDefaultBackgroundColor(hexColor(theme.Colors.Primary.Background))
+	t.emu.SetDefaultForegroundColor(hexColor(theme.Colors.Primary.Foreground))
+	for i, name := range []string{"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"} {
+		t.emu.SetIndexedColor(i, hexColor(theme.Colors.Normal[name]))
+		t.emu.SetIndexedColor(i+8, hexColor(theme.Colors.Bright[name]))
+	}
+	return nil
+}
+
+func hexColor(hex string) color.Color {
+	var r, g, b uint8
+	_, _ = fmt.Sscanf(strings.TrimPrefix(hex, "#"), "%02x%02x%02x", &r, &g, &b)
+	return color.RGBA{r, g, b, 0xff}
 }
 
 func (t *term) close() {

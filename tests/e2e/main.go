@@ -10,6 +10,7 @@
 package main
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -44,8 +45,12 @@ type phase struct {
 	Stage  []stage
 }
 
+// hostTheme lets the theme in while the world stays isolated.
+var hostTheme bool
+
 func main() {
 	pattern := flag.String("phase", "tests/e2e/phases/*.toml", "phase file or glob; each phase gets a fresh world")
+	flag.BoolVar(&hostTheme, "host-theme", false, "let the TUI read the host's Omarchy theme")
 	flag.Parse()
 	phases, _ := filepath.Glob(*pattern)
 	worst := 2 // no phase found is invalid evidence
@@ -89,7 +94,7 @@ func run(phasePath string) (int, error) {
 		err = buildAndStart(w, binary, ph.Folder)
 	}
 	if err == nil {
-		t, err = startTerm(ph.Size[0], ph.Size[1], w.env(), binary, "--endpoint", fmt.Sprintf("http://127.0.0.1:%d",
+		t, err = startTerm(ph.Size[0], ph.Size[1], hostPalette(), tuiEnv(w), binary, "--endpoint", fmt.Sprintf("http://127.0.0.1:%d",
 			proxyPort), "--api-key-file", filepath.Join(w.root, "apikey"), "--color", "always")
 	}
 	if err != nil {
@@ -227,4 +232,30 @@ func nilSafe(list *[]string) []string {
 		return nil
 	}
 	return *list
+}
+
+// tuiEnv is the world's environment, plus the host's theme locations with
+// -host-theme.
+func tuiEnv(w *world) []string {
+	home, err := os.UserHomeDir()
+	if !hostTheme || err != nil {
+		return w.env()
+	}
+	env := append(w.env(), "XDG_STATE_HOME="+cmp.Or(os.Getenv("XDG_STATE_HOME"), filepath.Join(home, ".local", "state")),
+		"XDG_CONFIG_HOME="+cmp.Or(os.Getenv("XDG_CONFIG_HOME"), filepath.Join(home, ".config")))
+	if root := os.Getenv("OMARCHY_PATH"); root != "" {
+		env = append(env, "OMARCHY_PATH="+root)
+	}
+	return env
+}
+
+// hostPalette is the active Omarchy theme's terminal palette, with
+// -host-theme.
+func hostPalette() string {
+	home, err := os.UserHomeDir()
+	if !hostTheme || err != nil {
+		return ""
+	}
+	state := cmp.Or(os.Getenv("XDG_STATE_HOME"), filepath.Join(home, ".local", "state"))
+	return filepath.Join(state, "omarchy", "current", "theme", "alacritty.toml")
 }
