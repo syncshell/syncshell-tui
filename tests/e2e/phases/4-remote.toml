@@ -20,7 +20,7 @@ changes = ["+folder gamma"]
 name = "ignore-offer"
 steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select ! New folder", "key a",
   "select Ignore", "key enter", "wait_text NOTIFICATIONS \\(1\\) 15", "shot offer-ignored"]
-wire = ["PUT /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
+wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
 changes = ["~device {b}"]
 
 # A send-only folder that B changed: A is out of sync until it overrides.

@@ -9,11 +9,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"reflect"
 	"testing"
 )
 
-func TestShareFolderPreservesExistingMembersAndUnknownFields(t *testing.T) {
+func TestShareFolderPatchesOnlyMembers(t *testing.T) {
 	t.Parallel()
 	written := make(chan map[string]any, 1)
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
@@ -24,11 +23,13 @@ func TestShareFolderPreservesExistingMembersAndUnknownFields(t *testing.T) {
 		case http.MethodGet:
 			io.WriteString(response,
 				`{"id":"folder","unknown":"keep","devices":[{"deviceID":"LOCAL","introducedBy":"INTRODUCER"}]}`)
-		case http.MethodPut:
+		case http.MethodPatch:
 			var folder map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&folder)
 			written <- folder
 			response.WriteHeader(http.StatusNoContent)
+		default:
+			t.Errorf("unexpected %s", request.Method)
 		}
 	}))
 	defer server.Close()
@@ -37,8 +38,8 @@ func TestShareFolderPreservesExistingMembersAndUnknownFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	folder := <-written
-	if folder["unknown"] != "keep" {
-		t.Fatal("sharing discarded an unknown folder field")
+	if len(folder) != 1 {
+		t.Fatalf("share patched more than the member list: %#v", folder)
 	}
 	devices, _ := folder["devices"].([]any)
 	if len(devices) != 2 || devices[0].(map[string]any)["introducedBy"] != "INTRODUCER" ||
@@ -47,44 +48,7 @@ func TestShareFolderPreservesExistingMembersAndUnknownFields(t *testing.T) {
 	}
 }
 
-func TestCompleteConfigRoundTripUsesConfigEndpoint(t *testing.T) {
-	t.Parallel()
-	written := make(chan json.RawMessage, 1)
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		if request.URL.Path != "/rest/config" {
-			t.Errorf("config path = %q", request.URL.Path)
-		}
-		switch request.Method {
-		case http.MethodGet:
-			io.WriteString(response, `{"future":{"enabled":true}}`)
-		case http.MethodPut:
-			body, _ := io.ReadAll(request.Body)
-			written <- body
-			response.WriteHeader(http.StatusNoContent)
-		}
-	}))
-	defer server.Close()
-	client := newTestClient(t, server.URL)
-	document, err := client.ConfigDocument(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := client.ReplaceConfigDocument(context.Background(), document); err != nil {
-		t.Fatal(err)
-	}
-	if !sameDocument(document, <-written) {
-		t.Fatalf("written config differs: %s", document)
-	}
-}
-
-func sameDocument(left, right json.RawMessage) bool {
-	var leftValue, rightValue any
-	return json.Unmarshal(left, &leftValue) == nil &&
-		json.Unmarshal(right, &rightValue) == nil &&
-		reflect.DeepEqual(leftValue, rightValue)
-}
-
-func TestIgnorePendingFolderPreservesOtherIgnoredOffers(t *testing.T) {
+func TestIgnorePendingFolderPatchesOnlyIgnoredFolders(t *testing.T) {
 	t.Parallel()
 	written := make(chan map[string]any, 1)
 	dismissed := make(chan string, 1)
@@ -96,7 +60,7 @@ func TestIgnorePendingFolderPreservesOtherIgnoredOffers(t *testing.T) {
 			}
 			io.WriteString(response,
 				`{"deviceID":"REMOTE","unknown":"keep","ignoredFolders":[{"id":"other","label":"Other"}]}`)
-		case http.MethodPut:
+		case http.MethodPatch:
 			var device map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&device)
 			written <- device
@@ -116,8 +80,8 @@ func TestIgnorePendingFolderPreservesOtherIgnoredOffers(t *testing.T) {
 		t.Fatal(err)
 	}
 	device := <-written
-	if device["unknown"] != "keep" {
-		t.Fatal("ignoring an offer discarded an unknown device field")
+	if len(device) != 1 {
+		t.Fatalf("ignore patched more than the ignored folders: %#v", device)
 	}
 	ignored, _ := device["ignoredFolders"].([]any)
 	if len(ignored) != 2 || ignored[0].(map[string]any)["id"] != "other" ||

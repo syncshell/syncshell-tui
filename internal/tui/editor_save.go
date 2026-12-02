@@ -195,11 +195,18 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	editor := save.editor
 	switch editor.target() {
 	case targetFullConfig:
-		return m.client.ReplaceConfigDocument(ctx, save.document)
+		return m.writeConfigChanges(ctx, editor.baseline, save.document)
 	case targetIgnores:
 		return m.client.ReplaceIgnorePatterns(ctx, editor.ignoreFolderID, save.patterns)
 	case targetSection:
-		return m.client.ReplaceSection(ctx, editor.section, save.document)
+		if editor.section != syncthing.SectionOptions && editor.section != syncthing.SectionGUI {
+			return m.client.ReplaceSection(ctx, editor.section, save.document)
+		}
+		fields, err := changedFields(editor.baseline, save.document)
+		if err != nil || len(fields) == 0 {
+			return err
+		}
+		return m.client.PatchSection(ctx, editor.section, fields)
 	}
 	var err error
 	if editor.add {
@@ -312,6 +319,111 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.startHydration()
+}
+
+// writeConfigChanges writes only what differs between two complete configs:
+// options and gui field by field, folders and devices item by item, and any
+// other changed top-level key whole. Edits made elsewhere to anything else
+// survive.
+func (m Model) writeConfigChanges(ctx context.Context, baseline, document json.RawMessage) error {
+	var before, after map[string]json.RawMessage
+	if err := json.Unmarshal(baseline, &before); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(document, &after); err != nil {
+		return err
+	}
+	whole := map[string]json.RawMessage{}
+	for key, value := range after {
+		if sameJSON(value, before[key]) {
+			continue
+		}
+		var err error
+		switch key {
+		case "options", "gui":
+			var fields map[string]json.RawMessage
+			if fields, err = changedFields(before[key], value); err == nil {
+				err = m.client.PatchSection(ctx, syncthing.ConfigSection(key), fields)
+			}
+		case "folders", "devices":
+			var patched bool
+			if patched, err = m.patchItems(ctx, key, before[key], value); err == nil && !patched {
+				whole[key] = value
+			}
+		default:
+			whole[key] = value
+		}
+		if err != nil {
+			return err
+		}
+	}
+	if len(whole) == 0 {
+		return nil
+	}
+	return m.client.PatchConfig(ctx, whole)
+}
+
+// patchItems patches each changed folder or device; it reports false, writing
+// nothing, when items were added or removed.
+func (m Model) patchItems(ctx context.Context, key string, baseline, document json.RawMessage) (bool, error) {
+	kind, idKey := syncthing.ResourceFolder, "id"
+	if key == "devices" {
+		kind, idKey = syncthing.ResourceDevice, "deviceID"
+	}
+	index := func(raw json.RawMessage) (map[string]json.RawMessage, error) {
+		var items []map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &items); err != nil {
+			return nil, err
+		}
+		byID := map[string]json.RawMessage{}
+		for _, item := range items {
+			var id string
+			_ = json.Unmarshal(item[idKey], &id)
+			byID[id], _ = json.Marshal(item)
+		}
+		return byID, nil
+	}
+	before, err := index(baseline)
+	if err != nil {
+		return false, err
+	}
+	after, err := index(document)
+	if err != nil || len(before) != len(after) {
+		return false, err
+	}
+	for id := range after {
+		if _, ok := before[id]; !ok {
+			return false, nil
+		}
+	}
+	for id, item := range after {
+		fields, err := changedFields(before[id], item)
+		if err == nil && len(fields) > 0 {
+			err = m.client.PatchResource(ctx, kind, id, fields)
+		}
+		if err != nil {
+			return true, err
+		}
+	}
+	return true, nil
+}
+
+// changedFields lists the top-level fields of document that differ from
+// baseline; settings forms never remove fields.
+func changedFields(baseline, document json.RawMessage) (map[string]json.RawMessage, error) {
+	var before, after map[string]json.RawMessage
+	if err := json.Unmarshal(baseline, &before); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(document, &after); err != nil {
+		return nil, err
+	}
+	for key, value := range after {
+		if sameJSON(value, before[key]) {
+			delete(after, key)
+		}
+	}
+	return after, nil
 }
 
 func currentEditorDocument(ctx context.Context, client Client, editor editorState) (json.RawMessage, error) {

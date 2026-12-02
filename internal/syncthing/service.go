@@ -109,12 +109,10 @@ func (c *Client) IgnorePending(
 	label string,
 ) error {
 	if folderID != "" {
-		err := c.updateResource(ctx, ResourceDevice, deviceID, "ignore folder",
-			func(device map[string]any) bool {
-				ignored, _ := device["ignoredFolders"].([]any)
-				device["ignoredFolders"] = append(withoutEntry(ignored, "id", folderID),
-					map[string]any{"id": folderID, "label": label, "time": time.Now().UTC()})
-				return true
+		err := c.patchField(ctx, ResourceDevice, deviceID, "ignore folder", "ignoredFolders",
+			func(ignored []any) ([]any, bool) {
+				return append(withoutEntry(ignored, "id", folderID),
+					map[string]any{"id": folderID, "label": label, "time": time.Now().UTC()}), true
 			})
 		if err != nil {
 			return err
@@ -146,17 +144,15 @@ func (c *Client) ShareFolder(
 	folderID string,
 	deviceID string,
 ) error {
-	return c.updateResource(ctx, ResourceFolder, folderID, "share folder",
-		func(folder map[string]any) bool {
-			devices, _ := folder["devices"].([]any)
+	return c.patchField(ctx, ResourceFolder, folderID, "share folder", "devices",
+		func(devices []any) ([]any, bool) {
 			for _, value := range devices {
 				entry, _ := value.(map[string]any)
 				if entry["deviceID"] == deviceID {
-					return false
+					return nil, false
 				}
 			}
-			folder["devices"] = append(devices, map[string]any{"deviceID": deviceID})
-			return true
+			return append(devices, map[string]any{"deviceID": deviceID}), true
 		})
 }
 

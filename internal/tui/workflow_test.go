@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -139,12 +140,10 @@ func TestSettingsEditorSavesTypedFullConfiguration(t *testing.T) {
 		t.Fatalf("save result = %#v", result)
 	}
 	client.mu.Lock()
-	written := append(json.RawMessage(nil), client.replacedConfig...)
-	client.mu.Unlock()
-	if !strings.Contains(string(written), `"name":"Local"`) ||
-		!strings.Contains(string(written), `"apiKey":"secret"`) ||
-		!strings.Contains(string(written), `"future":{"enabled":true}`) {
-		t.Fatalf("saved settings = %s", written)
+	defer client.mu.Unlock()
+	// Only the renamed field is written; the API key and unknown keys are not.
+	if want := []string{`device/LOCAL {"name":"Local"}`}; !slices.Equal(client.patches, want) {
+		t.Fatalf("settings patches = %q, want %q", client.patches, want)
 	}
 }
 
@@ -159,8 +158,8 @@ func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
 	client.mu.Lock()
 	defer client.mu.Unlock()
 	written := string(client.folderWrites["docs"])
-	if len(client.replacedConfig) > 0 || !strings.Contains(written, `"deviceID":"REMOTE"`) {
-		t.Fatalf("full config = %s, folder docs = %s", client.replacedConfig, written)
+	if len(client.patches) > 0 || !strings.Contains(written, `"deviceID":"REMOTE"`) {
+		t.Fatalf("config patches = %q, folder docs = %s", client.patches, written)
 	}
 }
 

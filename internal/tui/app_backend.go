@@ -25,7 +25,8 @@ type Client interface {
 	Scan(context.Context, string, string) error
 
 	ConfigDocument(context.Context) (json.RawMessage, error)
-	ReplaceConfigDocument(context.Context, json.RawMessage) error
+	PatchConfig(context.Context, map[string]json.RawMessage) error
+	PatchResource(context.Context, syncthing.ResourceKind, string, map[string]json.RawMessage) error
 	Resource(context.Context, syncthing.ResourceKind, string) (json.RawMessage, error)
 	DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error)
 	AddResource(context.Context, syncthing.ResourceKind, json.RawMessage) error
@@ -33,6 +34,7 @@ type Client interface {
 	DeleteResource(context.Context, syncthing.ResourceKind, string) error
 	Section(context.Context, syncthing.ConfigSection) (json.RawMessage, error)
 	ReplaceSection(context.Context, syncthing.ConfigSection, json.RawMessage) error
+	PatchSection(context.Context, syncthing.ConfigSection, map[string]json.RawMessage) error
 	ValidateDeviceID(context.Context, string) (string, error)
 	RandomString(context.Context, int) (string, error)
 	IgnorePatterns(context.Context, string) (syncthing.IgnorePatterns, error)

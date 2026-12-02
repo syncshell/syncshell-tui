@@ -1,0 +1,45 @@
+# Phase VI: writes that change one field send only that field (PATCH).
+id = 6
+title = "partial writes: settings, sharing, ignoring and unignoring offers"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "settings-option"
+steps = ["wait_text alpha 20", "key ctrl+p", "select Settings", "key enter", "wait_text Minimum Free",
+  "select Minimum Free Disk Space", "key enter", "key ctrl+u", "type 2", "key enter", "key ctrl+s",
+  "wait_text Configuration saved"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options"]
+
+[[stage]]
+name = "settings-device-name"
+steps = ["key ctrl+p", "select Settings", "key enter", "wait_text Device Name", "select Device Name", "key enter",
+  "key ctrl+u", "type renamed-a", "key enter", "key ctrl+s", "wait_text renamed-a"]
+wire = ["PATCH /rest/config/devices/{a}"]
+changes = ["~device {a}"]
+
+# B offers a folder A already has, unshared: accepting adds b as a member.
+[[stage]]
+name = "share-prepare"
+steps = ["world local_folder delta", "world offer delta", "wait_text NOTIFICATIONS \\(2\\) 90"]
+
+[[stage]]
+name = "share-existing-folder"
+steps = ["key 3", "select ! Share folder", "shot share-offer", "key a", "select Share", "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
+wire = ["PATCH /rest/config/folders/delta"]
+changes = ["~folder delta"]
+
+[[stage]]
+name = "ignore-offer"
+steps = ["world offer eps", "wait_text NOTIFICATIONS \\(2\\) 90", "select ! New folder", "key a", "select Ignore",
+  "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
+wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
+changes = ["~device {b}"]
+
+[[stage]]
+name = "unignore-offer"
+steps = ["key ctrl+p", "select Ignored devices and folders", "key enter", "wait_text eps", "shot ignored", "key enter",
+  "wait_text No ignored devices or folder offers 15"]
+wire = ["PATCH /rest/config/devices/{b}"]
+changes = ["~device {b}"]

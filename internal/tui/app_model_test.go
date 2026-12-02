@@ -32,7 +32,7 @@ type fakeClient struct {
 	scans          []string
 	resource       json.RawMessage
 	configDocument json.RawMessage
-	replacedConfig json.RawMessage
+	patches        []string // "scope body" for each PATCH
 	folderWrites   map[string]json.RawMessage
 	replacements   int
 	blockEvents    bool
@@ -111,11 +111,33 @@ func (f *fakeClient) ConfigDocument(context.Context) (json.RawMessage, error) {
 	return append(json.RawMessage(nil), f.configDocument...), nil
 }
 
-func (f *fakeClient) ReplaceConfigDocument(_ context.Context, document json.RawMessage) error {
+func (f *fakeClient) record(scope string, fields map[string]json.RawMessage) error {
+	body, _ := json.Marshal(fields)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.replacedConfig = append(json.RawMessage(nil), document...)
+	f.patches = append(f.patches, scope+" "+string(body))
 	return nil
+}
+
+func (f *fakeClient) PatchConfig(_ context.Context, fields map[string]json.RawMessage) error {
+	return f.record("config", fields)
+}
+
+func (f *fakeClient) PatchSection(
+	_ context.Context,
+	section syncthing.ConfigSection,
+	fields map[string]json.RawMessage,
+) error {
+	return f.record(string(section), fields)
+}
+
+func (f *fakeClient) PatchResource(
+	_ context.Context,
+	kind syncthing.ResourceKind,
+	id string,
+	fields map[string]json.RawMessage,
+) error {
+	return f.record(string(kind)+"/"+id, fields)
 }
 
 func (f *fakeClient) Resource(

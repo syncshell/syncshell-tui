@@ -22,12 +22,23 @@ func (c *Client) ConfigDocument(ctx context.Context) (json.RawMessage, error) {
 	return document, err
 }
 
-// ReplaceConfigDocument writes one complete configuration document.
-func (c *Client) ReplaceConfigDocument(
+// PatchConfig replaces only the given top-level configuration keys.
+func (c *Client) PatchConfig(ctx context.Context, fields map[string]json.RawMessage) error {
+	return c.patch(ctx, "config", fields, nil)
+}
+
+// PatchResource writes only the given fields of one folder or device.
+func (c *Client) PatchResource(
 	ctx context.Context,
-	document json.RawMessage,
+	kind ResourceKind,
+	id string,
+	fields map[string]json.RawMessage,
 ) error {
-	return c.rawRequest(ctx, http.MethodPut, "config", nil, document, nil)
+	path, err := resourcePath(kind, id)
+	if err != nil {
+		return err
+	}
+	return c.patch(ctx, path, fields, nil)
 }
 
 // Resource reads one complete folder or device configuration document.
@@ -103,6 +114,19 @@ func (c *Client) ReplaceSection(
 		return failure("section", "configuration section is invalid", nil)
 	}
 	return c.rawRequest(ctx, http.MethodPut, "config/"+string(section), nil, document, nil)
+}
+
+// PatchSection writes only the given fields of options or gui, so a field
+// changed elsewhere meanwhile survives. Other sections lack partial writes.
+func (c *Client) PatchSection(
+	ctx context.Context,
+	section ConfigSection,
+	fields map[string]json.RawMessage,
+) error {
+	if section != SectionOptions && section != SectionGUI {
+		return failure("section", "only options and gui take partial writes", nil)
+	}
+	return c.patch(ctx, "config/"+string(section), fields, nil)
 }
 
 // IgnorePatterns reads one folder's ignore file.
@@ -220,14 +244,16 @@ func applyBulk[T any](items []T, identity func(T) string, mutate func(T) error) 
 	return failures
 }
 
-// updateResource rewrites one resource document without dropping fields this
-// client does not model. A mutate result of false leaves the daemon untouched.
-func (c *Client) updateResource(
+// patchField reads one folder or device, lets change derive one field from its
+// current value, and patches only that field, so concurrent edits to other
+// fields survive. change returns false when nothing needs writing.
+func (c *Client) patchField(
 	ctx context.Context,
 	kind ResourceKind,
 	id string,
 	op string,
-	mutate func(document map[string]any) bool,
+	field string,
+	change func(current []any) ([]any, bool),
 ) error {
 	current, err := c.Resource(ctx, kind, id)
 	if err != nil {
@@ -237,14 +263,16 @@ func (c *Client) updateResource(
 	if err := json.Unmarshal(current, &document); err != nil {
 		return failure(op, string(kind)+" response is invalid", err)
 	}
-	if !mutate(document) {
+	entries, _ := document[field].([]any)
+	updated, ok := change(entries)
+	if !ok {
 		return nil
 	}
-	updated, err := json.Marshal(document)
+	path, err := resourcePath(kind, id)
 	if err != nil {
-		return failure(op, "could not encode "+string(kind), err)
+		return err
 	}
-	return c.ReplaceResource(ctx, kind, id, updated)
+	return c.patch(ctx, path, map[string]any{field: updated}, nil)
 }
 
 // withoutEntry removes the JSON objects whose key field equals value.
@@ -295,10 +323,8 @@ func (c *Client) UnignoreDevice(ctx context.Context, deviceID string) error {
 
 // UnignoreFolder removes one offered folder from a peer's ignore set.
 func (c *Client) UnignoreFolder(ctx context.Context, deviceID, folderID string) error {
-	return c.updateResource(ctx, ResourceDevice, deviceID, "unignore folder",
-		func(device map[string]any) bool {
-			ignored, _ := device["ignoredFolders"].([]any)
-			device["ignoredFolders"] = withoutEntry(ignored, "id", folderID)
-			return true
+	return c.patchField(ctx, ResourceDevice, deviceID, "unignore folder", "ignoredFolders",
+		func(ignored []any) ([]any, bool) {
+			return withoutEntry(ignored, "id", folderID), true
 		})
 }
