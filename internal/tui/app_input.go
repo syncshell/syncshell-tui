@@ -16,6 +16,7 @@ func (m Model) updateKey(key tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.cancel()
+		m.quitting = true
 		return m, tea.Quit
 	}
 	if m.task != nil {
