@@ -94,7 +94,8 @@ type Model struct {
 	task              task
 	operation         string
 	feedback          footerNote
-	err               error
+	err               error // the user's last failed change; a key clears it
+	linkErr           error // the connection's last failure; a refresh clears it
 	connectionDetails bool
 
 	// Verified capabilities of the daemon's host.
@@ -166,10 +167,10 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 		m.resizeViewer()
 		return m, nil
 	case tea.KeyPressMsg:
-		m.feedback = footerNote{}
+		m.feedback, m.err = footerNote{}, nil
 		return m.updateKey(msg)
 	case tea.MouseClickMsg:
-		m.feedback = footerNote{}
+		m.feedback, m.err = footerNote{}, nil
 		return m.updateMouseClick(msg)
 	case ThemeReloadMsg:
 		m.reloadTheme()
@@ -263,7 +264,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	}
 	if msg.err != nil {
 		m.link = linkDown
-		m.err = msg.err
+		m.linkErr = msg.err
 		m.expireRestart()
 		if m.updatedAt.IsZero() {
 			return m, nil
@@ -274,7 +275,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		m.snapshot.Connections, msg.snapshot.Connections)
 	m.snapshot = msg.snapshot
 	m.link = linkOnline
-	m.err = nil
+	m.linkErr = nil
 	m.updatedAt = time.Now()
 	m.keepSelections()
 	m.keepNoticeSelection()
@@ -331,7 +332,7 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 	m.polling = false
 	if msg.err != nil {
 		m.link = linkDown
-		m.err = msg.err
+		m.linkErr = msg.err
 		return m.scheduleReconcile(retryInterval)
 	}
 	cursor := msg.cursor
@@ -368,7 +369,10 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.operation = ""
-	if m.confirm() != nil {
+	// Only the confirm whose write this is closes; one the user has not
+	// answered yet stays open.
+	if confirm := m.confirm(); confirm != nil && confirm.busy &&
+		msg.name == "confirm "+confirmVerbs[confirm.kind] {
 		m.task = nil
 	}
 	if msg.err != nil {
@@ -403,7 +407,7 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 		m.dirty = true
 		return m, nil
 	}
-	m.err = nil
+	m.linkErr = nil
 	m.loading = true
 	m.hydrationID++
 	return m, tea.Batch(
@@ -512,8 +516,10 @@ func (m Model) selectedDevice() (syncthing.Device, bool) {
 
 // Err returns the last operational error after the program exits.
 func (m Model) Err() error {
-	if errors.Is(m.err, context.Canceled) {
-		return nil
+	for _, err := range []error{m.err, m.linkErr} {
+		if err != nil && !errors.Is(err, context.Canceled) {
+			return err
+		}
 	}
-	return m.err
+	return nil
 }

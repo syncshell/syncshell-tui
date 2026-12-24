@@ -76,6 +76,8 @@ func (m Model) updateConflicts(msg conflictsMsg) (Model, tea.Cmd) {
 	m.closeViewContext()
 	if msg.err != nil {
 		m.err = msg.err
+		// The restore failed; a later reload must not report it as done.
+		m.conflicts.action = ""
 		return m, nil
 	}
 	m.conflicts.groups = msg.result.Groups

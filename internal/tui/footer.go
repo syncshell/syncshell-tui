@@ -19,8 +19,10 @@ func (m Model) footerView(width int) string {
 		return fitCell(" "+m.styles.accent.Render(
 			m.loadingSpinner.View()+" "+sanitize(m.operation)), width)
 	}
-	if m.err != nil {
-		return fitCell(" "+m.styles.danger.Render(sanitize(m.err.Error())), width)
+	for _, err := range []error{m.err, m.linkErr} {
+		if err != nil {
+			return fitCell(" "+m.styles.danger.Render(sanitize(err.Error())), width)
+		}
 	}
 	if m.feedback.text != "" {
 		return fitCell(" "+m.roleStyle(m.feedback.role).Render(sanitize(m.feedback.text)), width)

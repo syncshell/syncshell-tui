@@ -347,12 +347,22 @@ func (m Model) askConfirmation(kind actionKind) Model {
 	return m
 }
 
+// slotTaken refuses a new tracked write while another runs: only one may run,
+// and the running one's result must still be the one that frees the slot.
+func (m Model) slotTaken() (Model, bool) {
+	if m.operation == "" {
+		return m, false
+	}
+	m.feedback = footerNote{text: "Another change is still running: " + m.operation, role: roleWarning}
+	return m, true
+}
+
 func (m Model) startOperation(
 	name string,
 	action func(context.Context) error,
 ) (Model, tea.Cmd) {
-	if m.operation != "" {
-		return m, nil
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
 	}
 	m.operation = name
 	return m, func() tea.Msg {
@@ -396,6 +406,9 @@ func (m Model) startBulk(
 	done string,
 	action func(context.Context) syncthing.BulkFailures,
 ) (Model, tea.Cmd) {
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
+	}
 	m.operation = name
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
@@ -433,6 +446,10 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		if confirm.kind == actionRestoreConflict {
 			m.task = nil
 			return m.restoreConflictAction(confirm.target, confirm.path)
+		}
+		if refused, busy := m.slotTaken(); busy {
+			refused.task = nil
+			return refused, nil
 		}
 		confirm.busy = true
 		m.operation = "confirm " + confirmVerbs[confirm.kind]

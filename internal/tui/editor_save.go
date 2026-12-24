@@ -160,6 +160,61 @@ func pausedFolder(document json.RawMessage) (json.RawMessage, bool, error) {
 	return updated, !paused, err
 }
 
+// onlyOwnChanges reports whether every value that differs between baseline and
+// current equals the draft. After a save that landed only partly, the landed
+// part is the user's own and must not block the retry as an external change.
+func onlyOwnChanges(current, baseline, draft json.RawMessage) bool {
+	var now, before, mine any
+	if json.Unmarshal(current, &now) != nil || json.Unmarshal(baseline, &before) != nil ||
+		json.Unmarshal(draft, &mine) != nil {
+		return false
+	}
+	return ownValues(now, before, mine)
+}
+
+func ownValues(now, before, mine any) bool {
+	if reflect.DeepEqual(now, before) || reflect.DeepEqual(now, mine) {
+		return true
+	}
+	switch now := now.(type) {
+	case map[string]any:
+		before, beforeOK := before.(map[string]any)
+		mine, mineOK := mine.(map[string]any)
+		if !beforeOK || !mineOK {
+			return false
+		}
+		for key := range unionKeys(now, before, mine) {
+			if !ownValues(now[key], before[key], mine[key]) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		before, beforeOK := before.([]any)
+		mine, mineOK := mine.([]any)
+		if !beforeOK || !mineOK || len(now) != len(before) || len(now) != len(mine) {
+			return false
+		}
+		for index := range now {
+			if !ownValues(now[index], before[index], mine[index]) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+func unionKeys(documents ...map[string]any) map[string]struct{} {
+	keys := map[string]struct{}{}
+	for _, document := range documents {
+		for key := range document {
+			keys[key] = struct{}{}
+		}
+	}
+	return keys
+}
+
 // checkEditorBaseline returns errConfigChanged if anything the draft was based
 // on has changed on the daemon.
 func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
@@ -169,7 +224,7 @@ func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 		if err != nil {
 			return err
 		}
-		if !sameJSON(current, editor.baseline) {
+		if !sameJSON(current, editor.baseline) && !onlyOwnChanges(current, editor.baseline, save.document) {
 			return errConfigChanged
 		}
 	}
@@ -313,7 +368,14 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	}
 	m.feedback = footerNote{text: "Configuration saved", role: roleSuccess}
 	if msg.reconnect {
-		m.feedback = footerNote{text: "Connection settings saved; update any credential file and restart the TUI", role: roleWarning}
+		text := "Connection settings saved; update any credential file and restart the TUI"
+		// The new generation drops every result still on its way, so a write
+		// running beside the save can never free the slot itself.
+		if m.operation != "" {
+			text += "; the result of " + m.operation + " is unknown"
+			m.operation = ""
+		}
+		m.feedback = footerNote{text: text, role: roleWarning}
 		m.link = linkReconnect
 		m.generation++
 		return m, nil

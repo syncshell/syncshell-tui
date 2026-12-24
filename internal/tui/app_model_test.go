@@ -825,7 +825,7 @@ func TestHeaderReportsLinkState(t *testing.T) {
 	}
 	for _, test := range tests {
 		model := New(context.Background(), &fakeClient{}, Options{})
-		model.link, model.err = test.link, test.err
+		model.link, model.linkErr = test.link, test.err
 		if test.updated {
 			model.updatedAt = time.Now()
 		}

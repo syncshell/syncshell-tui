@@ -72,7 +72,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 }
 
 func (m Model) updateEditorMouse(message tea.MouseClickMsg) (Model, tea.Cmd) {
-	if m.editor().loading || m.editor().form == nil || m.editor().discardConfirm {
+	if m.editor().loading || m.editor().saving || m.editor().form == nil || m.editor().discardConfirm {
 		return m, nil
 	}
 	formY := message.Y - 4

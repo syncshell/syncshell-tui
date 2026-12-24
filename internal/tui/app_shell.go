@@ -27,7 +27,7 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 		return m.tooSmallView(layout)
 	}
 	if m.updatedAt.IsZero() && m.link != linkOnline {
-		if m.err != nil && !m.loading {
+		if m.linkErr != nil && !m.loading {
 			return m.initialErrorView(layout)
 		}
 		return m.loadingView(layout)
@@ -88,7 +88,7 @@ func (m Model) initialErrorView(layout screenLayout) string {
 		m.styles.danger.Render(centerCell("SYNCSHELL", layout.width)),
 		"",
 		m.styles.danger.Render(centerCell("Connection failed", layout.width)),
-		centerCell(sanitize(m.err.Error()), layout.width),
+		centerCell(sanitize(m.linkErr.Error()), layout.width),
 		"",
 		m.styles.muted.Render(centerCell("r retry   c connection details   q quit", layout.width)),
 	}
