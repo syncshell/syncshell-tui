@@ -12,6 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
@@ -458,5 +459,23 @@ func TestDiscardQuestionShowsItsOwnKeys(t *testing.T) {
 	if !strings.Contains(footer, "discard") || !strings.Contains(footer, "keep editing") ||
 		strings.Contains(footer, "ctrl-s") || strings.Contains(footer, "tabs") {
 		t.Fatalf("footer during the discard question: %q", footer)
+	}
+}
+
+// A-09, B-07: a filter that matched nothing said "No configured folders".
+func TestFilterWithoutMatchSaysSo(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	if got := m.emptyListText("folders"); got != "No configured folders" {
+		t.Errorf("without a filter: %q", got)
+	}
+	m.overviewFilter.SetValue("zzz")
+	for _, noun := range []string{"folders", "devices"} {
+		if got := m.emptyListText(noun); got != "No "+noun+" match the filter" {
+			t.Errorf("with a filter: %q", got)
+		}
+	}
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "No folders match the filter") {
+		t.Errorf("screen:\n%s", view)
 	}
 }

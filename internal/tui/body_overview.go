@@ -122,8 +122,7 @@ func (m Model) folderMasterRows(width int) []masterRow {
 		})
 	}
 	if len(folders) == 0 {
-		rows = append(rows, masterRow{text: m.styles.muted.Render(
-			"  No configured folders")})
+		rows = append(rows, masterRow{text: m.styles.muted.Render("  " + m.emptyListText("folders"))})
 	}
 	return rows
 }
@@ -166,8 +165,7 @@ func (m Model) deviceMasterRows(width int) []masterRow {
 		})
 	}
 	if len(devices) == 0 {
-		rows = append(rows, masterRow{text: m.styles.muted.Render(
-			"  No configured devices")})
+		rows = append(rows, masterRow{text: m.styles.muted.Render("  " + m.emptyListText("devices"))})
 	}
 	return rows
 }
@@ -211,6 +209,14 @@ func orderedDevices(items []syncthing.Device, localID string) []syncthing.Device
 		)
 	})
 	return result
+}
+
+// emptyListText tells an empty list from a filter that matches nothing.
+func (m Model) emptyListText(noun string) string {
+	if strings.TrimSpace(m.overviewFilter.Value()) != "" {
+		return "No " + noun + " match the filter"
+	}
+	return "No configured " + noun
 }
 
 func (m Model) filteredFolders() []syncthing.Folder {
