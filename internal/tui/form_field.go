@@ -13,6 +13,15 @@ import (
 	"charm.land/bubbles/v2/textinput"
 )
 
+// secretState hides a secret's value: "[unchanged]" while it is the hidden
+// saved one, "[changed]" once something else was typed.
+func secretState(value string) string {
+	if value == secretPlaceholder {
+		return secretPlaceholder
+	}
+	return "[changed]"
+}
+
 func (f *formField) usesInput() bool {
 	return f.spec.kind == fieldText || f.spec.kind == fieldPassword ||
 		f.spec.kind == fieldNumber || f.spec.kind == fieldList ||
@@ -45,14 +54,14 @@ func (f *formField) displayValue() string {
 		if f.input.Value() == "" {
 			return ""
 		}
-		return secretPlaceholder
+		return secretState(f.input.Value())
 	case fieldMembership, fieldFolderMembership:
 		selected := "[ ]"
 		if f.boolValue {
 			selected = "[x]"
 		}
 		if f.input.Value() != "" {
-			return selected + "  password " + secretPlaceholder
+			return selected + "  password " + secretState(f.input.Value())
 		}
 		return selected
 	case fieldMultiline:

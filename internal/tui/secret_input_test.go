@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"strings"
 	"testing"
 
 	"charm.land/bubbles/v2/textinput"
@@ -38,6 +39,22 @@ func TestTypingReplacesAHiddenSecret(t *testing.T) {
 		form.updateEditing(field, tea.KeyPressMsg{Code: tea.KeyEscape})
 		if got := field.input.Value(); got != secretPlaceholder {
 			t.Errorf("kind %d: leaving without typing changed it to %q", kind, got)
+		}
+	}
+}
+
+// A password typed for the first time showed as "[unchanged]" before it was
+// ever saved (B-10).
+func TestNewSecretIsShownAsChanged(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []fieldKind{fieldPassword, fieldMembership} {
+		_, field := secretField(kind)
+		if !strings.Contains(field.displayValue(), secretPlaceholder) {
+			t.Errorf("kind %d: saved secret shown as %q", kind, field.displayValue())
+		}
+		field.input.SetValue("new")
+		if shown := field.displayValue(); strings.Contains(shown, secretPlaceholder) || !strings.Contains(shown, "[changed]") {
+			t.Errorf("kind %d: new secret shown as %q", kind, shown)
 		}
 	}
 }
