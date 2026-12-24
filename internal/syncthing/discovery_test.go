@@ -232,3 +232,19 @@ func TestDiscoverReportsAMissingConfigurationAsNeverRan(t *testing.T) {
 		t.Fatalf("a named configuration counted as never ran: %v", err)
 	}
 }
+
+// Found by FuzzConfigFileKeepsItsSecret: a GUI address with a port that is no
+// number became an endpoint that could never connect.
+func TestGUIAddressNeedsANumericPort(t *testing.T) {
+	t.Parallel()
+	for _, address := range []string{":A", "127.0.0.1:A", "127.0.0.1:0", "127.0.0.1:65536", "[::1]:-1"} {
+		if _, err := normalizeEndpoint(address, false); err == nil {
+			t.Errorf("%q was accepted", address)
+		}
+	}
+	for _, address := range []string{"127.0.0.1:8384", ":8384", "[::1]:1"} {
+		if _, err := normalizeEndpoint(address, false); err != nil {
+			t.Errorf("%q: %v", address, err)
+		}
+	}
+}
