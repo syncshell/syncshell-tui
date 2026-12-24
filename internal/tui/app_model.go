@@ -101,6 +101,11 @@ type Model struct {
 	// Verified capabilities of the daemon's host.
 	host             localfiles.Capabilities
 	hostCheckStarted bool
+
+	// Program status (OSC 7501): the last record sent, and whether the user
+	// quit, so the record is cleared before the program ends.
+	statusSent string
+	quitting   bool
 }
 
 // Options controls terminal presentation choices.
@@ -159,6 +164,11 @@ func (m Model) Init() tea.Cmd {
 
 // Update applies terminal input and asynchronous operation results.
 func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	updated, command := m.update(message)
+	return updated.reportProgramStatus(command)
+}
+
+func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 	switch msg := message.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

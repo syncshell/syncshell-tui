@@ -143,6 +143,24 @@ offers, recent changes, listener/discovery diagnostics, logs, restart, and
 shutdown. Syncthing updates stay with your package manager or the Syncthing web
 GUI.
 
+## Terminal tab status
+
+The TUI reports its state through the Program Status Protocol (OSC 7501), so
+a terminal that supports it, such as Rex, can show it on the tab. Terminals
+without support ignore the sequence.
+
+| State     | When                                                             |
+| --------- | ---------------------------------------------------------------- |
+| `working` | connecting, restarting Syncthing, or folders syncing or scanning |
+| `blocked` | an offer waits for an answer (`kind=question`); reconnect needed |
+| `error`   | Syncthing is unreachable, or a folder has errors                 |
+| `idle`    | up to date, paused, out of sync, or Syncthing shut down          |
+
+Syncing carries a percentage only when it is a real one. Conflicts are not
+reported. The TUI keeps one root record, sends it only when it changes, and
+clears it when you quit. Inside tmux the sequence does not reach the outer
+terminal; tmux forwards only sequences wrapped for its passthrough.
+
 ## Keyboard
 
 - `1`, `2`, `3`: switch tabs
