@@ -479,3 +479,17 @@ func TestFilterWithoutMatchSaysSo(t *testing.T) {
 		t.Errorf("screen:\n%s", view)
 	}
 }
+
+// A-05: while a resume waited, the footer said "folder pause".
+func TestPauseAndResumeAreNamedForWhatTheyDo(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	if m = sendAll(m, keyPress('p')); m.operation != "pausing folder docs" {
+		t.Errorf("pause named %q", m.operation)
+	}
+	m = slotModel()
+	m.snapshot.Config.Folders[0].Paused = true
+	if m = sendAll(m, keyPress('p')); m.operation != "resuming folder docs" {
+		t.Errorf("resume named %q", m.operation)
+	}
+}

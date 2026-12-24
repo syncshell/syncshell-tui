@@ -466,6 +466,15 @@ func (m Model) scheduleReconcile(delay time.Duration) (Model, tea.Cmd) {
 	return m, reconcileAfterCmd(m.generation, m.reconcileID, delay)
 }
 
+// pauseOperation names a pause or resume by what it does and to what.
+func pauseOperation(paused bool, noun, name string) string {
+	verb := "resuming"
+	if paused {
+		verb = "pausing"
+	}
+	return verb + " " + noun + " " + sanitize(name)
+}
+
 func (m Model) pauseSelected() (Model, tea.Cmd) {
 	if m.activeTab != overviewTab || m.link != linkOnline {
 		return m, nil
@@ -479,7 +488,7 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 			return m, nil
 		}
 		paused := !folder.Paused
-		m.operation = "folder pause"
+		m.operation = pauseOperation(paused, "folder", folderName(folder))
 		return m, pauseCmd(m.ctx, m.generation, m.operation, "Folder", paused,
 			func(ctx context.Context) error {
 				return m.client.SetFolderPaused(ctx, folder.ID, paused)
@@ -490,7 +499,7 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		return m, nil
 	}
 	paused := !device.Paused
-	m.operation = "device pause"
+	m.operation = pauseOperation(paused, "device", deviceName(device, false))
 	return m, pauseCmd(m.ctx, m.generation, m.operation, "Device", paused,
 		func(ctx context.Context) error {
 			return m.client.SetDevicePaused(ctx, device.DeviceID, paused)
