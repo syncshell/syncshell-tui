@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"testing"
 
@@ -68,5 +69,64 @@ func TestSharingRetryAcceptsItsOwnLandedEntry(t *testing.T) {
 	client.mu.Unlock()
 	if result := saveDeviceSharing(t, model); result.err != nil {
 		t.Fatalf("retry refused: %v", result.err)
+	}
+}
+
+// flakyShareClient adds devices, and fails the first folder write.
+type flakyShareClient struct {
+	*fakeClient
+	adds, replaces []string
+	failed         bool
+}
+
+func (c *flakyShareClient) AddResource(_ context.Context, kind syncthing.ResourceKind, document json.RawMessage) error {
+	c.adds = append(c.adds, string(kind)+" "+string(document))
+	return nil
+}
+
+func (c *flakyShareClient) ReplaceResource(ctx context.Context, kind syncthing.ResourceKind, id string, document json.RawMessage) error {
+	if kind == syncthing.ResourceFolder && !c.failed {
+		c.failed = true
+		return errors.New("HTTP 500")
+	}
+	c.replaces = append(c.replaces, string(kind)+"/"+id)
+	return c.fakeClient.ReplaceResource(ctx, kind, id, document)
+}
+
+func (c *flakyShareClient) DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error) {
+	return json.RawMessage(`{"deviceID":"","name":"","addresses":["dynamic"]}`), nil
+}
+
+// After an add whose sharing failed, the next save said "device id is already
+// configured" and could never work.
+func TestHalfSavedDeviceAddCanBeFinished(t *testing.T) {
+	t.Parallel()
+	client := &flakyShareClient{fakeClient: deviceSharingClient()}
+	model := New(context.Background(), client, Options{})
+	model.loading = false
+	model, command := model.openResourceEditor(syncthing.ResourceDevice, "", true)
+	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+	setFormField(t, model.editor().form, "deviceID", "NEWDEV")
+	share := findFolderMembership(t, model.editor().form, "docs")
+	share.boolValue, share.changed = true, true
+	model, command = model.saveEditor()
+	if command == nil {
+		t.Fatalf("not saveable: %v", model.editor().err)
+	}
+	model, _ = model.updateEditorSaved(command().(editorSavedMsg))
+	if model.editor() == nil || model.editor().err == nil || len(client.adds) != 1 {
+		t.Fatalf("first save: editor %#v, adds %q", model.editor(), client.adds)
+	}
+	// Syncthing now knows the device, as the next hydration would show.
+	model.snapshot.Config.Devices = append(model.snapshot.Config.Devices, syncthing.Device{DeviceID: "NEWDEV"})
+	model, command = model.saveEditor()
+	if command == nil {
+		t.Fatalf("retry refused: %v", model.editor().err)
+	}
+	if result := command().(editorSavedMsg); result.err != nil {
+		t.Fatalf("retry failed: %v", result.err)
+	}
+	if len(client.adds) != 1 || !slices.Equal(client.replaces, []string{"folder/docs", "device/NEWDEV"}) {
+		t.Fatalf("retry wrote adds %q, replaces %q", client.adds, client.replaces)
 	}
 }

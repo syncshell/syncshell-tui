@@ -41,6 +41,9 @@ type editorState struct {
 	ignoreBaseline []string
 	includeIgnores bool
 	configBaseline json.RawMessage
+	// added is a device this editor added whose sharing then failed; a retry
+	// edits it instead of adding it again.
+	added string
 }
 
 func (m Model) openSettingsEditor(tab string) (Model, tea.Cmd) {

@@ -219,7 +219,8 @@ func unionKeys(documents ...map[string]any) map[string]struct{} {
 // on has changed on the daemon.
 func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 	editor := save.editor
-	if !editor.add {
+	// A device this editor just added has no older version to compare with.
+	if !editor.add && editor.added == "" {
 		current, err := currentEditorDocument(ctx, m.client, editor)
 		if err != nil {
 			return err
@@ -269,7 +270,7 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 			return err
 		}
 		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
-			return fmt.Errorf("device saved, but sharing was not updated: %w", err)
+			return &addedWithoutSharing{identity: save.identity, err: err}
 		}
 		return nil
 	}
@@ -355,6 +356,18 @@ func (m Model) currentEditorIgnores(
 	return patterns.Ignore, err
 }
 
+// addedWithoutSharing is a device that was added while its sharing failed.
+type addedWithoutSharing struct {
+	identity string
+	err      error
+}
+
+func (e *addedWithoutSharing) Error() string {
+	return "device saved, but sharing was not updated: " + e.err.Error()
+}
+
+func (e *addedWithoutSharing) Unwrap() error { return e.err }
+
 func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	if m.editor() == nil || msg.generation != m.generation ||
 		msg.requestID != m.editor().requestID {
@@ -363,6 +376,10 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	m.editor().saving = false
 	if msg.err != nil {
 		m.editor().err = msg.err
+		if partial := (*addedWithoutSharing)(nil); errors.As(msg.err, &partial) {
+			// The device exists now: the next save finishes its sharing.
+			m.editor().add, m.editor().id, m.editor().added = false, partial.identity, partial.identity
+		}
 		return m, nil
 	}
 	kind := m.editor().resourceKind
