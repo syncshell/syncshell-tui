@@ -252,3 +252,57 @@ func TestClicksDoNotEditAFormWhileItSaves(t *testing.T) {
 		t.Fatal("a click changed the form while it was saving")
 	}
 }
+
+// restoringVersionsModel has a versions overlay whose restore of a.txt runs.
+func restoringVersionsModel(t *testing.T) Model {
+	t.Helper()
+	m := slotModel()
+	m.task = &versionsState{folderID: "docs", requestID: 1,
+		files: []versionFile{
+			{path: "a.txt", versions: []syncthing.FileVersion{{VersionTime: time.Unix(100, 0)}}},
+			{path: "b.txt", versions: []syncthing.FileVersion{{VersionTime: time.Unix(70, 0)}}},
+		},
+		selection: syncthing.RestoreSelection{"a.txt": time.Unix(100, 0)}}
+	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter}, keyPress('y'))
+	if !m.versions().restoring {
+		t.Fatal("restore not started")
+	}
+	return m
+}
+
+// T2: r during a restore dropped its result; "Restoring" never cleared.
+func TestReloadIsRefusedWhileVersionsRestore(t *testing.T) {
+	t.Parallel()
+	m := restoringVersionsModel(t)
+	restoreID := m.versions().requestID
+	m = sendAll(m, keyPress('r'))
+	if m.versions().requestID != restoreID || m.feedback.role != roleWarning {
+		t.Fatalf("reload went ahead during the restore: request %d -> %d",
+			restoreID, m.versions().requestID)
+	}
+	m = sendAll(m, versionsRestoredMsg{generation: m.generation, requestID: restoreID})
+	if m.versions() != nil && m.versions().restoring {
+		t.Fatal("the restore result did not end Restoring")
+	}
+}
+
+// T7: a file selected during a restore was dropped as if restored.
+func TestSelectionIsKeptOutOfARunningRestore(t *testing.T) {
+	t.Parallel()
+	m := sendAll(restoringVersionsModel(t), keyPress('j'), keyPress('l'))
+	if _, selected := m.versions().selection["b.txt"]; selected {
+		t.Fatal("b.txt was selected while the restore ran")
+	}
+	if m.versions().selected != 1 {
+		t.Fatalf("moving is still allowed: cursor %d", m.versions().selected)
+	}
+}
+
+// Closing the overlay would cancel the restore halfway.
+func TestEscKeepsARunningRestoreOpen(t *testing.T) {
+	t.Parallel()
+	m := sendAll(restoringVersionsModel(t), tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.versions() == nil {
+		t.Fatal("esc closed the overlay while the restore ran")
+	}
+}

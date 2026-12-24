@@ -129,6 +129,16 @@ func (m Model) updateVersionsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	if state.inputMode != "" {
 		return m.updateVersionInput(message)
 	}
+	// While a restore runs, a reload would drop its result, a new selection
+	// would be cleared as restored, and esc would cancel it halfway.
+	if state.restoring {
+		switch message.String() {
+		case "up", "k", "down", "j":
+		default:
+			m.feedback = footerNote{text: "Restoring: wait for the result", role: roleWarning}
+			return m, nil
+		}
+	}
 	switch message.String() {
 	case "esc":
 		m.closeViewContext()
