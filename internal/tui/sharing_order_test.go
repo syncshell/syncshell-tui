@@ -219,3 +219,43 @@ func TestFolderPathCheck(t *testing.T) {
 		}
 	}
 }
+
+// looseIDClient reads device IDs like Syncthing, which takes any spelling and
+// answers an empty ID for one that is wrong.
+type looseIDClient struct{ flakyShareClient }
+
+func (c *looseIDClient) ValidateDeviceID(_ context.Context, id string) (string, error) {
+	if id = strings.ToUpper(strings.ReplaceAll(id, " ", "")); id != "NEWDEV" {
+		return "", nil
+	}
+	return id, nil
+}
+
+// A device ID in another spelling was refused; it is saved in Syncthing's own
+// form, in the device, in the shared folder and as the selection.
+func TestDeviceIDIsSavedInSyncthingsForm(t *testing.T) {
+	t.Parallel()
+	for typed, valid := range map[string]bool{"new dev": true, "nonsense": false} {
+		client := &looseIDClient{flakyShareClient{fakeClient: deviceSharingClient(), failed: true}}
+		model := New(context.Background(), client, Options{})
+		model.loading = false
+		model, command := model.openResourceEditor(syncthing.ResourceDevice, "", true)
+		model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+		setFormField(t, model.editor().form, "deviceID", typed)
+		share := findFolderMembership(t, model.editor().form, "docs")
+		share.boolValue, share.changed = true, true
+		model, command = model.saveEditor()
+		saved := command().(editorSavedMsg)
+		if !valid {
+			if saved.err == nil || len(client.adds) != 0 {
+				t.Errorf("%q: error %v, adds %q", typed, saved.err, client.adds)
+			}
+			continue
+		}
+		folder := string(client.folderWrites["docs"])
+		if saved.err != nil || saved.identity != "NEWDEV" || len(client.adds) != 1 ||
+			!strings.Contains(client.adds[0], `"deviceID":"NEWDEV"`) || !strings.Contains(folder, `"deviceID":"NEWDEV"`) {
+			t.Errorf("%q: error %v, selected %q, adds %q, folder %s", typed, saved.err, saved.identity, client.adds, folder)
+		}
+	}
+}

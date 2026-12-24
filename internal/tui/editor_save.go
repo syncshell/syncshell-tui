@@ -49,11 +49,15 @@ func (m Model) saveEditor() (Model, tea.Cmd) {
 		reconnect = settingsConnectionFieldsChanged(save.editor.baseline, save.document)
 	}
 	return m, func() tea.Msg {
+		err := m.useSyncthingsDeviceID(ctx, &save)
+		if err == nil {
+			err = m.persistEditor(ctx, save)
+		}
 		return editorSavedMsg{
 			generation: m.generation,
 			requestID:  requestID,
 			identity:   save.identity,
-			err:        m.persistEditor(ctx, save),
+			err:        err,
 			reconnect:  reconnect,
 		}
 	}
@@ -101,17 +105,38 @@ func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
 	return save, nil
 }
 
-func (m Model) persistEditor(ctx context.Context, save editorSave) error {
-	editor := save.editor
-	if editor.resourceKind == syncthing.ResourceDevice {
-		normalized, err := m.client.ValidateDeviceID(ctx, save.identity)
-		if err != nil {
-			return err
-		}
-		if normalized != save.identity {
-			return errors.New("use the canonical device ID returned by Syncthing")
+// useSyncthingsDeviceID puts a new device's ID into Syncthing's own form. It
+// may be typed in lowercase, with spaces or without dashes.
+func (m Model) useSyncthingsDeviceID(ctx context.Context, save *editorSave) error {
+	if !save.editor.add || save.editor.resourceKind != syncthing.ResourceDevice {
+		return nil
+	}
+	identity, err := m.client.ValidateDeviceID(ctx, save.identity)
+	if err != nil {
+		return err
+	}
+	if identity == "" {
+		return errors.New("this is not a valid device ID")
+	}
+	var device map[string]json.RawMessage
+	if err := json.Unmarshal(save.document, &device); err != nil {
+		return err
+	}
+	if device["deviceID"], err = json.Marshal(identity); err != nil {
+		return err
+	}
+	for _, share := range save.shares {
+		if share.after != nil {
+			share.after["deviceID"] = identity
 		}
 	}
+	save.identity = identity
+	save.document, err = json.Marshal(device)
+	return err
+}
+
+func (m Model) persistEditor(ctx context.Context, save editorSave) error {
+	editor := save.editor
 	if err := m.checkEditorBaseline(ctx, save); err != nil {
 		return err
 	}
