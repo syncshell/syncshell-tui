@@ -1,0 +1,112 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+// slotModel is online with one folder and a pending "Restart needed" notice.
+func slotModel() Model {
+	m := New(context.Background(), &fakeClient{}, Options{})
+	m.loading = false
+	m.link = linkOnline
+	m.updatedAt = time.Now()
+	m.width, m.height = 120, 36
+	m.snapshot.System.MyID = "LOCAL"
+	m.snapshot.System.StartTime = time.Now().Add(-time.Hour).Round(time.Second)
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "docs"}}
+	m.folderID = "docs"
+	m.snapshot.RestartRequired = true
+	return m
+}
+
+func sendAll(m Model, messages ...tea.Msg) Model {
+	for _, message := range messages {
+		next, _ := m.Update(message)
+		m = next.(Model)
+	}
+	return m
+}
+
+// restartFromNotice opens the "Restart needed" notice, picks Restart and
+// presses y.
+func restartFromNotice(t *testing.T, m Model) Model {
+	t.Helper()
+	m.activeTab = notificationsTab
+	m.noticeID = "restart"
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m = sendAll(m, enter)
+	if m.menu() == nil {
+		t.Fatalf("notice menu did not open: task %#v", m.task)
+	}
+	m = sendAll(m, enter)
+	if m.confirm() == nil {
+		t.Fatalf("restart confirm did not open: task %#v", m.task)
+	}
+	return sendAll(m, keyPress('y'))
+}
+
+// O2: a write from a notice while a pause runs took the slot, and the pause's
+// result was then dropped unseen.
+func TestNoticeWriteIsRefusedWhilePauseRuns(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	pausing := m.operation
+	if pausing == "" {
+		t.Fatal("p did not start a pause")
+	}
+	m = restartFromNotice(t, m)
+	if m.operation != pausing || m.task != nil {
+		t.Fatalf("restart took the slot: operation %q, task %T", m.operation, m.task)
+	}
+	if !strings.Contains(m.feedback.text, "still running") {
+		t.Fatalf("the refusal was not shown: %q", m.feedback.text)
+	}
+	m = sendAll(m, operationMsg{generation: m.generation, name: pausing,
+		err: errors.New("folder pause refused")})
+	if m.err == nil || !strings.Contains(m.err.Error(), "refused") {
+		t.Fatalf("pause failure was not shown: err %v", m.err)
+	}
+}
+
+// O2, bulk: "Pause all" started while a pause ran, two writes at once.
+func TestBulkWriteIsRefusedWhilePauseRuns(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	pausing := m.operation
+	m, command := m.pauseAllFolders(true)
+	if command != nil || m.operation != pausing {
+		t.Fatalf("bulk write started beside %q: operation %q", pausing, m.operation)
+	}
+}
+
+// O1: a second restart while the first is awaited left a busy confirm that
+// no result could close.
+func TestSecondRestartIsRefusedWhileTheFirstIsAwaited(t *testing.T) {
+	t.Parallel()
+	m := restartFromNotice(t, slotModel())
+	m = sendAll(m, operationMsg{generation: m.generation, name: "confirm restart",
+		success: "restart requested", lifecycle: "restart"})
+	if m.restart == nil {
+		t.Fatal("the first restart is not awaited")
+	}
+	m = restartFromNotice(t, m)
+	if m.confirm() != nil {
+		t.Fatalf("a second restart confirm stays open: %#v", m.confirm())
+	}
+	m.restart.deadline = time.Now().Add(-time.Second)
+	m.expireRestart()
+	if m.task != nil || m.operation != "" {
+		t.Fatalf("after the wait ran out: task %T, operation %q", m.task, m.operation)
+	}
+}
