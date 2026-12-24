@@ -189,3 +189,18 @@ func TestConfirmClosesOnItsOwnResult(t *testing.T) {
 		t.Fatal("the restart result left its confirm open")
 	}
 }
+
+// T4: a failed conflict restore was later reported as "Conflict copy restored".
+func TestFailedConflictRestoreIsNotReportedAsDone(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.activeTab = conflictsTab
+	m.conflicts.action = "Conflict copy restored"
+	m.conflicts.requestID = 1
+	m = sendAll(m, conflictsMsg{generation: m.generation, requestID: 1, err: errors.New("folder path changed")})
+	m.conflicts.requestID = 2
+	m = sendAll(m, conflictsMsg{generation: m.generation, requestID: 2})
+	if strings.Contains(m.feedback.text, "restored") {
+		t.Fatalf("failed restore reported as %q", m.feedback.text)
+	}
+}
