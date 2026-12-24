@@ -46,7 +46,7 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 	case "?":
 		m.task = helpTask{}
 	case "c":
-		if m.updatedAt.IsZero() && m.err != nil {
+		if m.updatedAt.IsZero() && m.linkErr != nil {
 			m.connectionDetails = !m.connectionDetails
 		}
 	case "a":

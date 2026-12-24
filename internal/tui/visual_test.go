@@ -284,7 +284,7 @@ func TestShellRendersInitialAndConnectedStates(t *testing.T) {
 	}
 
 	model.loading = false
-	model.err = errors.New("authentication failed")
+	model.linkErr = errors.New("authentication failed")
 	failure := ansi.Strip(model.View().Content)
 	if !strings.Contains(failure, "Connection failed") ||
 		!strings.Contains(failure, "r retry") {

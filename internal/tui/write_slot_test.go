@@ -204,3 +204,21 @@ func TestFailedConflictRestoreIsNotReportedAsDone(t *testing.T) {
 		t.Fatalf("failed restore reported as %q", m.feedback.text)
 	}
 }
+
+// C5: a failed change's error was wiped by the next background refresh,
+// which now comes within seconds of any event.
+func TestChangeErrorSurvivesARefreshUntilTheNextKey(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	m = sendAll(m, operationMsg{generation: m.generation, name: m.operation,
+		err: errors.New("folder pause refused")})
+	m, _ = m.startHydration()
+	m = sendAll(m, hydrationMsg{generation: m.generation, id: m.hydrationID, snapshot: m.snapshot})
+	if m.err == nil || !strings.Contains(m.footerView(120), "refused") {
+		t.Fatalf("the error is gone after a refresh: err %v", m.err)
+	}
+	m = sendAll(m, keyPress('j'))
+	if m.err != nil {
+		t.Fatal("the error stays after the user moved on")
+	}
+}

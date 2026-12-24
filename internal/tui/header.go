@@ -84,7 +84,7 @@ func (m Model) headerView(width int) string {
 		state = m.styles.success.Render(marker + " CONNECTED")
 	case !m.updatedAt.IsZero():
 		state = m.styles.warning.Bold(true).Render(marker + " STALE")
-	case m.err != nil:
+	case m.linkErr != nil:
 		state = m.styles.danger.Render(marker + " OFFLINE")
 	}
 	if !m.updatedAt.IsZero() {
