@@ -341,3 +341,13 @@ func (m Model) openNoticeMenu() Model {
 	m.task = &actionMenu{title: item.title, entries: item.actions, subject: "notice:" + item.id}
 	return m
 }
+
+// offeringDevice names a device by its configured name where it has one.
+func (m Model) offeringDevice(deviceID string) string {
+	for _, device := range m.snapshot.Config.Devices {
+		if device.DeviceID == deviceID {
+			return deviceName(device, false)
+		}
+	}
+	return shortID(deviceID)
+}

@@ -88,7 +88,7 @@ func TestFirstStartOffersToStartAndNeverStartsByItself(t *testing.T) {
 			t.Errorf("screen lacks %q:\n%s", want, view)
 		}
 	}
-	if status := m.programStatus(); status.state != "blocked" || status.kind != "question" {
+	if status := m.programStatus(); status.state != "blocked" {
 		t.Fatalf("tab status = %+v", status)
 	}
 }

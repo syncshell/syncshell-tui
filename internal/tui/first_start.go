@@ -171,12 +171,11 @@ func wrappedLines(text string, width int) []string {
 func (m Model) firstStartStatus() programStatus {
 	switch m.first.phase {
 	case firstStartRunning:
-		return programStatus{state: "working", progress: -1, msg: firstStartStarting}
+		return programStatus{"working", firstStartStarting}
 	case firstStartError:
-		return programStatus{state: "error", progress: -1,
-			msg: firstStartFailed + " " + m.first.reason}
+		return programStatus{"error", firstStartFailed + " " + m.first.reason}
 	case firstStartNotInstalled:
-		return programStatus{state: "blocked", progress: -1, msg: firstStartMissing}
+		return programStatus{"error", firstStartMissing}
 	}
-	return programStatus{state: "blocked", kind: "question", progress: -1, msg: firstStartNeverRan}
+	return programStatus{"blocked", firstStartNeverRan}
 }
