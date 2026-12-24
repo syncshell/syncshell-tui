@@ -77,7 +77,7 @@ func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
 		save.patterns, save.ignoreChanged = editor.form.multilineValue("__ignorePatterns")
 		// A new folder gets the patterns its form shows, also the default ones
 		// that were left as they are.
-		if (editor.add || editor.added != "") && len(save.patterns) > 0 {
+		if editor.add && len(save.patterns) > 0 {
 			save.ignoreChanged = true
 		}
 	}
@@ -134,14 +134,6 @@ func (m Model) persistEditor(ctx context.Context, save editorSave) error {
 			return err
 		}
 	}
-	if editor.added != "" && editor.resourceKind == syncthing.ResourceFolder && save.ignoreChanged {
-		// Finishing a half-done add: the patterns first, then the document,
-		// which may resume the folder.
-		if err := m.client.ReplaceIgnorePatterns(ctx, save.identity, save.patterns); err != nil {
-			return err
-		}
-		return m.writeEditorDocument(ctx, save)
-	}
 	if err := m.writeEditorDocument(ctx, save); err != nil {
 		return err
 	}
@@ -151,15 +143,13 @@ func (m Model) persistEditor(ctx context.Context, save editorSave) error {
 	if editor.section != syncthing.SectionDefaultFolder {
 		if err := m.client.ReplaceIgnorePatterns(ctx, save.identity, save.patterns); err != nil {
 			if editor.add {
-				return &addedPartly{identity: save.identity,
-					done: "folder added and kept paused, but its ignore patterns were not set", err: err}
+				return &savedPartly{done: "folder added and kept paused, but its ignore patterns were not set", err: err}
 			}
 			return err
 		}
 		if resume {
 			if err := m.client.SetFolderPaused(ctx, save.identity, false); err != nil {
-				return &addedPartly{identity: save.identity,
-					done: "folder added with its ignore patterns, but it stays paused", err: err}
+				return &savedPartly{done: "folder added with its ignore patterns, but it stays paused", err: err}
 			}
 		}
 		return nil
@@ -186,72 +176,16 @@ func pausedFolder(document json.RawMessage) (json.RawMessage, bool, error) {
 	return updated, !paused, err
 }
 
-// onlyOwnChanges reports whether every value that differs between baseline and
-// current equals the draft. After a save that landed only partly, the landed
-// part is the user's own and must not block the retry as an external change.
-func onlyOwnChanges(current, baseline, draft json.RawMessage) bool {
-	var now, before, mine any
-	if json.Unmarshal(current, &now) != nil || json.Unmarshal(baseline, &before) != nil ||
-		json.Unmarshal(draft, &mine) != nil {
-		return false
-	}
-	return ownValues(now, before, mine)
-}
-
-func ownValues(now, before, mine any) bool {
-	if reflect.DeepEqual(now, before) || reflect.DeepEqual(now, mine) {
-		return true
-	}
-	switch now := now.(type) {
-	case map[string]any:
-		before, beforeOK := before.(map[string]any)
-		mine, mineOK := mine.(map[string]any)
-		if !beforeOK || !mineOK {
-			return false
-		}
-		for key := range unionKeys(now, before, mine) {
-			if !ownValues(now[key], before[key], mine[key]) {
-				return false
-			}
-		}
-		return true
-	case []any:
-		before, beforeOK := before.([]any)
-		mine, mineOK := mine.([]any)
-		if !beforeOK || !mineOK || len(now) != len(before) || len(now) != len(mine) {
-			return false
-		}
-		for index := range now {
-			if !ownValues(now[index], before[index], mine[index]) {
-				return false
-			}
-		}
-		return true
-	}
-	return false
-}
-
-func unionKeys(documents ...map[string]any) map[string]struct{} {
-	keys := map[string]struct{}{}
-	for _, document := range documents {
-		for key := range document {
-			keys[key] = struct{}{}
-		}
-	}
-	return keys
-}
-
 // checkEditorBaseline returns errConfigChanged if anything the draft was based
 // on has changed on the daemon.
 func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 	editor := save.editor
-	// A device this editor just added has no older version to compare with.
-	if !editor.add && editor.added == "" {
+	if !editor.add {
 		current, err := currentEditorDocument(ctx, m.client, editor)
 		if err != nil {
 			return err
 		}
-		if !sameJSON(current, editor.baseline) && !onlyOwnChanges(current, editor.baseline, save.document) {
+		if !sameJSON(current, editor.baseline) {
 			return errConfigChanged
 		}
 	}
@@ -260,7 +194,7 @@ func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 			return err
 		}
 	}
-	if !save.ignoreChanged || editor.added != "" {
+	if !save.ignoreChanged {
 		return nil
 	}
 	patterns, err := m.currentEditorIgnores(ctx, editor)
@@ -306,7 +240,7 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 			return err
 		}
 		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
-			return &addedPartly{identity: save.identity, done: "device saved, but sharing was not updated", err: err}
+			return &savedPartly{done: "device added, but sharing was not updated", err: err}
 		}
 		return nil
 	}
@@ -314,7 +248,7 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	// would otherwise lose every folder whose password is not written yet.
 	if len(save.shares) > 0 {
 		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
-			return fmt.Errorf("sharing was not updated, so the device was not saved: %w", err)
+			return &savedPartly{done: "the device was not saved, and sharing was updated only for the other folders", err: err}
 		}
 	}
 	return m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
@@ -362,10 +296,7 @@ func (m Model) currentSharedFolder(
 	if err := json.Unmarshal(document, &folder); err != nil || folder == nil {
 		return nil, errors.New("folder configuration must be a JSON object")
 	}
-	// An entry already as wanted was written by an earlier, half-failed try
-	// of this very save; only another value is somebody else's change.
-	if entry := memberEntry(folder, deviceID); !reflect.DeepEqual(entry, share.before) &&
-		!reflect.DeepEqual(entry, share.after) {
+	if !reflect.DeepEqual(memberEntry(folder, deviceID), share.before) {
 		return nil, errConfigChanged
 	}
 	return folder, nil
@@ -449,17 +380,17 @@ func (m Model) resourceExists(ctx context.Context, kind syncthing.ResourceKind, 
 	return textField(now, "id") == identity
 }
 
-// addedPartly is a folder or device that was added while a later step of the
-// same save failed; done says what landed.
-type addedPartly struct {
-	identity string
-	done     string
-	err      error
+// savedPartly is a save that wrote part of its changes before a later step
+// failed; done says what landed. Syncthing has no transaction, so the TUI
+// says so, reloads and lets the user go on from what is there now.
+type savedPartly struct {
+	done string
+	err  error
 }
 
-func (e *addedPartly) Error() string { return e.done + ": " + e.err.Error() }
+func (e *savedPartly) Error() string { return e.done + ": " + e.err.Error() }
 
-func (e *addedPartly) Unwrap() error { return e.err }
+func (e *savedPartly) Unwrap() error { return e.err }
 
 func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	if m.editor() == nil || msg.generation != m.generation ||
@@ -467,12 +398,14 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.editor().saving = false
+	if partial := (*savedPartly)(nil); errors.As(msg.err, &partial) {
+		m.closeViewContext()
+		m.task = nil
+		m.err = msg.err
+		return m.startHydration()
+	}
 	if msg.err != nil {
 		m.editor().err = msg.err
-		if partial := (*addedPartly)(nil); errors.As(msg.err, &partial) {
-			// The device exists now: the next save finishes its sharing.
-			m.editor().add, m.editor().id, m.editor().added = false, partial.identity, partial.identity
-		}
 		return m, nil
 	}
 	kind := m.editor().resourceKind

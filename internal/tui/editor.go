@@ -42,9 +42,6 @@ type editorState struct {
 	ignoreBaseline []string
 	includeIgnores bool
 	configBaseline json.RawMessage
-	// added is a device this editor added whose sharing then failed; a retry
-	// edits it instead of adding it again.
-	added string
 	// defaultPath is the default folder path, where new folders get a directory.
 	defaultPath string
 }

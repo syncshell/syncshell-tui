@@ -50,29 +50,6 @@ func TestEditedDeviceWritesSharingBeforeItself(t *testing.T) {
 	}
 }
 
-// A retry after a half-failed sharing save was refused as an external change,
-// although the folder held the entry this save itself had written.
-func TestSharingRetryAcceptsItsOwnLandedEntry(t *testing.T) {
-	t.Parallel()
-	client := deviceSharingClient()
-	model := openDeviceSharing(t, client)
-	save, err := model.prepareEditorSave(*model.editor())
-	if err != nil || len(save.shares) != 1 {
-		t.Fatalf("shares = %#v, %v", save.shares, err)
-	}
-	landed, _ := json.Marshal(map[string]any{
-		"folders": []any{map[string]any{"id": "docs", "label": "Documents", "devices": []any{save.shares[0].after}}},
-		"devices": []any{map[string]any{"deviceID": "REMOTE", "name": "Remote"}},
-		"options": map[string]any{}, "gui": map[string]any{"address": "127.0.0.1:8384"},
-	})
-	client.mu.Lock()
-	client.configDocument = landed
-	client.mu.Unlock()
-	if result := saveDeviceSharing(t, model); result.err != nil {
-		t.Fatalf("retry refused: %v", result.err)
-	}
-}
-
 // flakyShareClient adds devices, and fails the first folder write.
 type flakyShareClient struct {
 	*fakeClient
@@ -98,9 +75,9 @@ func (c *flakyShareClient) DefaultResource(context.Context, syncthing.ResourceKi
 	return json.RawMessage(`{"deviceID":"","name":"","addresses":["dynamic"]}`), nil
 }
 
-// After an add whose sharing failed, the next save said "device id is already
-// configured" and could never work.
-func TestHalfSavedDeviceAddCanBeFinished(t *testing.T) {
+// A save that lands partly says what landed, closes and reloads; the user
+// goes on from what Syncthing has then.
+func TestHalfSavedDeviceAddSaysWhatLandedAndReloads(t *testing.T) {
 	t.Parallel()
 	client := &flakyShareClient{fakeClient: deviceSharingClient()}
 	model := New(context.Background(), client, Options{})
@@ -115,20 +92,9 @@ func TestHalfSavedDeviceAddCanBeFinished(t *testing.T) {
 		t.Fatalf("not saveable: %v", model.editor().err)
 	}
 	model, _ = model.updateEditorSaved(command().(editorSavedMsg))
-	if model.editor() == nil || model.editor().err == nil || len(client.adds) != 1 {
-		t.Fatalf("first save: editor %#v, adds %q", model.editor(), client.adds)
-	}
-	// Syncthing now knows the device, as the next hydration would show.
-	model.snapshot.Config.Devices = append(model.snapshot.Config.Devices, syncthing.Device{DeviceID: "NEWDEV"})
-	model, command = model.saveEditor()
-	if command == nil {
-		t.Fatalf("retry refused: %v", model.editor().err)
-	}
-	if result := command().(editorSavedMsg); result.err != nil {
-		t.Fatalf("retry failed: %v", result.err)
-	}
-	if len(client.adds) != 1 || !slices.Equal(client.replaces, []string{"folder/docs", "device/NEWDEV"}) {
-		t.Fatalf("retry wrote adds %q, replaces %q", client.adds, client.replaces)
+	if model.editor() != nil || model.err == nil || !strings.Contains(model.err.Error(), "device added, but sharing was not updated") ||
+		!model.loading || len(client.adds) != 1 {
+		t.Fatalf("after a partial save: editor %v, err %v, reloading %v, adds %q", model.editor() != nil, model.err, model.loading, client.adds)
 	}
 }
 
@@ -178,37 +144,6 @@ func (c *flakyIgnoresClient) ReplaceIgnorePatterns(context.Context, string, []st
 func (c *flakyIgnoresClient) ReplaceResource(_ context.Context, kind syncthing.ResourceKind, id string, _ json.RawMessage) error {
 	c.calls = append(c.calls, "replace "+string(kind)+"/"+id)
 	return nil
-}
-
-// A-10: a folder add whose ignore patterns failed stayed paused without them,
-// and saving again said "folder id must be unique".
-func TestHalfSavedFolderAddCanBeFinished(t *testing.T) {
-	t.Parallel()
-	client := &flakyIgnoresClient{defaultIgnoresClient: defaultIgnoresClient{folderAddOrderClient{fakeClient: &fakeClient{}}}}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceFolder, "", true)
-	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	setFormField(t, model.editor().form, "id", "half")
-	setFormField(t, model.editor().form, "path", "/data/half")
-	model, command = model.saveEditor()
-	model, _ = model.updateEditorSaved(command().(editorSavedMsg))
-	if model.editor() == nil || model.editor().err == nil ||
-		!strings.Contains(model.editor().err.Error(), "kept paused") {
-		t.Fatalf("first save: %#v", model.editor())
-	}
-	model.snapshot.Config.Folders = append(model.snapshot.Config.Folders, syncthing.Folder{ID: "half"})
-	model, command = model.saveEditor()
-	if command == nil {
-		t.Fatalf("retry refused: %v", model.editor().err)
-	}
-	if result := command().(editorSavedMsg); result.err != nil {
-		t.Fatalf("retry failed: %v", result.err)
-	}
-	want := []string{"add paused=true", "ignores failed", "ignores", "replace folder/half"}
-	if !slices.Equal(client.calls, want) {
-		t.Fatalf("calls %q, want %q", client.calls, want)
-	}
 }
 
 // defaultPathClient has a default folder path, as Syncthing often has "~".
