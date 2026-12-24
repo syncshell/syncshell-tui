@@ -325,7 +325,10 @@ func (m Model) currentSharedFolder(
 	if err := json.Unmarshal(document, &folder); err != nil || folder == nil {
 		return nil, errors.New("folder configuration must be a JSON object")
 	}
-	if !reflect.DeepEqual(memberEntry(folder, deviceID), share.before) {
+	// An entry already as wanted was written by an earlier, half-failed try
+	// of this very save; only another value is somebody else's change.
+	if entry := memberEntry(folder, deviceID); !reflect.DeepEqual(entry, share.before) &&
+		!reflect.DeepEqual(entry, share.after) {
 		return nil, errConfigChanged
 	}
 	return folder, nil

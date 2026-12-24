@@ -47,3 +47,26 @@ func TestEditedDeviceWritesSharingBeforeItself(t *testing.T) {
 		t.Fatalf("writes in order %q, want %q", client.order, want)
 	}
 }
+
+// A retry after a half-failed sharing save was refused as an external change,
+// although the folder held the entry this save itself had written.
+func TestSharingRetryAcceptsItsOwnLandedEntry(t *testing.T) {
+	t.Parallel()
+	client := deviceSharingClient()
+	model := openDeviceSharing(t, client)
+	save, err := model.prepareEditorSave(*model.editor())
+	if err != nil || len(save.shares) != 1 {
+		t.Fatalf("shares = %#v, %v", save.shares, err)
+	}
+	landed, _ := json.Marshal(map[string]any{
+		"folders": []any{map[string]any{"id": "docs", "label": "Documents", "devices": []any{save.shares[0].after}}},
+		"devices": []any{map[string]any{"deviceID": "REMOTE", "name": "Remote"}},
+		"options": map[string]any{}, "gui": map[string]any{"address": "127.0.0.1:8384"},
+	})
+	client.mu.Lock()
+	client.configDocument = landed
+	client.mu.Unlock()
+	if result := saveDeviceSharing(t, model); result.err != nil {
+		t.Fatalf("retry refused: %v", result.err)
+	}
+}
