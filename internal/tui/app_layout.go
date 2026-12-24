@@ -52,6 +52,13 @@ func computeLayout(width, height int, tabs bool) screenLayout {
 	return layout
 }
 
+// tooSmall reports a terminal below the minimum, where only a notice shows.
+// A size not yet known is not too small.
+func (m Model) tooSmall() bool {
+	return m.width > 0 && m.height > 0 &&
+		computeLayout(m.width, m.height, m.task == nil).mode == layoutTooSmall
+}
+
 func (m Model) screenLayout(tabs bool) screenLayout {
 	layout := computeLayout(m.width, m.height, tabs)
 	if layout.mode == layoutTooSmall {

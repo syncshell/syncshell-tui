@@ -350,3 +350,17 @@ func TestPauseAndScanSayWhyTheyWait(t *testing.T) {
 		}
 	}
 }
+
+// A-04: behind "Terminal too small" keys still paused and moved folders.
+func TestKeysWaitWhileTheTerminalIsTooSmall(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.width, m.height = 50, 12
+	m = sendAll(m, keyPress('p'), keyPress('j'))
+	if m.operation != "" || m.folderID != "docs" {
+		t.Fatalf("keys acted behind the notice: operation %q, folder %q", m.operation, m.folderID)
+	}
+	if next, _ := m.Update(keyPress('q')); !next.(Model).quitting {
+		t.Fatal("q did not quit in a small terminal")
+	}
+}

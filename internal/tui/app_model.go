@@ -189,9 +189,18 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		m.resizeViewer()
 		return m, nil
 	case tea.KeyPressMsg:
+		// Behind "Terminal too small" nothing can be seen, so only quitting works.
+		if m.tooSmall() {
+			if value := msg.String(); value != "q" && value != "ctrl+c" {
+				return m, nil
+			}
+		}
 		m.feedback, m.err = footerNote{}, nil
 		return m.updateKey(msg)
 	case tea.MouseClickMsg:
+		if m.tooSmall() {
+			return m, nil
+		}
 		m.feedback, m.err = footerNote{}, nil
 		return m.updateMouseClick(msg)
 	case ThemeReloadMsg:
