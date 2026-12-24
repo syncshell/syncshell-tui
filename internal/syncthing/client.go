@@ -51,9 +51,8 @@ func withDeadline(request *http.Request) (*http.Request, context.CancelFunc) {
 // Client owns authenticated transport to one selected Syncthing instance.
 type Client struct {
 	target Target
-	http   *http.Client
-	// events carries only the long poll, which holds its connection.
-	events *http.Client
+	http   *http.Client // plain reads, which share one connection
+	alone  *http.Client // one fresh connection for each request, see doRequest
 	base   string
 }
 
@@ -69,10 +68,8 @@ func NewClient(target Target) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	pollTransport, _, err := newTransport(target)
-	if err != nil {
-		return nil, err
-	}
+	aloneTransport := transport.Clone()
+	aloneTransport.MaxConnsPerHost, aloneTransport.DisableKeepAlives = 0, true
 	origin, err := url.Parse(base)
 	if err != nil {
 		return nil, failure("client", "Syncthing endpoint is invalid", err)
@@ -80,7 +77,7 @@ func NewClient(target Target) (*Client, error) {
 	return &Client{
 		target: target,
 		http:   &http.Client{Transport: transport, CheckRedirect: sameOriginRedirects(origin)},
-		events: &http.Client{Transport: pollTransport, CheckRedirect: sameOriginRedirects(origin)},
+		alone:  &http.Client{Transport: aloneTransport, CheckRedirect: sameOriginRedirects(origin)},
 		base:   strings.TrimRight(base, "/"),
 	}, nil
 }
@@ -191,7 +188,6 @@ func pinnedTLSConfig(path string) (*tls.Config, error) {
 // Close releases idle network connections.
 func (c *Client) Close() {
 	c.http.CloseIdleConnections()
-	c.events.CloseIdleConnections()
 }
 
 // Endpoint returns the sanitized target URL.
@@ -282,10 +278,7 @@ func (c *Client) Events(
 		query.Set("events", strings.Join(types, ","))
 	}
 	var events []Event
-	request, err := c.newRequest(ctx, http.MethodGet, "events", query, nil)
-	if err == nil {
-		err = c.doRequestWith(c.events, request, &events)
-	}
+	err := c.get(ctx, "events", query, &events)
 	return events, err
 }
 
@@ -342,10 +335,13 @@ func (c *Client) request(
 }
 
 func (c *Client) doRequest(request *http.Request, destination any) error {
-	return c.doRequestWith(c.http, request, destination)
-}
-
-func (c *Client) doRequestWith(client *http.Client, request *http.Request, destination any) error {
+	// Writes, and requests whose caller set a deadline, such as a scan or the
+	// event poll, can take long. On the shared connection all reads would wait
+	// for them, and a pause for the reads.
+	client := c.http
+	if _, long := request.Context().Deadline(); long || request.Method != http.MethodGet {
+		client = c.alone
+	}
 	request, cancel := withDeadline(request)
 	defer cancel()
 	response, err := client.Do(request)
