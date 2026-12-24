@@ -71,7 +71,7 @@ func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
 		save.patterns, save.ignoreChanged = editor.form.multilineValue("__ignorePatterns")
 		// A new folder gets the patterns its form shows, also the default ones
 		// that were left as they are.
-		if editor.add && len(save.patterns) > 0 {
+		if (editor.add || editor.added != "") && len(save.patterns) > 0 {
 			save.ignoreChanged = true
 		}
 	}
@@ -128,6 +128,14 @@ func (m Model) persistEditor(ctx context.Context, save editorSave) error {
 			return err
 		}
 	}
+	if editor.added != "" && editor.resourceKind == syncthing.ResourceFolder && save.ignoreChanged {
+		// Finishing a half-done add: the patterns first, then the document,
+		// which may resume the folder.
+		if err := m.client.ReplaceIgnorePatterns(ctx, save.identity, save.patterns); err != nil {
+			return err
+		}
+		return m.writeEditorDocument(ctx, save)
+	}
 	if err := m.writeEditorDocument(ctx, save); err != nil {
 		return err
 	}
@@ -136,10 +144,17 @@ func (m Model) persistEditor(ctx context.Context, save editorSave) error {
 	}
 	if editor.section != syncthing.SectionDefaultFolder {
 		if err := m.client.ReplaceIgnorePatterns(ctx, save.identity, save.patterns); err != nil {
+			if editor.add {
+				return &addedPartly{identity: save.identity,
+					done: "folder added and kept paused, but its ignore patterns were not set", err: err}
+			}
 			return err
 		}
 		if resume {
-			return m.client.SetFolderPaused(ctx, save.identity, false)
+			if err := m.client.SetFolderPaused(ctx, save.identity, false); err != nil {
+				return &addedPartly{identity: save.identity,
+					done: "folder added with its ignore patterns, but it stays paused", err: err}
+			}
 		}
 		return nil
 	}
@@ -239,7 +254,7 @@ func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 			return err
 		}
 	}
-	if !save.ignoreChanged {
+	if !save.ignoreChanged || editor.added != "" {
 		return nil
 	}
 	patterns, err := m.currentEditorIgnores(ctx, editor)
@@ -275,7 +290,7 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 			return err
 		}
 		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
-			return &addedWithoutSharing{identity: save.identity, err: err}
+			return &addedPartly{identity: save.identity, done: "device saved, but sharing was not updated", err: err}
 		}
 		return nil
 	}
@@ -361,17 +376,17 @@ func (m Model) currentEditorIgnores(
 	return patterns.Ignore, err
 }
 
-// addedWithoutSharing is a device that was added while its sharing failed.
-type addedWithoutSharing struct {
+// addedPartly is a folder or device that was added while a later step of the
+// same save failed; done says what landed.
+type addedPartly struct {
 	identity string
+	done     string
 	err      error
 }
 
-func (e *addedWithoutSharing) Error() string {
-	return "device saved, but sharing was not updated: " + e.err.Error()
-}
+func (e *addedPartly) Error() string { return e.done + ": " + e.err.Error() }
 
-func (e *addedWithoutSharing) Unwrap() error { return e.err }
+func (e *addedPartly) Unwrap() error { return e.err }
 
 func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	if m.editor() == nil || msg.generation != m.generation ||
@@ -381,7 +396,7 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	m.editor().saving = false
 	if msg.err != nil {
 		m.editor().err = msg.err
-		if partial := (*addedWithoutSharing)(nil); errors.As(msg.err, &partial) {
+		if partial := (*addedPartly)(nil); errors.As(msg.err, &partial) {
 			// The device exists now: the next save finishes its sharing.
 			m.editor().add, m.editor().id, m.editor().added = false, partial.identity, partial.identity
 		}

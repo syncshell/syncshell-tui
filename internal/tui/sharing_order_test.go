@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -155,5 +156,57 @@ func TestNewFolderGetsTheDefaultIgnoresItShows(t *testing.T) {
 	}
 	if !save.ignoreChanged || !slices.Equal(save.patterns, []string{"*.def"}) {
 		t.Fatalf("new folder ignores: changed %v, patterns %q", save.ignoreChanged, save.patterns)
+	}
+}
+
+// flakyIgnoresClient fails the first ignore write and records folder writes.
+type flakyIgnoresClient struct {
+	defaultIgnoresClient
+	failed bool
+}
+
+func (c *flakyIgnoresClient) ReplaceIgnorePatterns(context.Context, string, []string) error {
+	if !c.failed {
+		c.failed = true
+		c.calls = append(c.calls, "ignores failed")
+		return errors.New("HTTP 500")
+	}
+	c.calls = append(c.calls, "ignores")
+	return nil
+}
+
+func (c *flakyIgnoresClient) ReplaceResource(_ context.Context, kind syncthing.ResourceKind, id string, _ json.RawMessage) error {
+	c.calls = append(c.calls, "replace "+string(kind)+"/"+id)
+	return nil
+}
+
+// A-10: a folder add whose ignore patterns failed stayed paused without them,
+// and saving again said "folder id must be unique".
+func TestHalfSavedFolderAddCanBeFinished(t *testing.T) {
+	t.Parallel()
+	client := &flakyIgnoresClient{defaultIgnoresClient: defaultIgnoresClient{folderAddOrderClient{fakeClient: &fakeClient{}}}}
+	model := New(context.Background(), client, Options{})
+	model.loading = false
+	model, command := model.openResourceEditor(syncthing.ResourceFolder, "", true)
+	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+	setFormField(t, model.editor().form, "id", "half")
+	setFormField(t, model.editor().form, "path", "/data/half")
+	model, command = model.saveEditor()
+	model, _ = model.updateEditorSaved(command().(editorSavedMsg))
+	if model.editor() == nil || model.editor().err == nil ||
+		!strings.Contains(model.editor().err.Error(), "kept paused") {
+		t.Fatalf("first save: %#v", model.editor())
+	}
+	model.snapshot.Config.Folders = append(model.snapshot.Config.Folders, syncthing.Folder{ID: "half"})
+	model, command = model.saveEditor()
+	if command == nil {
+		t.Fatalf("retry refused: %v", model.editor().err)
+	}
+	if result := command().(editorSavedMsg); result.err != nil {
+		t.Fatalf("retry failed: %v", result.err)
+	}
+	want := []string{"add paused=true", "ignores failed", "ignores", "replace folder/half"}
+	if !slices.Equal(client.calls, want) {
+		t.Fatalf("calls %q, want %q", client.calls, want)
 	}
 }
