@@ -759,3 +759,15 @@ func TestNarrowNoticeEnterShowsDetails(t *testing.T) {
 		t.Fatalf("Enter in the details opened %T", m.task)
 	}
 }
+
+// C-13: q during a running restore ended the TUI at once; the files were
+// replaced later and nobody learned whether it worked.
+func TestQuitWaitsForARestore(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.task = &versionsState{folderID: "docs", restoring: true, selection: syncthing.RestoreSelection{}}
+	m, command := m.updateKey(keyPress('q'))
+	if m.quitting || command != nil {
+		t.Fatal("q ended the TUI during a restore")
+	}
+}
