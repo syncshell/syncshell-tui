@@ -427,3 +427,15 @@ func TestNeverSeenDeviceSaysNever(t *testing.T) {
 		t.Error("a real time was shown as never")
 	}
 }
+
+// B-21: the notifications tab offered "[/] filter", which does not exist there.
+func TestNotificationsOfferNoFilter(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	for tab, want := range map[int]bool{notificationsTab: false, conflictsTab: true, overviewTab: true} {
+		m.activeTab = tab
+		if got := strings.Contains(m.footerView(120), "filter"); got != want {
+			t.Errorf("tab %d: filter offered %v, want %v", tab, got, want)
+		}
+	}
+}

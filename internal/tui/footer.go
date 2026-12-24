@@ -53,15 +53,15 @@ func (m Model) footerView(width int) string {
 			footerHint{"q", "quit"},
 		)
 	}
-	return renderFooterHints(m.styles, width,
-		footerHint{"tab/S-tab", "workspaces"},
-		footerHint{"j/k", "select"},
-		footerHint{"/", "filter"},
-		footerHint{"enter", "details"},
-		footerHint{"a", "actions"},
-		footerHint{"?", "help"},
-		footerHint{"q", "quit"},
-	)
+	hints := []footerHint{{"tab/S-tab", "workspaces"}, {"j/k", "select"}}
+	// Only the conflicts tab has a filter; on notifications the letters would
+	// act as commands.
+	if m.activeTab == conflictsTab {
+		hints = append(hints, footerHint{"/", "filter"})
+	}
+	hints = append(hints, footerHint{"enter", "details"}, footerHint{"a", "actions"},
+		footerHint{"?", "help"}, footerHint{"q", "quit"})
+	return renderFooterHints(m.styles, width, hints...)
 }
 
 func (m Model) taskFooterView(width int) string {
