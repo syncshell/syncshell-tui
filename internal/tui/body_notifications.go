@@ -332,6 +332,6 @@ func (m Model) openNoticeMenu() Model {
 	if !ok || len(item.actions) == 0 {
 		return m
 	}
-	m.task = &actionMenu{title: item.title, entries: item.actions}
+	m.task = &actionMenu{title: item.title, entries: item.actions, subject: "notice:" + item.id}
 	return m
 }
