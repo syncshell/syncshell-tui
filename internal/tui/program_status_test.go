@@ -76,7 +76,7 @@ func TestProgramStatusMapping(t *testing.T) {
 		"unreachable": {
 			model: func() Model {
 				model := New(context.Background(), &fakeClient{}, Options{})
-				model.err = errors.New("connection refused")
+				model.linkErr = errors.New("connection refused")
 				return model
 			},
 			want: map[string]string{"state": "error", "msg": "Cannot reach Syncthing"},

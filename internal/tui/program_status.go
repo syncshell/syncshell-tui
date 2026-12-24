@@ -100,7 +100,7 @@ func (m Model) programStatus() programStatus {
 			msg: "Connection settings changed; restart Syncshell TUI to reconnect"}
 	case m.link != linkOnline && !m.updatedAt.IsZero():
 		return failed("Lost the connection to Syncthing")
-	case m.link != linkOnline && m.err != nil:
+	case m.link != linkOnline && m.linkErr != nil:
 		return failed("Cannot reach Syncthing")
 	case m.link != linkOnline:
 		return working("Connecting to Syncthing", -1)
