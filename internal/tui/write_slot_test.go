@@ -593,3 +593,53 @@ func TestNeededItemsTotalFollowsTheFolder(t *testing.T) {
 		t.Fatal("a full page offered no next page")
 	}
 }
+
+// goneVersionClient has no version of report.txt any more; a restore would
+// delete the current file on every device.
+type goneVersionClient struct {
+	*fakeClient
+	restored bool
+}
+
+func (c *goneVersionClient) Versions(context.Context, string) (syncthing.Versions, error) {
+	return syncthing.Versions{"other.txt": {{VersionTime: time.Unix(30, 0)}}}, nil
+}
+
+func (c *goneVersionClient) RestoreVersions(context.Context, string, syncthing.RestoreSelection) (syncthing.RestoreFailures, error) {
+	c.restored = true
+	return nil, nil
+}
+
+// C-10: a pick from a stale list was sent, and Syncthing deleted the file.
+func TestRestoreOfAGoneVersionSendsNothing(t *testing.T) {
+	t.Parallel()
+	client := &goneVersionClient{fakeClient: &fakeClient{}}
+	m := New(context.Background(), client, Options{})
+	m.task = &versionsState{folderID: "docs", requestID: 1,
+		files:     []versionFile{{path: "report.txt", versions: []syncthing.FileVersion{{VersionTime: time.Unix(10, 0)}}}},
+		selection: syncthing.RestoreSelection{"report.txt": time.Unix(10, 0)}}
+	m.beginViewContext()
+	m, command := m.restoreSelectedVersions()
+	m, _ = m.updateVersionsRestored(command().(versionsRestoredMsg))
+	if client.restored {
+		t.Fatal("a version that is gone was sent for restore")
+	}
+	if m.versions().err == nil || len(m.versions().selection) != 0 || m.versions().files[0].path != "other.txt" {
+		t.Fatalf("after the check: err %v, picks %v, files %v", m.versions().err, m.versions().selection, m.versions().files)
+	}
+}
+
+// C-08: a reload that shortened the list left the cursor behind its end, and
+// the next pick crashed the TUI.
+func TestShorterVersionListKeepsTheCursorInside(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.task = &versionsState{folderID: "docs", requestID: 1, selected: 2, selection: syncthing.RestoreSelection{},
+		files: []versionFile{{path: "a"}, {path: "b"}, {path: "zz", versions: []syncthing.FileVersion{{VersionTime: time.Unix(1, 0)}}}}}
+	m, _ = m.updateVersions(versionsMsg{generation: m.generation, requestID: 1,
+		versions: syncthing.Versions{"a": {{VersionTime: time.Unix(2, 0)}}}})
+	if m.versions().selected != 0 {
+		t.Fatalf("cursor at %d in a list of %d", m.versions().selected, len(m.versions().files))
+	}
+	m.cycleVersion(1) // crashed before
+}

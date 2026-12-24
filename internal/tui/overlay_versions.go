@@ -55,6 +55,9 @@ type versionsRestoredMsg struct {
 	requestID  int64
 	failures   syncthing.RestoreFailures
 	err        error
+	// fresh is the folder's versions when a pick was gone; nothing was
+	// restored then.
+	fresh syncthing.Versions
 }
 
 func (m Model) openVersions() (Model, tea.Cmd) {
@@ -102,17 +105,36 @@ func (m Model) updateVersions(msg versionsMsg) (Model, tea.Cmd) {
 	if msg.err != nil {
 		return m, nil
 	}
-	m.versions().files = make([]versionFile, 0, len(msg.versions))
-	for path, versions := range msg.versions {
-		slices.SortFunc(versions, func(left, right syncthing.FileVersion) int {
+	m.applyVersions(msg.versions)
+	return m, nil
+}
+
+// applyVersions shows the folder's current versions. Picks of versions that
+// are gone are dropped, and the cursor stays inside the list.
+func (m *Model) applyVersions(versions syncthing.Versions) {
+	state := m.versions()
+	state.files = make([]versionFile, 0, len(versions))
+	for path, fileVersions := range versions {
+		slices.SortFunc(fileVersions, func(left, right syncthing.FileVersion) int {
 			return right.VersionTime.Compare(left.VersionTime)
 		})
-		m.versions().files = append(m.versions().files, versionFile{path: path, versions: versions})
+		state.files = append(state.files, versionFile{path: path, versions: fileVersions})
 	}
-	slices.SortFunc(m.versions().files, func(left, right versionFile) int {
+	slices.SortFunc(state.files, func(left, right versionFile) int {
 		return cmp.Compare(left.path, right.path)
 	})
-	return m, nil
+	for path, picked := range state.selection {
+		if !versionExists(versions, path, picked) {
+			delete(state.selection, path)
+		}
+	}
+	state.selected = max(0, min(state.selected, len(m.filteredVersionFiles())-1))
+}
+
+func versionExists(versions syncthing.Versions, path string, at time.Time) bool {
+	return slices.ContainsFunc(versions[path], func(version syncthing.FileVersion) bool {
+		return version.VersionTime.Equal(at)
+	})
 }
 
 func (m Model) updateVersionsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
@@ -325,8 +347,26 @@ func (m Model) restoreSelectedVersions() (Model, tea.Cmd) {
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(viewCtx, longOperation)
 		defer cancel()
+		// Restoring a version that is gone deletes the current file on every
+		// device, so the picks are checked against Syncthing first.
+		current, err := m.client.Versions(ctx, state.folderID)
+		if err != nil {
+			return versionsRestoredMsg{generation: m.generation, requestID: requestID, err: err}
+		}
+		var gone []string
+		for path, picked := range selection {
+			if !versionExists(current, path, picked) {
+				gone = append(gone, path)
+			}
+		}
+		if len(gone) > 0 {
+			slices.Sort(gone)
+			return versionsRestoredMsg{generation: m.generation, requestID: requestID, fresh: current,
+				err: fmt.Errorf("nothing was restored: the versions of %s changed; the list shows them as they are now",
+					strings.Join(gone, ", "))}
+		}
 		failures, err := m.client.RestoreVersions(ctx, state.folderID, selection)
-		return versionsRestoredMsg{m.generation, requestID, failures, err}
+		return versionsRestoredMsg{generation: m.generation, requestID: requestID, failures: failures, err: err}
 	}
 }
 
@@ -337,6 +377,9 @@ func (m Model) updateVersionsRestored(msg versionsRestoredMsg) (Model, tea.Cmd) 
 	}
 	m.versions().restoring = false
 	m.versions().err = msg.err
+	if msg.fresh != nil {
+		m.applyVersions(msg.fresh)
+	}
 	if msg.err != nil {
 		return m, nil
 	}

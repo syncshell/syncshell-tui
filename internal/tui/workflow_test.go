@@ -367,6 +367,14 @@ type versionFailureClient struct {
 	failures syncthing.RestoreFailures
 }
 
+// Versions holds the picked versions; a restore checks them first.
+func (c *versionFailureClient) Versions(context.Context, string) (syncthing.Versions, error) {
+	return syncthing.Versions{
+		"ok.txt":     {{VersionTime: time.Unix(10, 0)}},
+		"failed.txt": {{VersionTime: time.Unix(20, 0)}},
+	}, nil
+}
+
 type replaceRecordingClient struct {
 	*fakeClient
 	replaced json.RawMessage
