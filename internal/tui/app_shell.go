@@ -59,12 +59,16 @@ func (m Model) workspaceBody(layout screenLayout) string {
 	}
 }
 
+// startLogo spells SYNCSHELL; its rows have one width, so centering keeps the
+// letters aligned.
+var startLogo = []string{
+	"█▀▀ █ █ █▄ █ ▄▀▀ █▀▀ █ █ █▀▀ █   █  ",
+	"▀▀█  █  █ ▀█ █   ▀▀█ █▀█ █▀  █   █  ",
+	"▀▀▀  ▀  ▀  ▀  ▀▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀",
+}
+
 func (m Model) loadingView(layout screenLayout) string {
-	logo := []string{
-		"█▀▀ █ █ █▄ █ ▄▀▀ █ █ █▀▀ █   █",
-		"▀▀█  █  █ ▀█ █   █▀█ █▀  █   █",
-		"▀▀▀  ▀  ▀  ▀  ▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀",
-	}
+	logo := startLogo
 	if layout.width < 72 || layout.height < 20 {
 		logo = []string{"SYNCSHELL"}
 	}
