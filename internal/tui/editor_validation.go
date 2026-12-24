@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
@@ -83,9 +84,15 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 		return fmt.Errorf("folder path is the default folder path %s; add the folder's own directory to it",
 			editor.defaultPath)
 	}
+	// Spaces at the end are part of a directory's name, so the path is
+	// compared as it was typed.
+	rawPath, _ := folder["path"].(string)
+	if !fullPath(rawPath) {
+		return errors.New("enter the full path of the directory; Syncthing would take this one and never find it")
+	}
 	// Two folders on one directory send each other's files to devices that
 	// were never meant to get them.
-	path := strings.TrimRight(textField(folder, "path"), "/\\")
+	path := strings.TrimRight(rawPath, "/\\")
 	for _, configured := range m.snapshot.Config.Folders {
 		if configured.ID != folderID && strings.TrimRight(configured.Path, "/\\") == path {
 			return fmt.Errorf("%q already syncs this directory", folderName(configured))
@@ -278,6 +285,19 @@ func validateGUI(gui map[string]any) error {
 		return errors.New("GUI port must be between 1024 and 65535")
 	}
 	return nil
+}
+
+// fullPath reports a path that names one directory wherever the daemon runs:
+// from the root, the home ("~"), a drive or a network share.
+func fullPath(value string) bool {
+	switch {
+	case strings.HasPrefix(value, "/"), strings.HasPrefix(value, "~"), strings.HasPrefix(value, `\\`):
+		return true
+	case len(value) >= 3 && value[1] == ':' && (value[2] == '\\' || value[2] == '/') &&
+		unicode.IsLetter(rune(value[0])):
+		return true
+	}
+	return false
 }
 
 func textField(object map[string]any, key string) string {

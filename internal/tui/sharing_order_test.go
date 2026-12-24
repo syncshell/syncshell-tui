@@ -328,3 +328,24 @@ func TestTwoFoldersOnOneDirectoryAreRefused(t *testing.T) {
 		t.Errorf("a different directory was refused: %v", err)
 	}
 }
+
+// B-18 and T11 (from the GUI): a path that is not a full path was accepted,
+// and Syncthing then took it and never found it; spaces at the end are part
+// of a directory's name.
+func TestFolderPathMustBeFull(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	for path, ok := range map[string]bool{
+		"/data/music": true, "~/Music": true, "~": true, `C:\Sync\Music`: true, "D:/Music": true,
+		`\\server\share`: true, "Music": false, "./Music": false, "data/music": false,
+	} {
+		err := model.validateFolderFields(editorState{add: true}, map[string]any{"id": "music", "path": path})
+		if (err == nil) != ok {
+			t.Errorf("path %q: %v", path, err)
+		}
+	}
+	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "own", Label: "Own", Path: "/data/Own"}}
+	if err := model.validateFolderFields(editorState{add: true}, map[string]any{"id": "other", "path": "/data/Own "}); err != nil {
+		t.Errorf("a directory whose name ends in a space was taken for another: %v", err)
+	}
+}
