@@ -147,7 +147,7 @@ func TestConfirmedRestoreKeepsItsCopyAfterARefresh(t *testing.T) {
 	other := conflictdomain.Group{ID: "todo", Root: "/data", Path: "todo.txt",
 		Copies: []conflictdomain.File{conflictCopy("todo.one.txt")}}
 	model := conflictModel(notes, other)
-	model, _ = model.confirmConflictRestore(0, "notes.one.txt")
+	model, _ = model.confirmConflictRestore("notes.one.txt")
 	// Before y, a refresh moves the selection and reorders the copies.
 	model.conflicts.selected = "todo"
 	group := &model.conflicts.groups[0]

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -160,6 +161,9 @@ func (f *fakeClient) Resource(
 				return folder, nil
 			}
 		}
+	}
+	if len(f.resource) == 0 {
+		return nil, &syncthing.Error{Status: http.StatusNotFound}
 	}
 	return append(json.RawMessage(nil), f.resource...), nil
 }

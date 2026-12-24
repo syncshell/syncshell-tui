@@ -72,16 +72,20 @@ var startLogo = []string{
 	"▀▀▀  ▀  ▀  ▀  ▀▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀▀▀",
 }
 
-func (m Model) loadingView(layout screenLayout) string {
+func (m Model) logoLines(layout screenLayout) []string {
 	logo := startLogo
 	if layout.width < 72 || layout.height < 20 {
 		logo = []string{"SYNCSHELL"}
 	}
-	lines := make([]string, 0, len(logo)+4)
+	lines := make([]string, 0, len(logo))
 	for _, line := range logo {
 		lines = append(lines, m.styles.accent.Render(centerCell(line, layout.width)))
 	}
-	lines = append(lines, "",
+	return lines
+}
+
+func (m Model) loadingView(layout screenLayout) string {
+	lines := append(m.logoLines(layout), "",
 		centerCell(m.loadingSpinner.View()+" Loading folders and devices", layout.width),
 		m.styles.muted.Render(centerCell(sanitize(m.client.Endpoint()), layout.width)),
 	)

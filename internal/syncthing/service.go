@@ -119,19 +119,12 @@ func (c *Client) IgnorePending(
 		}
 		return c.DismissPending(ctx, deviceID, folderID)
 	}
-	var config map[string]any
-	if err := c.get(ctx, "config", nil, &config); err != nil {
-		return err
-	}
-	ignored, _ := config["remoteIgnoredDevices"].([]any)
-	entry := map[string]any{
+	if err := c.setIgnoredDevice(ctx, deviceID, map[string]any{
 		"deviceID": deviceID,
 		"name":     name,
 		"address":  address,
 		"time":     time.Now().UTC(),
-	}
-	if err := c.patchConfigValue(ctx, "remoteIgnoredDevices",
-		append(withoutEntry(ignored, "deviceID", deviceID), entry)); err != nil {
+	}); err != nil {
 		return err
 	}
 	return c.DismissPending(ctx, deviceID, "")

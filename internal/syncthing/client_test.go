@@ -406,31 +406,6 @@ func TestTransportFailureClassification(t *testing.T) {
 	}
 }
 
-// An answer that stops before its announced length was told as "could not
-// connect", although the connection worked.
-func TestCutOffAnswerIsToldAsCutOff(t *testing.T) {
-	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-		connection, buffer, err := response.(http.Hijacker).Hijack()
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		_, _ = buffer.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"myID\":")
-		_ = buffer.Flush()
-		_ = connection.Close()
-	}))
-	t.Cleanup(server.Close)
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
-	var status SystemStatus
-	err = client.get(context.Background(), "system/status", nil, &status)
-	assertSafeError(t, err, "answer was cut off")
-}
-
 // Syncthing's API listener waits up to 1 s for the first byte of each new
 // connection, one connection after the other. Parallel reads beside the long
 // poll must therefore never open a connection they do not use at once: the

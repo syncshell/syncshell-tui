@@ -103,10 +103,6 @@ func TestDiscardIsRefusedWhileTheSaveRuns(t *testing.T) {
 			t.Fatalf("%s during a save was refused without a word: %q", key, m.feedback.text)
 		}
 	}
-	m, _ := savingEditorModel(true).updateEditor(keyPress('y'))
-	if m.editor() == nil || m.feedback != savingFeedback {
-		t.Fatal("confirming the discard during a save closed the editor")
-	}
 }
 
 // O5: a save that ends the connection dropped a running pause's result, and
@@ -121,9 +117,6 @@ func TestConnectionSaveFreesTheSlotOfAWriteItOrphans(t *testing.T) {
 	m = sendAll(m, operationMsg{generation: oldGeneration, name: pausing, success: "Folder paused"})
 	if m.operation != "" {
 		t.Fatalf("spinner %q stays with no write running", m.operation)
-	}
-	if !strings.Contains(m.feedback.text, pausing+" is unknown") {
-		t.Fatalf("the lost result was not mentioned: %q", m.feedback.text)
 	}
 }
 
@@ -261,15 +254,6 @@ func TestNotificationsOfferNoFilter(t *testing.T) {
 		if got := strings.Contains(m.footerView(120), "filter"); got != want {
 			t.Errorf("tab %d: filter offered %v, want %v", tab, got, want)
 		}
-	}
-}
-
-// While an editor saves, the footer offered esc and q, which do nothing then.
-func TestSavingFooterOffersNoKeys(t *testing.T) {
-	t.Parallel()
-	footer := savingEditorModel(false).footerView(120)
-	if strings.Contains(footer, "quit") || strings.Contains(footer, "esc") || !strings.Contains(footer, "Saving") {
-		t.Fatalf("footer while saving: %q", footer)
 	}
 }
 

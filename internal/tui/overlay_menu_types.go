@@ -71,13 +71,11 @@ const (
 	actionNoticeDisableCrashReporting
 )
 
-// actionEntry is one menu row. target and index carry the kinds that act on a
-// named resource or a positional conflict copy.
+// actionEntry is one menu row. target names the resource or conflict copy.
 type actionEntry struct {
 	label  string
 	kind   actionKind
 	target string
-	index  int
 }
 
 type actionMenu struct {
@@ -96,6 +94,5 @@ type confirmState struct {
 	kind   actionKind
 	target string
 	path   string // conflict copy to restore, within the target group
-	index  int
 	busy   bool
 }

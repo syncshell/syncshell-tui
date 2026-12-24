@@ -393,10 +393,6 @@ func (m Model) updateEditor(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.editor().discardConfirm {
 		switch message.String() {
 		case "y", "Y":
-			if m.editor().saving {
-				m.feedback = savingFeedback
-				return m, nil
-			}
 			m.closeViewContext()
 			m.task = nil
 		case "n", "N", "esc":

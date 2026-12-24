@@ -56,11 +56,11 @@ func (m Model) openConflictMenu() Model {
 		})
 	}
 	if m.host.Restore && group.Current == nil {
-		for index, file := range group.Copies {
+		for _, file := range group.Copies {
 			if file.Available {
 				entries = append(entries, actionEntry{
 					label: "Restore " + file.Name, kind: actionRestoreConflict,
-					index: index, target: file.Path,
+					target: file.Path,
 				})
 			}
 		}
@@ -148,12 +148,10 @@ func (m Model) restoreConflictAction(groupID, path string) (Model, tea.Cmd) {
 
 // confirmConflictRestore asks before restoring the copy at path. A refresh
 // can reorder the copies, so index is only a hint that must match path.
-func (m Model) confirmConflictRestore(index int, path string) (Model, tea.Cmd) {
-	group, ok := m.selectedConflict()
-	if ok && (index < 0 || index >= len(group.Copies) || group.Copies[index].Path != path) {
-		index = slices.IndexFunc(group.Copies, func(file conflictdomain.File) bool { return file.Path == path })
-	}
-	if !ok || index < 0 || index >= len(group.Copies) {
+func (m Model) confirmConflictRestore(path string) (Model, tea.Cmd) {
+	selected, _ := m.selectedConflict()
+	group, index, ok := m.conflictCopy(selected.ID, path)
+	if !ok {
 		m.err = errors.New("selected conflict copy is no longer available")
 		return m, nil
 	}
@@ -166,7 +164,6 @@ func (m Model) confirmConflictRestore(index int, path string) (Model, tea.Cmd) {
 		kind:   actionRestoreConflict,
 		target: group.ID,
 		path:   file.Path,
-		index:  index,
 	}
 	return m, nil
 }

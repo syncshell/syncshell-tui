@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -55,6 +56,13 @@ type flakyShareClient struct {
 	*fakeClient
 	adds, replaces []string
 	failed         bool
+}
+
+func (c *flakyShareClient) Resource(ctx context.Context, kind syncthing.ResourceKind, id string) (json.RawMessage, error) {
+	if kind == syncthing.ResourceDevice {
+		return nil, &syncthing.Error{Status: http.StatusNotFound} // the device is new
+	}
+	return c.fakeClient.Resource(ctx, kind, id)
 }
 
 func (c *flakyShareClient) AddResource(_ context.Context, kind syncthing.ResourceKind, document json.RawMessage) error {

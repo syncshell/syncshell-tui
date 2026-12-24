@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -216,9 +217,11 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	if editor.add {
 		// Syncthing's add replaces an entry of the same ID: one added
 		// elsewhere meanwhile, or this add itself after its answer was lost.
-		if m.resourceExists(ctx, editor.resourceKind, save.identity) {
+		if _, err := m.client.Resource(ctx, editor.resourceKind, save.identity); err == nil {
 			return fmt.Errorf("%s is in Syncthing already, so nothing was saved; close this form and edit it there",
 				save.identity)
+		} else if !syncthing.IsHTTPStatus(err, http.StatusNotFound) {
+			return err
 		}
 		// A folder can only name a device that exists, so the device comes first.
 		if err := m.client.AddResource(ctx, editor.resourceKind, save.document); err != nil || len(save.shares) == 0 {
@@ -308,22 +311,6 @@ func (m Model) currentEditorIgnores(
 	return patterns.Ignore, err
 }
 
-// resourceExists reports a folder or device that Syncthing has under the ID.
-func (m Model) resourceExists(ctx context.Context, kind syncthing.ResourceKind, identity string) bool {
-	current, err := m.client.Resource(ctx, kind, identity)
-	if err != nil {
-		return false
-	}
-	var now map[string]any
-	if json.Unmarshal(current, &now) != nil {
-		return false
-	}
-	if kind == syncthing.ResourceDevice {
-		return textField(now, "deviceID") == identity
-	}
-	return textField(now, "id") == identity
-}
-
 // savedPartly is a save that wrote part of its changes before a later step
 // failed; done says what landed. Syncthing has no transaction, so the TUI
 // says so, reloads and lets the user go on from what is there now.
@@ -363,14 +350,8 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	}
 	m.feedback = footerNote{text: "Configuration saved", role: roleSuccess}
 	if msg.reconnect {
-		text := "Connection settings saved; update any credential file and restart the TUI"
-		// The new generation drops every result still on its way, so a write
-		// running beside the save can never free the slot itself.
-		if m.operation != "" {
-			text += "; the result of " + m.operation + " is unknown"
-			m.operation = ""
-		}
-		m.feedback = footerNote{text: text, role: roleWarning}
+		m.feedback = footerNote{text: "Connection settings saved; update any credential file and restart the TUI", role: roleWarning}
+		m.operation = "" // the new generation drops its result
 		m.link = linkReconnect
 		m.generation++
 		return m, nil

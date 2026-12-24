@@ -119,14 +119,7 @@ func (m Model) updateFirstStart(message tea.Msg) (Model, tea.Cmd, bool) {
 }
 
 func (m Model) firstStartView(layout screenLayout) string {
-	logo := startLogo
-	if layout.width < 72 || layout.height < 20 {
-		logo = []string{"SYNCSHELL"}
-	}
-	lines := make([]string, 0, len(logo)+8)
-	for _, line := range logo {
-		lines = append(lines, m.styles.accent.Render(centerCell(line, layout.width)))
-	}
+	lines := m.logoLines(layout)
 	headline, headlineStyle := firstStartNeverRan, m.styles.warning.Bold(true)
 	// The explainer is read, not a hint, so it takes the normal text color.
 	detail, detailStyle := firstStartExplainer, m.styles.text

@@ -16,7 +16,6 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 )
 
@@ -217,12 +216,6 @@ func normalizeEndpoint(value string, tlsEnabled bool) (normalizedEndpoint, error
 	if err != nil {
 		return normalizedEndpoint{}, failure("endpoint",
 			"Syncthing GUI address is invalid", err)
-	}
-	// SplitHostPort accepts any text after the colon; the file may come from
-	// anywhere.
-	if number, err := strconv.Atoi(port); err != nil || number < 1 || number > 65535 {
-		return normalizedEndpoint{}, failure("endpoint",
-			"Syncthing GUI address has an invalid port", err)
 	}
 	host = normalizeHost(host)
 	scheme := "http"
