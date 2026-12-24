@@ -718,3 +718,25 @@ func TestDeletedItemsSayDeleted(t *testing.T) {
 		t.Fatalf("view:\n%s", view)
 	}
 }
+
+// A-02: with slow reads, "Folder resumed" was followed by a read that had
+// started before the write; the list said PAUSED again, and the next p sent
+// "resume" once more.
+func TestPauseIsNotUndoneByAnOlderRead(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.link = linkOnline
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Paused: true}}
+	old := m.snapshot
+	m.loading = true // a read is in flight, started before the write
+	m.operation = "resuming folder docs"
+	m, _ = m.updateOperation(operationMsg{generation: m.generation, name: m.operation, success: "Folder resumed",
+		settle: func(snapshot *syncthing.Snapshot) { snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}} }})
+	if m.snapshot.Config.Folders[0].Paused {
+		t.Fatal("the folder still looks paused after it was resumed")
+	}
+	m, _ = m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID, snapshot: old})
+	if m.snapshot.Config.Folders[0].Paused {
+		t.Fatal("a read from before the write showed the folder paused again")
+	}
+}

@@ -52,6 +52,9 @@ type operationMsg struct {
 	success    string
 	lifecycle  string // restart or shutdown when the daemon itself was asked
 	err        error
+	// settle puts a successful write into the snapshot until a read after
+	// it arrives.
+	settle func(*syncthing.Snapshot)
 }
 
 type reconcileMsg struct {
@@ -104,6 +107,7 @@ func pauseCmd(
 	noun string,
 	paused bool,
 	apply func(context.Context) error,
+	settle func(*syncthing.Snapshot),
 ) tea.Cmd {
 	return func() tea.Msg {
 		verb := "resumed"
@@ -115,6 +119,7 @@ func pauseCmd(
 			name:       name,
 			success:    noun + " " + verb,
 			err:        apply(ctx),
+			settle:     settle,
 		}
 	}
 }

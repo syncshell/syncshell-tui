@@ -43,6 +43,9 @@ const (
 
 // Model is the single owner of application and presentation state.
 type Model struct {
+	// staleRead marks the read in flight as started before a write.
+	staleRead bool
+
 	// ctx is stored because tea.Model methods take no context, and every command
 	// must stop with the program. Commands derive their own deadlines from it.
 	ctx        context.Context
@@ -305,6 +308,11 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	if m.feedback.text == refreshingFeedback {
 		m.feedback = footerNote{}
 	}
+	if msg.err == nil && m.staleRead {
+		m.staleRead, m.dirty = false, false
+		return m.startHydration()
+	}
+	m.staleRead = false
 	if msg.err != nil {
 		m.link = linkDown
 		m.linkErr = msg.err
@@ -437,6 +445,11 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 	}
 	m.feedback = footerNote{text: msg.success, role: roleSuccess}
 	m.err = nil
+	if msg.settle != nil {
+		msg.settle(&m.snapshot)
+	}
+	// A read that started before this write would show the old state.
+	m.staleRead = m.staleRead || m.loading
 	return m.startHydration()
 }
 
@@ -492,6 +505,14 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		return m, pauseCmd(m.ctx, m.generation, m.operation, "Folder", paused,
 			func(ctx context.Context) error {
 				return m.client.SetFolderPaused(ctx, folder.ID, paused)
+			},
+			func(snapshot *syncthing.Snapshot) {
+				snapshot.Config.Folders = slices.Clone(snapshot.Config.Folders)
+				for index := range snapshot.Config.Folders {
+					if snapshot.Config.Folders[index].ID == folder.ID {
+						snapshot.Config.Folders[index].Paused = paused
+					}
+				}
 			})
 	}
 	device, ok := m.selectedDevice()
@@ -503,6 +524,14 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 	return m, pauseCmd(m.ctx, m.generation, m.operation, "Device", paused,
 		func(ctx context.Context) error {
 			return m.client.SetDevicePaused(ctx, device.DeviceID, paused)
+		},
+		func(snapshot *syncthing.Snapshot) {
+			snapshot.Config.Devices = slices.Clone(snapshot.Config.Devices)
+			for index := range snapshot.Config.Devices {
+				if snapshot.Config.Devices[index].DeviceID == device.DeviceID {
+					snapshot.Config.Devices[index].Paused = paused
+				}
+			}
 		})
 }
 
