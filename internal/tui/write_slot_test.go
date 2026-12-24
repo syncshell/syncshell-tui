@@ -803,3 +803,27 @@ func TestUncheckedFoldersAreNamed(t *testing.T) {
 		t.Fatalf("view:\n%s", view)
 	}
 }
+
+// C-16: a check for local actions that failed once (HTTP 500) held for the
+// whole session; r and S reloaded the list but kept the old reason.
+func TestFailedLocalCheckIsRepeatedOnReload(t *testing.T) {
+	t.Parallel()
+	m := New(context.Background(), &fakeClient{}, Options{})
+	m.updatedAt = time.Now()
+	m.hostCheckStarted = true
+	m.host.Reason = "Syncthing returned HTTP 500"
+	_, command := m.loadConflicts("")
+	batch, ok := command().(tea.BatchMsg)
+	if !ok {
+		t.Fatal("the reload asked nothing besides the list")
+	}
+	for _, part := range batch {
+		if part == nil {
+			continue
+		}
+		if _, ok := part().(hostVerifiedMsg); ok {
+			return
+		}
+	}
+	t.Fatal("the failed check was not repeated")
+}
