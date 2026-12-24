@@ -23,8 +23,34 @@ func (c *Client) ConfigDocument(ctx context.Context) (json.RawMessage, error) {
 }
 
 // PatchConfig replaces only the given top-level configuration keys.
+//
+// Syncthing has no PATCH for the whole configuration (only GET and PUT), so
+// this reads it, replaces the given top-level keys and writes it back.
 func (c *Client) PatchConfig(ctx context.Context, fields map[string]json.RawMessage) error {
-	return c.patch(ctx, "config", fields, nil)
+	var config map[string]json.RawMessage
+	if err := c.get(ctx, "config", nil, &config); err != nil {
+		return err
+	}
+	if config == nil {
+		return failure("config", "Syncthing configuration is invalid", nil)
+	}
+	for key, value := range fields {
+		config[key] = value
+	}
+	document, err := json.Marshal(config)
+	if err != nil {
+		return err
+	}
+	return c.rawRequest(ctx, http.MethodPut, "config", nil, document, nil)
+}
+
+// patchConfigValue replaces one top-level configuration key.
+func (c *Client) patchConfigValue(ctx context.Context, key string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	return c.PatchConfig(ctx, map[string]json.RawMessage{key: raw})
 }
 
 // PatchResource writes only the given fields of one folder or device.
@@ -318,7 +344,7 @@ func (c *Client) UnignoreDevice(ctx context.Context, deviceID string) error {
 	remaining := slices.DeleteFunc(config.RemoteIgnoredDevices, func(device IgnoredDevice) bool {
 		return device.DeviceID == deviceID
 	})
-	return c.patch(ctx, "config", map[string]any{"remoteIgnoredDevices": remaining}, nil)
+	return c.patchConfigValue(ctx, "remoteIgnoredDevices", remaining)
 }
 
 // UnignoreFolder removes one offered folder from a peer's ignore set.

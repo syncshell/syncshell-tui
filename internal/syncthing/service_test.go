@@ -104,12 +104,15 @@ func TestIgnorePendingDevicePreservesOtherIgnoredDevices(t *testing.T) {
 				t.Errorf("config path = %q", request.URL.Path)
 			}
 			io.WriteString(response,
-				`{"remoteIgnoredDevices":[{"deviceID":"OTHER","name":"Other"}]}`)
+				`{"version":37,"remoteIgnoredDevices":[{"deviceID":"OTHER","name":"Other"}]}`)
 		case http.MethodPatch:
+			// As Syncthing: the whole configuration has no PATCH.
+			response.WriteHeader(http.StatusMethodNotAllowed)
+		case http.MethodPut:
 			var config map[string]any
 			_ = json.NewDecoder(request.Body).Decode(&config)
 			written <- config
-			response.WriteHeader(http.StatusNoContent)
+			response.WriteHeader(http.StatusOK)
 		case http.MethodDelete:
 			if request.URL.Path != "/rest/cluster/pending/devices" {
 				t.Errorf("dismiss path = %q", request.URL.Path)
@@ -124,7 +127,11 @@ func TestIgnorePendingDevicePreservesOtherIgnoredDevices(t *testing.T) {
 		"Remote", "tcp://remote", ""); err != nil {
 		t.Fatal(err)
 	}
-	ignored, _ := (<-written)["remoteIgnoredDevices"].([]any)
+	config := <-written
+	if config["version"] != float64(37) {
+		t.Fatalf("the rest of the configuration was not kept: %#v", config)
+	}
+	ignored, _ := config["remoteIgnoredDevices"].([]any)
 	if len(ignored) != 2 || ignored[0].(map[string]any)["deviceID"] != "OTHER" ||
 		ignored[1].(map[string]any)["deviceID"] != "REMOTE" {
 		t.Fatalf("ignored devices = %#v", ignored)

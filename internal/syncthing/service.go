@@ -130,9 +130,8 @@ func (c *Client) IgnorePending(
 		"address":  address,
 		"time":     time.Now().UTC(),
 	}
-	if err := c.patch(ctx, "config", map[string]any{
-		"remoteIgnoredDevices": append(withoutEntry(ignored, "deviceID", deviceID), entry),
-	}, nil); err != nil {
+	if err := c.patchConfigValue(ctx, "remoteIgnoredDevices",
+		append(withoutEntry(ignored, "deviceID", deviceID), entry)); err != nil {
 		return err
 	}
 	return c.DismissPending(ctx, deviceID, "")
