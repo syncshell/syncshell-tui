@@ -537,3 +537,17 @@ func TestNeverSeenDeviceSaysNever(t *testing.T) {
 		t.Errorf("status %q", got)
 	}
 }
+
+// Before the first load no folders are known; the conflicts tab opened then
+// said "No sync conflicts found" for good.
+func TestConflictsTabWaitsForTheFirstLoad(t *testing.T) {
+	t.Parallel()
+	m := New(context.Background(), &fakeClient{}, Options{})
+	if m, _ = m.updateKey(keyPress('2')); m.activeTab != overviewTab || m.conflicts.loading {
+		t.Fatalf("tab %d, conflicts loading %v", m.activeTab, m.conflicts.loading)
+	}
+	m.updatedAt = time.Now()
+	if m, _ = m.updateKey(keyPress('2')); m.activeTab != conflictsTab || !m.conflicts.loading {
+		t.Fatalf("after the first load: tab %d, conflicts loading %v", m.activeTab, m.conflicts.loading)
+	}
+}

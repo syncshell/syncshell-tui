@@ -392,6 +392,7 @@ func TestOverviewMasterStatesLeaveDividerPadding(t *testing.T) {
 func TestTabCyclesMainWorkspaces(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
+	model.updatedAt = time.Now()
 	model.loading = false
 	updated, _ := model.updateKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
 	model = updated

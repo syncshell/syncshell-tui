@@ -278,6 +278,7 @@ func TestNavigationRemainsResponsiveDuringFolderMutation(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{}
 	model := New(context.Background(), client, Options{})
+	model.updatedAt = time.Now()
 	model.loading = false
 	model.link = linkOnline
 	model.folderID = "folder"

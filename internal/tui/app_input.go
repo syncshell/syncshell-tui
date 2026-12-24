@@ -214,6 +214,9 @@ func (m Model) updateOverviewKey(key tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 }
 
 func (m Model) selectTab(tab int) (Model, tea.Cmd) {
+	if m.updatedAt.IsZero() {
+		return m, nil // no tabs on screen yet, and no folders to search
+	}
 	if m.activeTab == conflictsTab && tab != conflictsTab && m.conflicts.loading {
 		m.closeViewContext()
 		m.conflicts.loading = false

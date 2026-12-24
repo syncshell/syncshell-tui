@@ -594,6 +594,7 @@ func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 func TestLeavingConflictTabCancelsTabWork(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
+	model.updatedAt = time.Now()
 	model.loading = false
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "folder"}}
 	updated, command := model.selectTab(conflictsTab)
