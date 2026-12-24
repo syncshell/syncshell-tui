@@ -504,3 +504,21 @@ func TestScanOfAPausedFolderSaysWhy(t *testing.T) {
 		t.Fatalf("operation %q, feedback %q", m.operation, m.feedback.text)
 	}
 }
+
+// B-11: "Edit folder sharing: ..." opened the folder form on "General".
+func TestEditFolderSharingOpensTheSharingTab(t *testing.T) {
+	t.Parallel()
+	m := New(context.Background(), &fakeClient{
+		resource: json.RawMessage(`{"id":"docs","label":"docs","path":"/data/docs","devices":[]}`),
+	}, Options{})
+	m.loading = false
+	m, command := m.dispatchAction(actionEntry{kind: actionEditFolderSharing, target: "docs"})
+	m, _ = m.updateEditorLoaded(command().(editorLoadedMsg))
+	form := m.editor().form
+	if form == nil {
+		t.Fatalf("no form: %v", m.editor().err)
+	}
+	if name := form.tabs[form.tab].name; name != "Sharing" {
+		t.Fatalf("opened on tab %q", name)
+	}
+}

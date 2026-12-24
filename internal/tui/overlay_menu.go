@@ -204,7 +204,9 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionAddDevice:
 		return m.openResourceEditor(syncthing.ResourceDevice, "", true)
 	case actionEditFolderSharing:
-		return m.openResourceEditor(syncthing.ResourceFolder, entry.target, false)
+		updated, command := m.openResourceEditor(syncthing.ResourceFolder, entry.target, false)
+		updated.editor().initialTab = "Sharing"
+		return updated, command
 	case actionSettingsLDAP:
 		return m.openSectionEditor(syncthing.SectionLDAP)
 	case actionDefaultFolder:
