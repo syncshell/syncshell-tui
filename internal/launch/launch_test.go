@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeStarter records commands instead of running them: the real systemctl
@@ -19,6 +20,7 @@ type fakeStarter struct {
 	spawned  []string
 	missing  []string // programs not in PATH
 	failing  map[string]string
+	exitsNow bool // the spawned Syncthing ends at once
 }
 
 func (f *fakeStarter) starter() Starter {
@@ -37,10 +39,15 @@ func (f *fakeStarter) starter() Starter {
 			}
 			return nil, nil
 		},
-		Spawn: func(name string, args ...string) error {
+		Spawn: func(name string, args ...string) (<-chan error, error) {
 			f.spawned = append(f.spawned, strings.Join(append([]string{name}, args...), " "))
-			return nil
+			exited := make(chan error, 1)
+			if f.exitsNow {
+				exited <- errors.New("exit status 1")
+			}
+			return exited, nil
 		},
+		Settle: 20 * time.Millisecond,
 	}
 }
 
@@ -56,7 +63,8 @@ func TestStartUsesTheUserUnitWithoutEnablingIt(t *testing.T) {
 	if err := fake.starter().Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"systemctl --user cat syncthing.service", "systemctl --user start syncthing.service"}
+	want := []string{"systemctl --user cat syncthing.service", "systemctl --user start syncthing.service",
+		"systemctl --user is-active syncthing.service"}
 	if !slices.Equal(fake.commands, want) || len(fake.spawned) != 0 {
 		t.Fatalf("commands %q, spawned %q", fake.commands, fake.spawned)
 	}
@@ -82,8 +90,21 @@ func TestStartReportsWhyTheUnitDidNotStart(t *testing.T) {
 		"systemctl --user start syncthing.service": "Job for syncthing.service failed.\nUnit syncthing.service is masked.",
 	}}
 	err := fake.starter().Start(context.Background())
-	if err == nil || err.Error() != "Unit syncthing.service is masked." {
-		t.Fatalf("reason = %v", err)
+	if err == nil || err.Error() != "Job for syncthing.service failed." {
+		t.Fatalf("reason = %v, want the first line systemctl gives", err)
+	}
+}
+
+func TestStartSaysWhenSyncthingStoppedRightAway(t *testing.T) {
+	skipOffLinux(t)
+	unit := &fakeStarter{failing: map[string]string{"systemctl --user is-active syncthing.service": "failed"}}
+	served := &fakeStarter{exitsNow: true,
+		failing: map[string]string{"systemctl --user cat syncthing.service": "No files found"}}
+	for name, fake := range map[string]*fakeStarter{"unit": unit, "serve": served} {
+		if err := fake.starter().Start(context.Background()); !errors.Is(err, ErrStoppedAtOnce) ||
+			err.Error() != "It stopped right away." {
+			t.Errorf("%s: reason = %v", name, err)
+		}
 	}
 }
 

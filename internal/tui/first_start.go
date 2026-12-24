@@ -37,7 +37,7 @@ const (
 	firstStartButton     = "Start Syncthing"
 	firstStartWaitLimit  = 30 * time.Second
 	firstStartProbeEvery = time.Second
-	firstStartNoConfig   = "no configuration appeared within 30 seconds"
+	firstStartTimedOut   = "It did not answer in time."
 )
 
 type firstStartPhase int
@@ -114,7 +114,7 @@ func (m Model) updateFirstStart(message tea.Msg) (Model, tea.Cmd, bool) {
 			return model, tea.Batch(command, model.loadingSpinner.Tick), true
 		}
 		if time.Now().After(first.deadline) {
-			first.phase, first.reason = firstStartError, firstStartNoConfig
+			first.phase, first.reason = firstStartError, firstStartTimedOut
 			return m, nil, true
 		}
 		return m, m.probeFirstStart(), true

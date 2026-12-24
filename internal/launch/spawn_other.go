@@ -7,10 +7,12 @@ package launch
 
 import "os/exec"
 
-func spawn(name string, args ...string) error {
+func spawn(name string, args ...string) (<-chan error, error) {
 	command := exec.Command(name, args...)
 	if err := command.Start(); err != nil {
-		return err
+		return nil, err
 	}
-	return command.Process.Release()
+	exited := make(chan error, 1)
+	go func() { exited <- command.Wait() }()
+	return exited, nil
 }

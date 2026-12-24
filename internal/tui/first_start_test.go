@@ -169,7 +169,7 @@ func TestFirstStartGivesUpAfterThirtySeconds(t *testing.T) {
 	m.first.deadline = time.Now().Add(-time.Second)
 	next, _ := m.Update(firstStartFoundMsg{err: errors.New("not yet")})
 	m = next.(Model)
-	if m.first.phase != firstStartError || !strings.Contains(screen(m), firstStartNoConfig) {
+	if m.first.phase != firstStartError || !strings.Contains(screen(m), firstStartTimedOut) {
 		t.Fatalf("after 30 s:\n%s", screen(m))
 	}
 }

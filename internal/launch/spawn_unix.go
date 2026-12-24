@@ -11,12 +11,14 @@ import (
 )
 
 // spawn starts a command in its own session, so closing the terminal does not
-// stop it.
-func spawn(name string, args ...string) error {
+// stop it. Waiting on it only reaps it; it does not tie it to the TUI.
+func spawn(name string, args ...string) (<-chan error, error) {
 	command := exec.Command(name, args...)
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := command.Start(); err != nil {
-		return err
+		return nil, err
 	}
-	return command.Process.Release()
+	exited := make(chan error, 1)
+	go func() { exited <- command.Wait() }()
+	return exited, nil
 }
