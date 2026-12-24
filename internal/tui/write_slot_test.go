@@ -448,3 +448,15 @@ func TestSavingFooterOffersNoKeys(t *testing.T) {
 		t.Fatalf("footer while saving: %q", footer)
 	}
 }
+
+// B-05: "Discard unsaved changes?" showed the form's keys, which do nothing there.
+func TestDiscardQuestionShowsItsOwnKeys(t *testing.T) {
+	t.Parallel()
+	m := savingEditorModel(true)
+	m.editor().saving = false
+	footer := m.footerView(120)
+	if !strings.Contains(footer, "discard") || !strings.Contains(footer, "keep editing") ||
+		strings.Contains(footer, "ctrl-s") || strings.Contains(footer, "tabs") {
+		t.Fatalf("footer during the discard question: %q", footer)
+	}
+}
