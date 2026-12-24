@@ -17,6 +17,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -222,6 +223,14 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateEvents(msg)
 	case operationMsg:
 		return m.updateOperation(msg)
+	case scanAcceptedMsg:
+		updated, command := m.updateOperation(msg.result)
+		return updated, tea.Batch(command, waitLateScan(msg.result.generation, msg.late))
+	case lateScanMsg:
+		if msg.generation == m.generation && msg.err != nil && !errors.Is(msg.err, context.Canceled) {
+			m.err = fmt.Errorf("folder scan failed: %w", msg.err)
+		}
+		return m, nil
 	case conflictsMsg:
 		return m.updateConflicts(msg)
 	case editorLoadedMsg:

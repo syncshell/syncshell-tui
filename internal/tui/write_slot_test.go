@@ -364,3 +364,50 @@ func TestKeysWaitWhileTheTerminalIsTooSmall(t *testing.T) {
 		t.Fatal("q did not quit in a small terminal")
 	}
 }
+
+// A-07: a scan that failed after the 3 s answer wait was never reported.
+func TestScanFailureAfterTheWaitIsTold(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('s'))
+	if m.operation != "folder scan" {
+		t.Fatalf("s did not start a scan: %q", m.operation)
+	}
+	late := make(chan error, 1)
+	next, command := m.update(scanAcceptedMsg{
+		result: operationMsg{generation: m.generation, name: "folder scan", success: "Folder scan requested"},
+		late:   late,
+	})
+	if next.operation != "" || command == nil {
+		t.Fatalf("accepted scan: operation %q, command %v", next.operation, command)
+	}
+	late <- errors.New("folder marker missing")
+	var lateMsg tea.Msg
+	for _, message := range flattenBatch(command) {
+		if found, ok := message.(lateScanMsg); ok {
+			lateMsg = found
+		}
+	}
+	if lateMsg == nil {
+		t.Fatal("nothing waits for the scan's late answer")
+	}
+	next = sendAll(next, lateMsg)
+	if next.err == nil || !strings.Contains(next.err.Error(), "folder marker missing") {
+		t.Fatalf("late failure not shown: %v", next.err)
+	}
+}
+
+// flattenBatch runs a command tree and returns the messages it yields.
+func flattenBatch(command tea.Cmd) []tea.Msg {
+	if command == nil {
+		return nil
+	}
+	message := command()
+	if batch, ok := message.(tea.BatchMsg); ok {
+		var all []tea.Msg
+		for _, child := range batch {
+			all = append(all, flattenBatch(child)...)
+		}
+		return all
+	}
+	return []tea.Msg{message}
+}

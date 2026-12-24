@@ -126,13 +126,29 @@ func scanCmd(ctx context.Context, client Client, generation int64, folderID stri
 		success = "Scan of all folders requested"
 	}
 	return func() tea.Msg {
-		return operationMsg{
-			generation: generation,
-			name:       "folder scan",
-			success:    success,
-			err:        requestScan(ctx, client, folderID),
+		late, err := requestScan(ctx, client, folderID)
+		result := operationMsg{generation: generation, name: "folder scan", success: success, err: err}
+		if late == nil {
+			return result
 		}
+		return scanAcceptedMsg{result: result, late: late}
 	}
+}
+
+// scanAcceptedMsg is a scan still running after scanAnswerWait; late gets its
+// answer, so a failure that comes later is still told.
+type scanAcceptedMsg struct {
+	result operationMsg
+	late   <-chan error
+}
+
+type lateScanMsg struct {
+	generation int64
+	err        error
+}
+
+func waitLateScan(generation int64, late <-chan error) tea.Cmd {
+	return func() tea.Msg { return lateScanMsg{generation: generation, err: <-late} }
 }
 
 // scanAnswerWait is how long a scan request may take to fail. Syncthing answers
@@ -141,8 +157,9 @@ func scanCmd(ctx context.Context, client Client, generation int64, folderID stri
 const scanAnswerWait = 3 * time.Second
 
 // requestScan returns early errors, such as an unknown folder, and otherwise
-// leaves the request running so the scan never holds the operation slot.
-func requestScan(ctx context.Context, client Client, folderID string) error {
+// leaves the request running so the scan never holds the operation slot; late
+// then gets its answer.
+func requestScan(ctx context.Context, client Client, folderID string) (late <-chan error, err error) {
 	done := make(chan error, 1)
 	go func() {
 		requestCtx, cancel := context.WithTimeout(ctx, longOperation)
@@ -151,8 +168,8 @@ func requestScan(ctx context.Context, client Client, folderID string) error {
 	}()
 	select {
 	case err := <-done:
-		return err
+		return nil, err
 	case <-time.After(scanAnswerWait):
-		return nil
+		return done, nil
 	}
 }
