@@ -291,6 +291,12 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 		return m.client.PatchSection(ctx, editor.section, fields)
 	}
 	if editor.add {
+		// Syncthing's add replaces one of the same ID, which somebody may have
+		// added meanwhile; the app's picture of Syncthing can be a second old.
+		if m.resourceExists(ctx, editor.resourceKind, save.identity) {
+			return fmt.Errorf("%s was added meanwhile elsewhere, so nothing was saved; close this form and edit it there",
+				save.identity)
+		}
 		// A folder can only name a device that exists, so the device comes first.
 		err := m.client.AddResource(ctx, editor.resourceKind, save.document)
 		if err != nil && m.addLanded(ctx, save) {
@@ -425,6 +431,22 @@ func (m Model) addLanded(ctx context.Context, save editorSave) bool {
 		return textField(now, "deviceID") == save.identity
 	}
 	return false
+}
+
+// resourceExists reports a folder or device that Syncthing has under the ID.
+func (m Model) resourceExists(ctx context.Context, kind syncthing.ResourceKind, identity string) bool {
+	current, err := m.client.Resource(ctx, kind, identity)
+	if err != nil {
+		return false
+	}
+	var now map[string]any
+	if json.Unmarshal(current, &now) != nil {
+		return false
+	}
+	if kind == syncthing.ResourceDevice {
+		return textField(now, "deviceID") == identity
+	}
+	return textField(now, "id") == identity
 }
 
 // addedPartly is a folder or device that was added while a later step of the

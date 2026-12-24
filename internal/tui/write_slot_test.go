@@ -663,3 +663,27 @@ func TestRestoreQuestionNamesHiddenPicks(t *testing.T) {
 		t.Fatalf("question:\n%s", view)
 	}
 }
+
+// B-14: a device added elsewhere while the add form was open was replaced
+// by the form's defaults; Syncthing's add overwrites one of the same ID.
+func TestAddDoesNotReplaceOneAddedMeanwhile(t *testing.T) {
+	t.Parallel()
+	client := &countingAddClient{fakeClient: &fakeClient{
+		resource: json.RawMessage(`{"deviceID":"NEW-DESKTOP","name":"added-outside","maxSendKbps":5}`)}}
+	m := New(context.Background(), client, Options{})
+	save := editorSave{identity: "NEW-DESKTOP", document: json.RawMessage(`{"deviceID":"NEW-DESKTOP","name":"new-desktop"}`),
+		editor: editorState{add: true, resourceKind: syncthing.ResourceDevice}}
+	if err := m.writeEditorDocument(context.Background(), save); err == nil || client.added > 0 {
+		t.Fatalf("err %v, adds %d", err, client.added)
+	}
+}
+
+type countingAddClient struct {
+	*fakeClient
+	added int
+}
+
+func (c *countingAddClient) AddResource(context.Context, syncthing.ResourceKind, json.RawMessage) error {
+	c.added++
+	return nil
+}

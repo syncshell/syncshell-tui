@@ -285,7 +285,7 @@ func (c *lostAnswerClient) AddResource(_ context.Context, _ syncthing.ResourceKi
 }
 
 func (c *lostAnswerClient) Resource(_ context.Context, _ syncthing.ResourceKind, id string) (json.RawMessage, error) {
-	if !c.landed {
+	if !c.landed || !slices.Contains(c.calls, "add") {
 		return nil, errors.New("Syncthing returned HTTP 404")
 	}
 	return json.RawMessage(`{"id":"` + id + `","path":"/data/twice"}`), nil
