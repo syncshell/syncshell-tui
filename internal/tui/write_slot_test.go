@@ -571,3 +571,25 @@ func TestFolderPausedOnThePeerDoesNotKeepItSyncing(t *testing.T) {
 		t.Fatalf("completion %.0f with only a folder paused on the peer behind", completion)
 	}
 }
+
+// A-20: the out of sync list kept the count from when it was opened ("1 total"
+// above three items) and stopped paging there.
+func TestNeededItemsTotalFollowsTheFolder(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", NeedTotalItems: 1}}
+	m.task = &itemsState{kind: syncthing.ItemsNeeded, folderIDs: []string{"docs"}, page: 1, perPage: 5,
+		requestID: 1, total: 1, totals: map[string]int{"docs": 1}}
+	m.snapshot.FolderStatus["docs"] = syncthing.FolderStatus{State: "idle", NeedTotalItems: 3}
+	items := []syncthing.FileItem{{Name: "one.txt"}, {Name: "two.txt"}, {Name: "three.txt"}}
+	m, _ = m.updateItems(itemsMsg{generation: m.generation, requestID: 1, page: syncthing.ItemPage{Rest: items}})
+	if m.items().total != 3 {
+		t.Fatalf("total %d above %d items", m.items().total, len(m.items().items))
+	}
+	// A full page has a next one, whatever the count said.
+	m.items().items = make([]syncthing.FileItem, 5)
+	m.items().total = 5
+	if next, _ := m.updateItemsKey(keyPress('l')); next.items().page != 2 {
+		t.Fatal("a full page offered no next page")
+	}
+}

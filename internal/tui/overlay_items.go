@@ -47,16 +47,7 @@ func (m Model) openFolderItems(kind syncthing.ItemKind) (Model, tea.Cmd) {
 		syncthing.ItemsFailed:       "Failed items",
 		syncthing.ItemsLocalChanges: "Locally changed items",
 	}
-	status := m.snapshot.FolderStatus[folder.ID]
-	total := 0
-	switch kind {
-	case syncthing.ItemsNeeded:
-		total = status.NeedTotalItems
-	case syncthing.ItemsFailed:
-		total = max(status.Errors, status.PullErrors)
-	case syncthing.ItemsLocalChanges:
-		total = status.ReceiveOnlyTotalItems
-	}
+	total := m.statusItemsTotal(kind, folder.ID)
 	m.task = &itemsState{
 		kind:      kind,
 		title:     titles[kind],
@@ -120,6 +111,20 @@ func (m Model) loadItemsCmd() tea.Cmd {
 	}
 }
 
+// statusItemsTotal is the folder status's count of the listed kind of items.
+func (m Model) statusItemsTotal(kind syncthing.ItemKind, folderID string) int {
+	status := m.snapshot.FolderStatus[folderID]
+	switch kind {
+	case syncthing.ItemsNeeded:
+		return status.NeedTotalItems
+	case syncthing.ItemsFailed:
+		return max(status.Errors, status.PullErrors)
+	case syncthing.ItemsLocalChanges:
+		return status.ReceiveOnlyTotalItems
+	}
+	return 0
+}
+
 func (m Model) updateItems(msg itemsMsg) (Model, tea.Cmd) {
 	if m.items() == nil || msg.generation != m.generation ||
 		msg.requestID != m.items().requestID {
@@ -129,10 +134,20 @@ func (m Model) updateItems(msg itemsMsg) (Model, tea.Cmd) {
 	m.items().err = msg.err
 	if msg.err == nil {
 		m.items().items = msg.page.Items(m.items().kind)
-		if msg.page.Total > 0 {
-			m.items().total = msg.page.Total
-			m.items().totals[m.items().folderIDs[m.items().folderIndex]] = msg.page.Total
+		state := m.items()
+		folderID := state.folderIDs[state.folderIndex]
+		total := msg.page.Total
+		if total == 0 {
+			// The needed items carry no count: take what the pages showed and
+			// what the folder's current status says, not the count at opening.
+			seen := (state.page-1)*state.perPage + len(state.items)
+			known := m.statusItemsTotal(state.kind, folderID)
+			if state.kind == syncthing.ItemsRemoteNeeded {
+				known = state.totals[folderID] // from the device's completion
+			}
+			total = max(seen, known)
 		}
+		state.total, state.totals[folderID] = total, total
 		if m.items().selected >= len(m.items().items) {
 			m.items().selected = max(0, len(m.items().items)-1)
 		}
@@ -155,7 +170,7 @@ func (m Model) updateItemsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m.reloadItems()
 		}
 	case "right", "l", "pgdown":
-		if !m.items().loading && (m.items().total == 0 ||
+		if !m.items().loading && (m.items().total == 0 || len(m.items().items) >= m.items().perPage ||
 			m.items().page*m.items().perPage < m.items().total) {
 			m.items().page++
 			return m.reloadItems()
