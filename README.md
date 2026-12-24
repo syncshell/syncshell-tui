@@ -160,12 +160,13 @@ without support ignore the sequence.
 | State     | When                                                            |
 | --------- | --------------------------------------------------------------- |
 | `working` | connecting, starting or restarting Syncthing, syncing, scanning |
-| `blocked` | Syncthing not running yet, or an offer waits (`kind=question`); |
-|           | Syncthing not installed; a reconnect is needed                  |
-| `error`   | Syncthing unreachable or not started, or a folder has errors    |
+| `blocked` | Syncthing not running yet, an offer waits, or a reconnect is    |
+|           | needed (`kind=question`)                                        |
+| `error`   | Syncthing unreachable, not installed or not started, or a       |
+|           | folder has errors                                               |
 | `idle`    | up to date, paused, out of sync, or Syncthing shut down         |
 
-Syncing carries a percentage only when it is a real one. Conflicts are not
+Messages carry counts, never names from other devices. Conflicts are not
 reported. The TUI keeps one root record, sends it only when it changes, and
 clears it when you quit. Inside tmux the sequence does not reach the outer
 terminal; tmux forwards only sequences wrapped for its passthrough.
@@ -189,7 +190,7 @@ terminal; tmux forwards only sequences wrapped for its passthrough.
 - `?`: contextual help
 - `c`: connection details on the start screen after a failed connection
 - `q` or `Ctrl-C`: quit, after confirming any unsaved form changes; not while
-  a form saves
+  a form saves or versions are restored
 
 Mouse clicks cover main and form tabs, the Overview selector, resource rows,
 detail disclosures, and typed form controls. Every mouse route has a keyboard
