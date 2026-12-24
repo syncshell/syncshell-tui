@@ -335,3 +335,18 @@ func TestRetryAcceptsOnlyTheUsersOwnLandedChanges(t *testing.T) {
 		}
 	}
 }
+
+// A-01, B-19: p (and s) while another write runs was dropped without a word.
+func TestPauseAndScanSayWhyTheyWait(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	pausing := m.operation
+	m.feedback = footerNote{}
+	for _, key := range []rune{'p', 's'} {
+		next, command := m.updateKey(keyPress(key))
+		if command != nil || next.operation != pausing ||
+			!strings.Contains(next.feedback.text, "still running") {
+			t.Errorf("%c while %q runs: operation %q, feedback %q", key, pausing, next.operation, next.feedback.text)
+		}
+	}
+}

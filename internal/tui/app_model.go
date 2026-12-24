@@ -449,8 +449,11 @@ func (m Model) scheduleReconcile(delay time.Duration) (Model, tea.Cmd) {
 }
 
 func (m Model) pauseSelected() (Model, tea.Cmd) {
-	if m.activeTab != overviewTab || m.operation != "" || m.link != linkOnline {
+	if m.activeTab != overviewTab || m.link != linkOnline {
 		return m, nil
+	}
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
 	}
 	if m.focus == foldersFocus {
 		folder, ok := m.selectedFolder()
@@ -477,9 +480,11 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 }
 
 func (m Model) scanSelected() (Model, tea.Cmd) {
-	if m.activeTab != overviewTab || m.focus != foldersFocus ||
-		m.operation != "" || m.link != linkOnline {
+	if m.activeTab != overviewTab || m.focus != foldersFocus || m.link != linkOnline {
 		return m, nil
+	}
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
 	}
 	folder, ok := m.selectedFolder()
 	if !ok || folder.Paused {
