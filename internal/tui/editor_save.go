@@ -69,11 +69,6 @@ func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
 	}
 	if editor.includeIgnores {
 		save.patterns, save.ignoreChanged = editor.form.multilineValue("__ignorePatterns")
-		// A new folder gets the patterns its form shows, also the default ones
-		// that were left as they are.
-		if editor.add && len(save.patterns) > 0 {
-			save.ignoreChanged = true
-		}
 	}
 	if err == nil && editor.target() == targetIgnores {
 		var ignores syncthing.IgnorePatterns

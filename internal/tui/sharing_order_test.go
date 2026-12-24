@@ -105,9 +105,9 @@ func (c *defaultIgnoresClient) Section(context.Context, syncthing.ConfigSection)
 	return json.RawMessage(`{"lines":["*.def"]}`), nil
 }
 
-// A-28: Add folder showed the default ignore patterns, but the new folder got
-// none of them when they were left as they were.
-func TestNewFolderGetsTheDefaultIgnoresItShows(t *testing.T) {
+// Default patterns that were left alone are not written: the directory may
+// have a .stignore already, and Syncthing keeps no copy of it.
+func TestNewFolderKeepsAnIgnoreFileItAlreadyHas(t *testing.T) {
 	t.Parallel()
 	client := &defaultIgnoresClient{folderAddOrderClient{fakeClient: &fakeClient{}}}
 	model := New(context.Background(), client, Options{})
@@ -120,30 +120,9 @@ func TestNewFolderGetsTheDefaultIgnoresItShows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !save.ignoreChanged || !slices.Equal(save.patterns, []string{"*.def"}) {
-		t.Fatalf("new folder ignores: changed %v, patterns %q", save.ignoreChanged, save.patterns)
+	if save.ignoreChanged {
+		t.Fatalf("untouched default patterns %q would replace the directory's own", save.patterns)
 	}
-}
-
-// flakyIgnoresClient fails the first ignore write and records folder writes.
-type flakyIgnoresClient struct {
-	defaultIgnoresClient
-	failed bool
-}
-
-func (c *flakyIgnoresClient) ReplaceIgnorePatterns(context.Context, string, []string) error {
-	if !c.failed {
-		c.failed = true
-		c.calls = append(c.calls, "ignores failed")
-		return errors.New("HTTP 500")
-	}
-	c.calls = append(c.calls, "ignores")
-	return nil
-}
-
-func (c *flakyIgnoresClient) ReplaceResource(_ context.Context, kind syncthing.ResourceKind, id string, _ json.RawMessage) error {
-	c.calls = append(c.calls, "replace "+string(kind)+"/"+id)
-	return nil
 }
 
 // defaultPathClient has a default folder path, as Syncthing often has "~".
