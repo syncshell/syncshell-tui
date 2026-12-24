@@ -61,7 +61,7 @@ type reconcileMsg struct {
 
 func hydrateCmd(ctx context.Context, client Client, generation, id int64) tea.Cmd {
 	return func() tea.Msg {
-		snapshot, err := client.Hydrate(ctx)
+		snapshot, err := client.Hydrate(ctx, eventTypes)
 		return hydrationMsg{generation: generation, id: id, snapshot: snapshot, err: err}
 	}
 }

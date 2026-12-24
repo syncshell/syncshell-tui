@@ -241,10 +241,12 @@ func (c *Client) Scan(ctx context.Context, folderID, subdirectory string) error 
 	return c.request(ctx, http.MethodPost, "db/scan", query, nil, nil)
 }
 
-// EventCursor captures the newest event ID without consuming history.
-func (c *Client) EventCursor(ctx context.Context) (int64, error) {
+// EventCursor captures the newest event ID without consuming history. Syncthing
+// numbers the events of each type filter separately, so types must be the
+// filter the cursor is later polled with.
+func (c *Client) EventCursor(ctx context.Context, types []string) (int64, error) {
 	// With more events buffered than limit, the daemon returns the newest.
-	events, err := c.Events(ctx, 0, 1, 0, nil)
+	events, err := c.Events(ctx, 0, 1, 0, types)
 	if err != nil || len(events) == 0 {
 		return 0, err
 	}

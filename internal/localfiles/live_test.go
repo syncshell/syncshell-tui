@@ -43,7 +43,7 @@ func TestDisposableDaemonHostVerification(t *testing.T) {
 
 func testIndexedConflictRestore(t *testing.T, ctx context.Context, client *syncthing.Client) {
 	t.Helper()
-	snapshot, err := client.Hydrate(ctx)
+	snapshot, err := client.Hydrate(ctx, nil)
 	if err != nil || len(snapshot.Config.Folders) == 0 {
 		t.Fatalf("hydrate conflict fixture: %v", err)
 	}
