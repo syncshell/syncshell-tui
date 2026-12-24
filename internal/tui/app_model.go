@@ -368,7 +368,10 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.operation = ""
-	if m.confirm() != nil {
+	// Only the confirm whose write this is closes; one the user has not
+	// answered yet stays open.
+	if confirm := m.confirm(); confirm != nil && confirm.busy &&
+		msg.name == "confirm "+confirmVerbs[confirm.kind] {
 		m.task = nil
 	}
 	if msg.err != nil {

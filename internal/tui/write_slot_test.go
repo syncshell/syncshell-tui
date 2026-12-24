@@ -158,3 +158,34 @@ func TestConnectionSaveFreesTheSlotOfAWriteItOrphans(t *testing.T) {
 		t.Fatalf("the lost result was not mentioned: %q", m.feedback.text)
 	}
 }
+
+// O4: a pause result closed a restart confirm the user had not answered.
+func TestUnrelatedResultKeepsAnOpenConfirm(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	pausing := m.operation
+	m.activeTab = notificationsTab
+	m.noticeID = "restart"
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	m = sendAll(m, enter, enter)
+	if m.confirm() == nil || m.confirm().busy {
+		t.Fatalf("restart confirm not open: %#v", m.task)
+	}
+	m = sendAll(m, operationMsg{generation: m.generation, name: pausing, success: "Folder paused"})
+	if m.confirm() == nil {
+		t.Fatal("the pause result closed the unanswered restart confirm")
+	}
+}
+
+// The confirm's own result still closes it.
+func TestConfirmClosesOnItsOwnResult(t *testing.T) {
+	t.Parallel()
+	m := restartFromNotice(t, slotModel())
+	if m.confirm() == nil || !m.confirm().busy {
+		t.Fatalf("restart confirm is not working: %#v", m.task)
+	}
+	m = sendAll(m, operationMsg{generation: m.generation, name: m.operation, success: "restart requested"})
+	if m.confirm() != nil {
+		t.Fatal("the restart result left its confirm open")
+	}
+}
