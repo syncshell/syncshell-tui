@@ -439,3 +439,12 @@ func TestNotificationsOfferNoFilter(t *testing.T) {
 		}
 	}
 }
+
+// While an editor saves, the footer offered esc and q, which do nothing then.
+func TestSavingFooterOffersNoKeys(t *testing.T) {
+	t.Parallel()
+	footer := savingEditorModel(false).footerView(120)
+	if strings.Contains(footer, "quit") || strings.Contains(footer, "esc") || !strings.Contains(footer, "Saving") {
+		t.Fatalf("footer while saving: %q", footer)
+	}
+}

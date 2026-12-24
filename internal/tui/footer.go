@@ -71,7 +71,8 @@ func (m Model) taskFooterView(width int) string {
 	switch task := m.task.(type) {
 	case *editorState:
 		if task.saving {
-			hints = []footerHint{{"esc", "wait"}, {"q", "quit"}}
+			// No key works while a save runs; leaving would cut it off halfway.
+			return fitCell(" "+m.styles.muted.Render("Saving: wait for the result"), width)
 		} else if task.form != nil {
 			hints = append(task.form.footerHints(), footerHint{"q", "quit"})
 		}
