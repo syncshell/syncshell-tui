@@ -405,3 +405,28 @@ func TestTransportFailureClassification(t *testing.T) {
 		t.Fatal("pin rejection was not classified as a TLS failure")
 	}
 }
+
+// An answer that stops before its announced length was told as "could not
+// connect", although the connection worked.
+func TestCutOffAnswerIsToldAsCutOff(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		connection, buffer, err := response.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_, _ = buffer.WriteString("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 100\r\n\r\n{\"myID\":")
+		_ = buffer.Flush()
+		_ = connection.Close()
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	var status SystemStatus
+	err = client.get(context.Background(), "system/status", nil, &status)
+	assertSafeError(t, err, "answer was cut off")
+}

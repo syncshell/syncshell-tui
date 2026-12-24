@@ -346,6 +346,10 @@ func (c *Client) doRequest(request *http.Request, destination any) error {
 	}
 	limited := io.LimitReader(response.Body, maxResponseBytes+1)
 	contents, err := io.ReadAll(limited)
+	if errors.Is(err, io.ErrUnexpectedEOF) {
+		// The connection worked; the answer stopped before its announced end.
+		return failure("response", "Syncthing's answer was cut off", err)
+	}
 	if err != nil {
 		return classifyNetwork("response", err)
 	}
