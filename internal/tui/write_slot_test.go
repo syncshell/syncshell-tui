@@ -687,3 +687,17 @@ func (c *countingAddClient) AddResource(context.Context, syncthing.ResourceKind,
 	c.added++
 	return nil
 }
+
+// A-25: the items of a paused folder said "HTTP 404: no such folder".
+func TestItemsOfAPausedFolderSayWhy(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Paused: true}}
+	m.task = &itemsState{kind: syncthing.ItemsNeeded, folderIDs: []string{"docs"}, page: 1, perPage: 5,
+		requestID: 1, totals: map[string]int{}}
+	m, _ = m.updateItems(itemsMsg{generation: m.generation, requestID: 1,
+		err: errors.New("Syncthing returned HTTP 404: no such folder")})
+	if m.items().err == nil || !strings.Contains(m.items().err.Error(), "paused") {
+		t.Fatalf("error %v", m.items().err)
+	}
+}

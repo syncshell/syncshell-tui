@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -132,6 +133,10 @@ func (m Model) updateItems(msg itemsMsg) (Model, tea.Cmd) {
 	}
 	m.items().loading = false
 	m.items().err = msg.err
+	// For a paused folder Syncthing answers "no such folder".
+	if folderID := m.items().folderIDs[m.items().folderIndex]; msg.err != nil && m.folderPaused(folderID) {
+		m.items().err = errors.New("the folder is paused; Syncthing lists its items again once it is resumed")
+	}
 	if msg.err == nil {
 		m.items().items = msg.page.Items(m.items().kind)
 		state := m.items()
@@ -279,4 +284,13 @@ func (m Model) itemsView() string {
 		help += "  [/] folder"
 	}
 	return strings.Join(append(lines, "", m.styles.muted.Render(help)), "\n")
+}
+
+func (m Model) folderPaused(folderID string) bool {
+	for _, folder := range m.snapshot.Config.Folders {
+		if folder.ID == folderID {
+			return folder.Paused
+		}
+	}
+	return false
 }
