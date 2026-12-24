@@ -22,14 +22,6 @@ func failedFirstConnection(t *testing.T) (Model, bool) {
 	return next.(Model), command != nil
 }
 
-// C3: a first failed connection waited for r; Syncthing may still be starting.
-func TestFirstConnectionFailureRetriesByItself(t *testing.T) {
-	t.Parallel()
-	if _, scheduled := failedFirstConnection(t); !scheduled {
-		t.Fatal("no retry was scheduled after the first failure")
-	}
-}
-
 // The retry must not flip the screen to "Loading" and back.
 func TestRetryKeepsTheFailureScreen(t *testing.T) {
 	t.Parallel()

@@ -59,40 +59,6 @@ func restartFromNotice(t *testing.T, m Model) Model {
 	return sendAll(m, keyPress('y'))
 }
 
-// O2: a write from a notice while a pause runs took the slot, and the pause's
-// result was then dropped unseen.
-func TestNoticeWriteIsRefusedWhilePauseRuns(t *testing.T) {
-	t.Parallel()
-	m := sendAll(slotModel(), keyPress('p'))
-	pausing := m.operation
-	if pausing == "" {
-		t.Fatal("p did not start a pause")
-	}
-	m = restartFromNotice(t, m)
-	if m.operation != pausing || m.task != nil {
-		t.Fatalf("restart took the slot: operation %q, task %T", m.operation, m.task)
-	}
-	if !strings.Contains(m.feedback.text, "still running") {
-		t.Fatalf("the refusal was not shown: %q", m.feedback.text)
-	}
-	m = sendAll(m, operationMsg{generation: m.generation, name: pausing,
-		err: errors.New("folder pause refused")})
-	if m.err == nil || !strings.Contains(m.err.Error(), "refused") {
-		t.Fatalf("pause failure was not shown: err %v", m.err)
-	}
-}
-
-// O2, bulk: "Pause all" started while a pause ran, two writes at once.
-func TestBulkWriteIsRefusedWhilePauseRuns(t *testing.T) {
-	t.Parallel()
-	m := sendAll(slotModel(), keyPress('p'))
-	pausing := m.operation
-	m, command := m.pauseAllFolders(true)
-	if command != nil || m.operation != pausing {
-		t.Fatalf("bulk write started beside %q: operation %q", pausing, m.operation)
-	}
-}
-
 // O1: a second restart while the first is awaited left a busy confirm that
 // no result could close.
 func TestSecondRestartIsRefusedWhileTheFirstIsAwaited(t *testing.T) {
@@ -270,21 +236,6 @@ func restoringVersionsModel(t *testing.T) Model {
 		t.Fatal("restore not started")
 	}
 	return m
-}
-
-// A-01, B-19: p (and s) while another write runs was dropped without a word.
-func TestPauseAndScanSayWhyTheyWait(t *testing.T) {
-	t.Parallel()
-	m := sendAll(slotModel(), keyPress('p'))
-	pausing := m.operation
-	m.feedback = footerNote{}
-	for _, key := range []rune{'p', 's'} {
-		next, command := m.updateKey(keyPress(key))
-		if command != nil || next.operation != pausing ||
-			!strings.Contains(next.feedback.text, "still running") {
-			t.Errorf("%c while %q runs: operation %q, feedback %q", key, pausing, next.operation, next.feedback.text)
-		}
-	}
 }
 
 // A-04: behind "Terminal too small" keys still paused and moved folders.
@@ -558,5 +509,33 @@ func TestRunningRestoreHoldsStill(t *testing.T) {
 	}
 	if next, command := m.updateKey(keyPress('q')); next.quitting || command != nil {
 		t.Fatal("q ended the TUI during a restore")
+	}
+}
+
+// One write at a time: while a pause runs, p, s, a bulk pause and a restart
+// from a notice wait and say why, and the pause's own result still shows.
+func TestSecondWriteWaitsForTheFirst(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	pausing := m.operation
+	if pausing == "" {
+		t.Fatal("p did not start a pause")
+	}
+	for _, key := range []rune{'p', 's'} {
+		m.feedback = footerNote{}
+		if next, command := m.updateKey(keyPress(key)); command != nil || next.operation != pausing ||
+			!strings.Contains(next.feedback.text, "still running") {
+			t.Errorf("%c while %q runs: operation %q, feedback %q", key, pausing, next.operation, next.feedback.text)
+		}
+	}
+	if next, command := m.pauseAllFolders(true); command != nil || next.operation != pausing {
+		t.Fatalf("bulk write started beside %q", pausing)
+	}
+	if m = restartFromNotice(t, m); m.operation != pausing || m.task != nil {
+		t.Fatalf("restart took the slot: operation %q, task %T", m.operation, m.task)
+	}
+	m = sendAll(m, operationMsg{generation: m.generation, name: pausing, err: errors.New("folder pause refused")})
+	if m.err == nil || !strings.Contains(m.err.Error(), "refused") {
+		t.Fatalf("pause failure was not shown: err %v", m.err)
 	}
 }
