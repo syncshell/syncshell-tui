@@ -71,3 +71,23 @@ func TestFolderValidationRequiresSafeVersioningAndEncryption(t *testing.T) {
 		t.Fatalf("valid folder configuration: %v", err)
 	}
 }
+
+// A folder whose versioning leaves parameters out, as Syncthing allows, could
+// not be saved at all, whatever was changed.
+func TestVersioningWithoutOptionalParametersIsValid(t *testing.T) {
+	t.Parallel()
+	for name, folder := range map[string]map[string]any{
+		"simple keep only": {"versioning": map[string]any{"type": "simple", "params": map[string]any{"keep": "5"}}},
+		"simple no params": {"versioning": map[string]any{"type": "simple", "params": map[string]any{}}},
+		"trashcan none":    {"versioning": map[string]any{"type": "trashcan"}},
+	} {
+		if err := validateVersioning(folder); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	bad := map[string]any{"versioning": map[string]any{"type": "simple",
+		"params": map[string]any{"keep": "5", "cleanoutDays": "-1"}}}
+	if validateVersioning(bad) == nil {
+		t.Error("a negative cleanoutDays that is present still has to fail")
+	}
+}

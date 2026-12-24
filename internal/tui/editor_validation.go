@@ -195,7 +195,11 @@ func validateVersioning(folder map[string]any) error {
 		checks = []numericCheck{{"maxAge", 0}}
 	}
 	for _, check := range checks {
-		value, ok := numericValue(params[check.key])
+		raw, present := params[check.key]
+		if !present {
+			continue // Syncthing uses its default for a parameter left out
+		}
+		value, ok := numericValue(raw)
 		if !ok || value < check.minimum {
 			return fmt.Errorf("versioning %s must be at least %g", check.key, check.minimum)
 		}
