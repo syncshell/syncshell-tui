@@ -591,7 +591,6 @@ func TestLeavingConflictTabCancelsTabWork(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.loading = false
-	model.updatedAt = time.Now() // connected: the folders are known
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "folder"}}
 	updated, command := model.selectTab(conflictsTab)
 	model = updated

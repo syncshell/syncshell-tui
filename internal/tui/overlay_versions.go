@@ -322,46 +322,15 @@ func (m *Model) cycleVersion(delta int) {
 	}
 }
 
-// hiddenPicks lists picked files that the current filter does not show.
-func (m Model) hiddenPicks() map[string]bool {
-	shown := map[string]bool{}
+// hiddenPicks counts picked files that the current filter does not show.
+func (m Model) hiddenPicks() int {
+	hidden := len(m.versions().selection)
 	for _, file := range m.filteredVersionFiles() {
-		shown[file.path] = true
-	}
-	hidden := map[string]bool{}
-	for path := range m.versions().selection {
-		if !shown[path] {
-			hidden[path] = true
+		if _, picked := m.versions().selection[file.path]; picked {
+			hidden--
 		}
 	}
 	return hidden
-}
-
-func (m Model) selectionCountText() string {
-	text := fmt.Sprintf("Selected: %d", len(m.versions().selection))
-	if hidden := len(m.hiddenPicks()); hidden > 0 {
-		text += fmt.Sprintf(" (%d hidden by the filter)", hidden)
-	}
-	return text
-}
-
-// selectionLines names the picks, at most limit of them.
-func (m Model) selectionLines(limit int) []string {
-	hidden := m.hiddenPicks()
-	paths := slices.Sorted(maps.Keys(m.versions().selection))
-	lines := make([]string, 0, min(len(paths), limit)+1)
-	for index, path := range paths {
-		if index == limit {
-			lines = append(lines, fmt.Sprintf("  ... and %d more", len(paths)-limit))
-			break
-		}
-		line := "  " + sanitize(path) + "  " + m.versions().selection[path].Local().Format("2006-01-02 15:04:05")
-		if hidden[path] {
-			line += "  (hidden by the filter)"
-		}
-		lines = append(lines, line)
-	}
-	return lines
 }
 
 func (m *Model) selectVersionSet(mode string) {
@@ -450,15 +419,16 @@ func (m Model) versionsView() string {
 		m.styles.selected.Render("Restore versions") + " - " + sanitize(state.folderID),
 		"Filter: " + filter,
 		"From: " + state.fromInput.View() + "  To: " + state.toInput.View(),
-		m.selectionCountText(),
+		fmt.Sprintf("Selected: %d", len(state.selection)),
 		"",
 	}
 	if state.confirm {
-		// Every pick is named, also the ones the filter hides: they are
-		// replaced as well.
-		lines = append(lines, m.styles.warning.Render(fmt.Sprintf("Restore these %d versions?", len(state.selection))))
-		lines = append(lines, m.selectionLines(8)...)
-		lines = append(lines, "Press y to restore or n to cancel.")
+		question := fmt.Sprintf("Restore %d selected files?", len(state.selection))
+		// Picks the filter hides are replaced as well.
+		if hidden := m.hiddenPicks(); hidden > 0 {
+			question = fmt.Sprintf("Restore %d selected files, %d of them hidden by the filter?", len(state.selection), hidden)
+		}
+		lines = append(lines, m.styles.warning.Render(question), "Press y to restore or n to cancel.")
 		return strings.Join(lines, "\n")
 	}
 	if state.loading {

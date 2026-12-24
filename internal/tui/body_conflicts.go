@@ -40,9 +40,7 @@ func newConflictState() conflictState {
 }
 
 func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
-	// Before the first read there are no folders to look in yet; the list
-	// would count as loaded and say "none". The first read loads it.
-	if m.conflicts.loading || m.updatedAt.IsZero() {
+	if m.conflicts.loading {
 		return m, nil
 	}
 	m.beginViewContext()
@@ -52,13 +50,7 @@ func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
 	folders := append([]syncthing.Folder(nil), m.snapshot.Config.Folders...)
 	selected, _ := m.selectedConflict()
 	viewCtx := m.currentViewContext()
-	// A check for local actions that failed, for example on a passing
-	// HTTP 500, is repeated with each load instead of holding for the session.
-	var recheck tea.Cmd
-	if m.hostCheckStarted && !m.host.Open && !m.host.Restore {
-		recheck = verifyHostCmd(m.ctx, m.client, m.generation)
-	}
-	return m, tea.Batch(recheck, func() tea.Msg {
+	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(viewCtx, longOperation)
 		defer cancel()
 		if scanScope != "" {
@@ -73,7 +65,7 @@ func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
 		}
 		result := conflictdomain.List(ctx, m.client, folders)
 		return conflictsMsg{generation: m.generation, requestID: requestID, result: result}
-	})
+	}
 }
 
 func (m Model) updateConflicts(msg conflictsMsg) (Model, tea.Cmd) {

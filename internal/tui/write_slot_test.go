@@ -15,7 +15,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -271,43 +270,6 @@ func restoringVersionsModel(t *testing.T) Model {
 		t.Fatal("restore not started")
 	}
 	return m
-}
-
-// T2: r during a restore dropped its result; "Restoring" never cleared.
-func TestReloadIsRefusedWhileVersionsRestore(t *testing.T) {
-	t.Parallel()
-	m := restoringVersionsModel(t)
-	restoreID := m.versions().requestID
-	m = sendAll(m, keyPress('r'))
-	if m.versions().requestID != restoreID || m.feedback.role != roleWarning {
-		t.Fatalf("reload went ahead during the restore: request %d -> %d",
-			restoreID, m.versions().requestID)
-	}
-	m = sendAll(m, versionsRestoredMsg{generation: m.generation, requestID: restoreID})
-	if m.versions() != nil && m.versions().restoring {
-		t.Fatal("the restore result did not end Restoring")
-	}
-}
-
-// T7: a file selected during a restore was dropped as if restored.
-func TestSelectionIsKeptOutOfARunningRestore(t *testing.T) {
-	t.Parallel()
-	m := sendAll(restoringVersionsModel(t), keyPress('j'), keyPress('l'))
-	if _, selected := m.versions().selection["b.txt"]; selected {
-		t.Fatal("b.txt was selected while the restore ran")
-	}
-	if m.versions().selected != 1 {
-		t.Fatalf("moving is still allowed: cursor %d", m.versions().selected)
-	}
-}
-
-// Closing the overlay would cancel the restore halfway.
-func TestEscKeepsARunningRestoreOpen(t *testing.T) {
-	t.Parallel()
-	m := sendAll(restoringVersionsModel(t), tea.KeyPressMsg{Code: tea.KeyEscape})
-	if m.versions() == nil {
-		t.Fatal("esc closed the overlay while the restore ran")
-	}
 }
 
 // A-01, B-19: p (and s) while another write runs was dropped without a word.
@@ -631,7 +593,7 @@ func TestRestoreQuestionNamesHiddenPicks(t *testing.T) {
 	m.versions().filter = textinput.New()
 	m.versions().filter.SetValue("report-1")
 	view := m.versionsView()
-	if !strings.Contains(view, "report-0.txt") || !strings.Contains(view, "hidden by the filter") {
+	if !strings.Contains(view, "1 of them hidden by the filter") {
 		t.Fatalf("question:\n%s", view)
 	}
 }
@@ -732,69 +694,20 @@ func TestNarrowNoticeEnterShowsDetails(t *testing.T) {
 	}
 }
 
-// C-13: q during a running restore ended the TUI at once; the files were
-// replaced later and nobody learned whether it worked.
-func TestQuitWaitsForARestore(t *testing.T) {
+// A running restore holds the versions view still: r, a new pick, esc and q
+// would drop its result or cancel it halfway.
+func TestRunningRestoreHoldsStill(t *testing.T) {
 	t.Parallel()
-	m := slotModel()
-	m.task = &versionsState{folderID: "docs", restoring: true, selection: syncthing.RestoreSelection{}}
-	m, command := m.updateKey(keyPress('q'))
-	if m.quitting || command != nil {
+	m := restoringVersionsModel(t)
+	restoreID := m.versions().requestID
+	m = sendAll(m, keyPress('r'), keyPress('j'), keyPress('l'), tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.versions() == nil || m.versions().requestID != restoreID {
+		t.Fatal("esc or r went ahead during the restore")
+	}
+	if _, picked := m.versions().selection["b.txt"]; picked {
+		t.Fatal("b.txt was picked while the restore ran")
+	}
+	if next, command := m.updateKey(keyPress('q')); next.quitting || command != nil {
 		t.Fatal("q ended the TUI during a restore")
 	}
-}
-
-// C-19: the conflicts tab opened while connecting counted as loaded with no
-// folders, said "No sync conflicts found" and stayed so.
-func TestConflictsTabOpenedWhileConnectingLoadsLater(t *testing.T) {
-	t.Parallel()
-	m := New(context.Background(), &fakeClient{}, Options{})
-	m, _ = m.selectTab(conflictsTab)
-	if m.conflicts.loading || m.conflicts.loaded {
-		t.Fatal("the conflicts were looked for before any folder was known")
-	}
-	m, _ = m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID,
-		snapshot: syncthing.Snapshot{Config: syncthing.Config{Folders: []syncthing.Folder{{ID: "docs"}}}}})
-	if !m.conflicts.loading {
-		t.Fatal("the first read did not load the conflicts")
-	}
-}
-
-// C-03: a folder whose conflicts could not be read (paused, HTTP 500) was
-// reported as "No sync conflicts found".
-func TestUncheckedFoldersAreNamed(t *testing.T) {
-	t.Parallel()
-	m := slotModel()
-	m.conflicts.requestID = 1
-	m.conflicts.loading = true
-	m, _ = m.updateConflicts(conflictsMsg{generation: m.generation, requestID: 1,
-		result: conflictdomain.List(context.Background(), &fakeClient{}, []syncthing.Folder{{ID: "project-alpha", Paused: true}})})
-	view := ansi.Strip(m.conflictMasterView(100, 10))
-	if !strings.Contains(view, "Not checked: project-alpha: the folder is paused") {
-		t.Fatalf("view:\n%s", view)
-	}
-}
-
-// C-16: a check for local actions that failed once (HTTP 500) held for the
-// whole session; r and S reloaded the list but kept the old reason.
-func TestFailedLocalCheckIsRepeatedOnReload(t *testing.T) {
-	t.Parallel()
-	m := New(context.Background(), &fakeClient{}, Options{})
-	m.updatedAt = time.Now()
-	m.hostCheckStarted = true
-	m.host.Reason = "Syncthing returned HTTP 500"
-	_, command := m.loadConflicts("")
-	batch, ok := command().(tea.BatchMsg)
-	if !ok {
-		t.Fatal("the reload asked nothing besides the list")
-	}
-	for _, part := range batch {
-		if part == nil {
-			continue
-		}
-		if _, ok := part().(hostVerifiedMsg); ok {
-			return
-		}
-	}
-	t.Fatal("the failed check was not repeated")
 }

@@ -360,11 +360,6 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		m.hostCheckStarted = true
 		commands = append(commands, verifyHostCmd(m.ctx, m.client, m.generation))
 	}
-	if m.activeTab == conflictsTab && !m.conflicts.loaded && m.task == nil {
-		var load tea.Cmd
-		m, load = m.loadConflicts("")
-		commands = append(commands, load)
-	}
 	return m, tea.Batch(commands...)
 }
 
