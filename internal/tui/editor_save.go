@@ -292,7 +292,11 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	}
 	if editor.add {
 		// A folder can only name a device that exists, so the device comes first.
-		if err := m.client.AddResource(ctx, editor.resourceKind, save.document); err != nil || len(save.shares) == 0 {
+		err := m.client.AddResource(ctx, editor.resourceKind, save.document)
+		if err != nil && m.addLanded(ctx, save) {
+			err = nil // only the answer was lost
+		}
+		if err != nil || len(save.shares) == 0 {
 			return err
 		}
 		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
@@ -400,6 +404,27 @@ func tidyDeviceID(value string) string {
 		groups = append(groups, plain[start:start+7])
 	}
 	return strings.Join(groups, "-")
+}
+
+// addLanded reports whether a failed add reached Syncthing anyway: the
+// resource exists now, as it was sent. Saving again would otherwise only say
+// that its ID is taken.
+func (m Model) addLanded(ctx context.Context, save editorSave) bool {
+	current, err := m.client.Resource(ctx, save.editor.resourceKind, save.identity)
+	if err != nil {
+		return false
+	}
+	var now, sent map[string]any
+	if json.Unmarshal(current, &now) != nil || json.Unmarshal(save.document, &sent) != nil {
+		return false
+	}
+	switch save.editor.resourceKind {
+	case syncthing.ResourceFolder:
+		return textField(now, "id") == save.identity && textField(now, "path") == textField(sent, "path")
+	case syncthing.ResourceDevice:
+		return textField(now, "deviceID") == save.identity
+	}
+	return false
 }
 
 // addedPartly is a folder or device that was added while a later step of the

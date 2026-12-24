@@ -271,3 +271,40 @@ func TestNewFolderOnTheBareDefaultPathIsRefused(t *testing.T) {
 		t.Fatalf("a directory inside the default path was refused: %v", err)
 	}
 }
+
+// lostAnswerClient adds a folder but loses the answer; landed says whether
+// Syncthing really has it afterwards.
+type lostAnswerClient struct {
+	folderAddOrderClient
+	landed bool
+}
+
+func (c *lostAnswerClient) AddResource(_ context.Context, _ syncthing.ResourceKind, _ json.RawMessage) error {
+	c.calls = append(c.calls, "add")
+	return errors.New("Syncthing returned HTTP 502")
+}
+
+func (c *lostAnswerClient) Resource(_ context.Context, _ syncthing.ResourceKind, id string) (json.RawMessage, error) {
+	if !c.landed {
+		return nil, errors.New("Syncthing returned HTTP 404")
+	}
+	return json.RawMessage(`{"id":"` + id + `","path":"/data/twice"}`), nil
+}
+
+// T11 (from the GUI): after a lost answer the add could only be repeated, and
+// the TUI then said "folder id must be unique", leaving the user unsure.
+func TestAddWithALostAnswerIsTakenAsDone(t *testing.T) {
+	t.Parallel()
+	for _, landed := range []bool{true, false} {
+		client := &lostAnswerClient{folderAddOrderClient: folderAddOrderClient{fakeClient: &fakeClient{}}, landed: landed}
+		model := New(context.Background(), client, Options{})
+		err := model.writeEditorDocument(context.Background(), editorSave{
+			editor:   editorState{add: true, resourceKind: syncthing.ResourceFolder},
+			identity: "twice",
+			document: json.RawMessage(`{"id":"twice","path":"/data/twice"}`),
+		})
+		if (err == nil) != landed || len(client.calls) != 1 {
+			t.Errorf("landed %v: error %v, calls %q", landed, err, client.calls)
+		}
+	}
+}
