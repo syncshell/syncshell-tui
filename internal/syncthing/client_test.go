@@ -430,3 +430,43 @@ func TestCutOffAnswerIsToldAsCutOff(t *testing.T) {
 	err = client.get(context.Background(), "system/status", nil, &status)
 	assertSafeError(t, err, "answer was cut off")
 }
+
+// Syncthing's API listener waits up to 1 s for the first byte of each new
+// connection, one connection after the other. Parallel reads beside the long
+// poll must therefore never open a connection they do not use at once: the
+// reads share one connection and the poll holds its own.
+func TestReadsBesideThePollUseTwoConnections(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if strings.HasSuffix(request.URL.Path, "/rest/events") {
+			<-release
+		}
+		io.WriteString(response, `[]`)
+	}))
+	var opened atomic.Int32
+	server.Config.ConnState = func(_ net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			opened.Add(1)
+		}
+	}
+	server.Start()
+	defer server.Close()
+	defer close(release)
+	client := newTestClient(t, server.URL)
+	go client.Events(context.Background(), 0, 1, 60, nil)
+	time.Sleep(50 * time.Millisecond)
+	var wait sync.WaitGroup
+	for range 20 {
+		wait.Go(func() {
+			var answer []any
+			if err := client.get(context.Background(), "system/status", nil, &answer); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wait.Wait()
+	if n := opened.Load(); n != 2 {
+		t.Fatalf("%d connections for the poll and 20 parallel reads, want 2", n)
+	}
+}

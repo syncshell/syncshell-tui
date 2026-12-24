@@ -52,6 +52,8 @@ func withDeadline(request *http.Request) (*http.Request, context.CancelFunc) {
 type Client struct {
 	target Target
 	http   *http.Client
+	// events carries only the long poll, which holds its connection.
+	events *http.Client
 	base   string
 }
 
@@ -67,6 +69,10 @@ func NewClient(target Target) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	pollTransport, _, err := newTransport(target)
+	if err != nil {
+		return nil, err
+	}
 	origin, err := url.Parse(base)
 	if err != nil {
 		return nil, failure("client", "Syncthing endpoint is invalid", err)
@@ -74,6 +80,7 @@ func NewClient(target Target) (*Client, error) {
 	return &Client{
 		target: target,
 		http:   &http.Client{Transport: transport, CheckRedirect: sameOriginRedirects(origin)},
+		events: &http.Client{Transport: pollTransport, CheckRedirect: sameOriginRedirects(origin)},
 		base:   strings.TrimRight(base, "/"),
 	}, nil
 }
@@ -81,11 +88,15 @@ func NewClient(target Target) (*Client, error) {
 func newTransport(target Target) (*http.Transport, string, error) {
 	dialer := &net.Dialer{Timeout: dialTimeout, KeepAlive: 30 * time.Second}
 	transport := &http.Transport{
-		Proxy:               http.ProxyFromEnvironment,
-		DialContext:         dialer.DialContext,
-		ForceAttemptHTTP2:   true,
-		MaxIdleConns:        8,
-		MaxIdleConnsPerHost: 4,
+		Proxy:             http.ProxyFromEnvironment,
+		DialContext:       dialer.DialContext,
+		ForceAttemptHTTP2: true,
+		// One connection: Syncthing's API listener accepts connections one
+		// after the other and waits up to 1 s for the first byte of each. A
+		// second connection that Go dials for a waiting request, and then
+		// leaves unused because the first got free, stalls every request
+		// behind it by 1 s. Requests queue for the one connection instead.
+		MaxConnsPerHost:     1,
 		IdleConnTimeout:     45 * time.Second,
 		TLSHandshakeTimeout: tlsHandshakeTimeout,
 	}
@@ -180,6 +191,7 @@ func pinnedTLSConfig(path string) (*tls.Config, error) {
 // Close releases idle network connections.
 func (c *Client) Close() {
 	c.http.CloseIdleConnections()
+	c.events.CloseIdleConnections()
 }
 
 // Endpoint returns the sanitized target URL.
@@ -270,7 +282,10 @@ func (c *Client) Events(
 		query.Set("events", strings.Join(types, ","))
 	}
 	var events []Event
-	err := c.request(ctx, http.MethodGet, "events", query, nil, &events)
+	request, err := c.newRequest(ctx, http.MethodGet, "events", query, nil)
+	if err == nil {
+		err = c.doRequestWith(c.events, request, &events)
+	}
 	return events, err
 }
 
@@ -327,9 +342,13 @@ func (c *Client) request(
 }
 
 func (c *Client) doRequest(request *http.Request, destination any) error {
+	return c.doRequestWith(c.http, request, destination)
+}
+
+func (c *Client) doRequestWith(client *http.Client, request *http.Request, destination any) error {
 	request, cancel := withDeadline(request)
 	defer cancel()
-	response, err := c.http.Do(request)
+	response, err := client.Do(request)
 	if err != nil {
 		return classifyNetwork("request", err)
 	}

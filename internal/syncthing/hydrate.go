@@ -12,7 +12,9 @@ import (
 	"strings"
 )
 
-const hydrationConcurrency = 8
+// hydrationConcurrency is 1: the reads take 1 to 13 ms each and share one
+// connection anyway (see newTransport).
+const hydrationConcurrency = 1
 
 // hydrationRead is one independent request of a base hydration. A failed
 // required read fails the hydration; an optional one only adds its warning,
