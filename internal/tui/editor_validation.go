@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
@@ -83,25 +84,9 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 	if textField(folder, "path") == "" {
 		return errors.New("folder path is required")
 	}
-	if editor.add && editor.defaultPath != "" &&
-		strings.TrimRight(textField(folder, "path"), "/\\") == strings.TrimRight(editor.defaultPath, "/\\") {
-		// That directory holds the other folders; sharing it shares them all.
-		return fmt.Errorf("folder path is the default folder path %s; add the folder's own directory to it",
-			editor.defaultPath)
-	}
-	// Spaces at the end are part of a directory's name, so the path is
-	// compared as it was typed.
 	rawPath, _ := folder["path"].(string)
-	if !fullPath(rawPath) {
-		return errors.New("enter the full path of the directory; Syncthing would take this one and never find it")
-	}
-	// Two folders on one directory send each other's files to devices that
-	// were never meant to get them.
-	path := strings.TrimRight(rawPath, "/\\")
-	for _, configured := range m.snapshot.Config.Folders {
-		if configured.ID != folderID && strings.TrimRight(configured.Path, "/\\") == path {
-			return fmt.Errorf("%q already syncs this directory", folderName(configured))
-		}
+	if err := m.checkFolderPath(editor, folderID, rawPath); err != nil {
+		return err
 	}
 	if editor.add {
 		for _, configured := range m.snapshot.Config.Folders {
@@ -292,14 +277,46 @@ func validateGUI(gui map[string]any) error {
 	return nil
 }
 
+// checkFolderPath is the one rule for where a folder syncs: a full path, and
+// neither the default folder path nor another folder's directory, nor a
+// directory above one of them. Sharing such a directory sends files to
+// devices that were never meant to get them, and Syncthing would take a path
+// that is not full and never find it.
+func (m Model) checkFolderPath(editor editorState, folderID, value string) error {
+	if !fullPath(cleanPath(value)) {
+		return errors.New("enter the full path of the directory")
+	}
+	if editor.add && editor.defaultPath != "" && holds(value, editor.defaultPath) {
+		return fmt.Errorf("new folders go into %s; add the folder's own directory to it", editor.defaultPath)
+	}
+	for _, configured := range m.snapshot.Config.Folders {
+		if configured.ID != folderID && holds(value, configured.Path) {
+			return fmt.Errorf("%q syncs this directory or one inside it", folderName(configured))
+		}
+	}
+	return nil
+}
+
+// holds reports whether directory is inner or above it. Spaces at the end
+// stay, as they are part of a directory's name.
+func holds(directory, inner string) bool {
+	directory, inner = cleanPath(directory), cleanPath(inner)
+	return directory == inner || strings.HasPrefix(inner, strings.TrimSuffix(directory, "/")+"/")
+}
+
+// cleanPath compares paths of any daemon system: one separator, no "." or
+// ".." steps. "~/.." becomes "." and so is not a full path.
+func cleanPath(value string) string {
+	return path.Clean(strings.ReplaceAll(value, `\`, "/"))
+}
+
 // fullPath reports a path that names one directory wherever the daemon runs:
 // from the root, the home ("~"), a drive or a network share.
 func fullPath(value string) bool {
 	switch {
-	case strings.HasPrefix(value, "/"), strings.HasPrefix(value, "~"), strings.HasPrefix(value, `\\`):
+	case strings.HasPrefix(value, "/"), value == "~", strings.HasPrefix(value, "~/"):
 		return true
-	case len(value) >= 3 && value[1] == ':' && (value[2] == '\\' || value[2] == '/') &&
-		unicode.IsLetter(rune(value[0])):
+	case len(value) >= 3 && value[1] == ':' && value[2] == '/' && unicode.IsLetter(rune(value[0])):
 		return true
 	}
 	return false
