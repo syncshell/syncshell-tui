@@ -11,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 // secretState hides a secret's value: "[unchanged]" while it is the hidden
@@ -227,4 +228,12 @@ func numberValue(value any) string {
 		return fmt.Sprint(value)
 	}
 	return strconv.FormatFloat(number, 'f', -1, 64)
+}
+
+// focusArea starts editing a text area with its view on the cursor, where
+// typing goes; the area scrolls to it only once it has seen a message.
+func (f *formField) focusArea() tea.Cmd {
+	cmd := f.area.Focus()
+	f.area, _ = f.area.Update(nil)
+	return cmd
 }

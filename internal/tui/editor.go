@@ -444,6 +444,6 @@ func (m *Model) resizeEditor() {
 		return
 	}
 	if m.editor().form != nil {
-		m.editor().form.resize(max(24, m.width-4))
+		m.editor().form.resize(max(24, m.width-4), max(5, m.height-9))
 	}
 }
