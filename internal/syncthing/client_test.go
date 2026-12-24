@@ -23,6 +23,7 @@ func TestHydrateReadsSnapshotAndPreservesTargetIdentity(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	paths := make(map[string]int)
+	var cursorFilter string
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		if request.Header.Get("X-API-Key") != "secret" {
 			t.Errorf("API key header = %q", request.Header.Get("X-API-Key"))
@@ -54,6 +55,9 @@ func TestHydrateReadsSnapshotAndPreservesTargetIdentity(t *testing.T) {
 			}
 			io.WriteString(response, `{"state":"idle","globalFiles":3}`)
 		case "/proxy/rest/events":
+			mu.Lock()
+			cursorFilter = request.URL.Query().Get("events")
+			mu.Unlock()
 			io.WriteString(response, `[{"id":42,"type":"StateChanged"}]`)
 		default:
 			http.NotFound(response, request)
@@ -70,9 +74,17 @@ func TestHydrateReadsSnapshotAndPreservesTargetIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(client.Close)
-	snapshot, err := client.Hydrate(context.Background())
+	snapshot, err := client.Hydrate(context.Background(), []string{"StateChanged", "FolderSummary"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Syncthing numbers each event filter on its own; a cursor from another
+	// filter makes the poll wait for events that never come.
+	mu.Lock()
+	filter := cursorFilter
+	mu.Unlock()
+	if filter != "StateChanged,FolderSummary" {
+		t.Fatalf("cursor came from filter %q, not the polled one", filter)
 	}
 	if snapshot.Cursor != 42 || snapshot.FolderStatus["alpha"].GlobalFiles != 3 {
 		t.Fatalf("snapshot = %#v", snapshot)
@@ -101,7 +113,7 @@ func TestHydrateRejectsUnexpectedIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	_, err = client.Hydrate(context.Background())
+	_, err = client.Hydrate(context.Background(), nil)
 	assertSafeError(t, err, "identity does not match")
 }
 

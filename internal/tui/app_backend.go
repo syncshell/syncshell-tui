@@ -18,7 +18,7 @@ import (
 type Client interface {
 	localfiles.Instance
 	conflicts.Client
-	Hydrate(context.Context) (syncthing.Snapshot, error)
+	Hydrate(context.Context, []string) (syncthing.Snapshot, error)
 	Events(context.Context, int64, int, int, []string) ([]syncthing.Event, error)
 	SetFolderPaused(context.Context, string, bool) error
 	SetDevicePaused(context.Context, string, bool) error

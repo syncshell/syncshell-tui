@@ -64,7 +64,7 @@ func (m Model) openFolderMenu() Model {
 		entries = append(entries, actionEntry{label: "Revert local changes", kind: actionRevert})
 	}
 	entries = append(entries, actionEntry{label: "Remove folder", kind: actionRemoveFolder})
-	m.task = &actionMenu{title: folderName(folder), entries: entries}
+	m.task = &actionMenu{title: folderName(folder), entries: entries, subject: "folder:" + folder.ID}
 	return m
 }
 
@@ -96,6 +96,7 @@ func (m Model) openDeviceMenu() Model {
 	m.task = &actionMenu{
 		title:   cmp.Or(device.Name, shortID(device.DeviceID)),
 		entries: entries,
+		subject: "device:" + device.DeviceID,
 	}
 	return m
 }
@@ -148,9 +149,36 @@ func (m Model) updateMenu(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		menu.index = wrapIndex(menu.index+1, len(menu.entries))
 	case "enter":
 		m.task = nil
+		if !m.selectionIs(menu.subject) {
+			m.feedback = footerNote{text: "The selection changed; nothing was done", role: roleWarning}
+			return m, nil
+		}
 		return m.dispatchAction(menu.entries[menu.index])
 	}
 	return m, nil
+}
+
+// selectionIs reports whether the selected item is still subject; an empty
+// subject belongs to a menu that acts on no selection.
+func (m Model) selectionIs(subject string) bool {
+	kind, id, _ := strings.Cut(subject, ":")
+	switch kind {
+	case "":
+		return true
+	case "folder":
+		folder, ok := m.selectedFolder()
+		return ok && folder.ID == id
+	case "device":
+		device, ok := m.selectedDevice()
+		return ok && device.DeviceID == id
+	case "notice":
+		item, ok := m.selectedNotice()
+		return ok && item.id == id
+	case "conflict":
+		group, ok := m.selectedConflict()
+		return ok && group.ID == id
+	}
+	return false
 }
 
 func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
@@ -232,7 +260,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		actionRestart, actionShutdown:
 		return m.askConfirmation(entry.kind), nil
 	case actionRestoreConflict:
-		return m.confirmConflictRestore(entry.index)
+		return m.confirmConflictRestore(entry.index, entry.target)
 
 	case actionNoticeSettings, actionNoticeRestart, actionNoticeAddDevice,
 		actionNoticeAddFolder, actionNoticeShare, actionNoticeIgnore,
@@ -404,7 +432,7 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "y", "Y":
 		if confirm.kind == actionRestoreConflict {
 			m.task = nil
-			return m.restoreConflictAction(confirm.index)
+			return m.restoreConflictAction(confirm.target, confirm.path)
 		}
 		confirm.busy = true
 		m.operation = "confirm " + confirmVerbs[confirm.kind]

@@ -29,7 +29,7 @@ func TestDisposableDaemonWorkflows(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer client.Close()
-	snapshot, err := client.Hydrate(ctx)
+	snapshot, err := client.Hydrate(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,11 +214,11 @@ func verifyVersionedFileRestore(
 		t.Fatal(err)
 	}
 	defer peer.Close()
-	primaryState, err := primary.Hydrate(ctx)
+	primaryState, err := primary.Hydrate(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	peerState, err := peer.Hydrate(ctx)
+	peerState, err := peer.Hydrate(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

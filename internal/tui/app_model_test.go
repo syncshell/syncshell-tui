@@ -50,7 +50,7 @@ func (f *fakeClient) ConfigPath() string { return "" }
 
 func (f *fakeClient) Local() bool { return true }
 
-func (f *fakeClient) Hydrate(context.Context) (syncthing.Snapshot, error) {
+func (f *fakeClient) Hydrate(context.Context, []string) (syncthing.Snapshot, error) {
 	return f.snapshot, nil
 }
 

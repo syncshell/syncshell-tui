@@ -333,7 +333,8 @@ func TestConflictRestoreRequiresExactPathConfirmation(t *testing.T) {
 		}},
 	}}
 	model.conflicts.selected = "group"
-	model, command := model.dispatchAction(actionEntry{kind: actionRestoreConflict})
+	model, command := model.dispatchAction(actionEntry{
+		kind: actionRestoreConflict, target: "notes.sync-conflict-copy.txt"})
 	if command != nil || model.confirm() == nil ||
 		!strings.Contains(model.confirm().detail, "/data/notes.txt") {
 		t.Fatalf("restore confirmation = %#v", model.confirm())

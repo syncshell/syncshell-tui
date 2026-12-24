@@ -84,6 +84,10 @@ type actionMenu struct {
 	title   string
 	entries []actionEntry
 	index   int
+	// subject is the selection the menu acts on, such as "folder:<id>". A
+	// refresh can move the selection while the menu is open; the menu then
+	// refuses rather than act on another item. Empty for global menus.
+	subject string
 }
 
 type confirmState struct {
@@ -91,6 +95,7 @@ type confirmState struct {
 	detail string
 	kind   actionKind
 	target string
+	path   string // conflict copy to restore, within the target group
 	index  int
 	busy   bool
 }

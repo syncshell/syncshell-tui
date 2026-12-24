@@ -23,10 +23,11 @@ type hydrationRead struct {
 	read     func() error
 }
 
-// Hydrate reads the complete state needed for the overview and notices.
-func (c *Client) Hydrate(ctx context.Context) (Snapshot, error) {
+// Hydrate reads the complete state needed for the overview and notices. The
+// snapshot's cursor belongs to the event filter eventTypes.
+func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, error) {
 	var snapshot Snapshot
-	cursor, err := c.EventCursor(ctx)
+	cursor, err := c.EventCursor(ctx, eventTypes)
 	if err != nil {
 		return Snapshot{}, err
 	}
