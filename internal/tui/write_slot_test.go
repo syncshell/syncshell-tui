@@ -523,3 +523,17 @@ func TestSecondWriteWaitsForTheFirst(t *testing.T) {
 		t.Fatalf("pause failure was not shown: err %v", m.err)
 	}
 }
+
+// Syncthing gives the Unix epoch for a device it never met.
+func TestNeverSeenDeviceSaysNever(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	device := syncthing.Device{DeviceID: "NEW"}
+	m.snapshot.DeviceStats = map[string]syncthing.DeviceStats{"NEW": {LastSeen: time.Unix(0, 0)}}
+	if rows := ansi.Strip(strings.Join(m.remoteConnectivityRows(device, 60), "\n")); !strings.Contains(rows, "never") {
+		t.Errorf("rows:\n%s", rows)
+	}
+	if got := m.deviceStatus(device).label; got != "Disconnected" {
+		t.Errorf("status %q", got)
+	}
+}

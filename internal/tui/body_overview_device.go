@@ -114,10 +114,13 @@ func (m Model) remoteConnectivityRows(device syncthing.Device, width int) []stri
 	if address == "" {
 		address = strings.Join(m.snapshot.Discovery[device.DeviceID].Addresses, ", ")
 	}
+	lastSeen := "never" // Syncthing says 1970 for a device it never met
+	if seen := m.snapshot.DeviceStats[device.DeviceID].LastSeen; seen.Unix() > 0 {
+		lastSeen = formatTimestamp(seen)
+	}
 	return []string{
 		m.fieldRow(m.icon("remote"), "Address", sanitize(address), width),
-		m.fieldRow(m.icon("clock"), "Last seen",
-			formatTimestamp(m.snapshot.DeviceStats[device.DeviceID].LastSeen), width),
+		m.fieldRow(m.icon("clock"), "Last seen", lastSeen, width),
 	}
 }
 
