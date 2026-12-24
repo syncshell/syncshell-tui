@@ -263,16 +263,24 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 		}
 		return m.client.PatchSection(ctx, editor.section, fields)
 	}
-	var err error
 	if editor.add {
-		err = m.client.AddResource(ctx, editor.resourceKind, save.document)
-	} else {
-		err = m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
+		// A folder can only name a device that exists, so the device comes first.
+		if err := m.client.AddResource(ctx, editor.resourceKind, save.document); err != nil || len(save.shares) == 0 {
+			return err
+		}
+		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
+			return fmt.Errorf("device saved, but sharing was not updated: %w", err)
+		}
+		return nil
 	}
-	if err != nil || len(save.shares) == 0 {
-		return err
+	// An existing device: sharing first. A device that becomes untrusted
+	// would otherwise lose every folder whose password is not written yet.
+	if len(save.shares) > 0 {
+		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
+			return fmt.Errorf("sharing was not updated, so the device was not saved: %w", err)
+		}
 	}
-	return m.writeFolderShares(ctx, save.identity, save.shares)
+	return m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
 }
 
 // writeFolderShares changes only the edited device's entry in each folder,
@@ -286,10 +294,7 @@ func (m Model) writeFolderShares(ctx context.Context, deviceID string, shares []
 			failures = append(failures, fmt.Errorf("folder %s: %w", share.folderID, err))
 		}
 	}
-	if len(failures) > 0 {
-		return fmt.Errorf("device saved, but sharing was not updated: %w", errors.Join(failures...))
-	}
-	return nil
+	return errors.Join(failures...)
 }
 
 func (m Model) writeFolderShare(ctx context.Context, deviceID string, share folderShare) error {
