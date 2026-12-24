@@ -75,6 +75,11 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 	if folderID == "" {
 		return errors.New("folder id is required")
 	}
+	// The ID is what joins this folder to the offered one; under another ID
+	// it is a new, empty folder that the other device is offered in turn.
+	if offered := textField(editor.prefill, "id"); editor.add && offered != "" && folderID != offered {
+		return fmt.Errorf("keep the folder id %q; it joins this folder to the one offered", offered)
+	}
 	if textField(folder, "path") == "" {
 		return errors.New("folder path is required")
 	}

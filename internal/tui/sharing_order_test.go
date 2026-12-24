@@ -349,3 +349,17 @@ func TestFolderPathMustBeFull(t *testing.T) {
 		t.Errorf("a directory whose name ends in a space was taken for another: %v", err)
 	}
 }
+
+// B-26: an offered folder saved under another ID was a new folder unrelated
+// to the offer, and the peer got an offer for it in turn.
+func TestOfferedFolderKeepsItsID(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	editor := editorState{add: true, prefill: map[string]any{"id": "incoming-docs", "label": "Incoming Docs"}}
+	if err := model.validateFolderFields(editor, map[string]any{"id": "my-own-id", "path": "/data/Incoming Docs"}); err == nil {
+		t.Fatal("an offer was accepted under another folder id")
+	}
+	if err := model.validateFolderFields(editor, map[string]any{"id": "incoming-docs", "path": "/data/Incoming Docs"}); err != nil {
+		t.Fatalf("the offered id was refused: %v", err)
+	}
+}
