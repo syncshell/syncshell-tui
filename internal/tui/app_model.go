@@ -287,9 +287,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		m.link = linkDown
 		m.linkErr = msg.err
 		m.expireRestart()
-		if m.updatedAt.IsZero() {
-			return m, nil
-		}
+		// Also before the first connection: Syncthing may still be starting.
 		return m.scheduleReconcile(retryInterval)
 	}
 	m.rates, m.connectionRates = syncthing.RatesBetween(
@@ -428,7 +426,11 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 		m.dirty = true
 		return m, nil
 	}
-	m.linkErr = nil
+	// Before the first connection the failure stays on screen during retries,
+	// so the start screen does not flicker between loading and failed.
+	if !m.updatedAt.IsZero() {
+		m.linkErr = nil
+	}
 	m.loading = true
 	m.hydrationID++
 	return m, tea.Batch(

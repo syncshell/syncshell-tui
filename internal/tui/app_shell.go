@@ -4,7 +4,9 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -30,7 +32,7 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 		return m.firstStartView(layout)
 	}
 	if m.updatedAt.IsZero() && m.link != linkOnline {
-		if m.linkErr != nil && !m.loading {
+		if m.linkErr != nil {
 			return m.initialErrorView(layout)
 		}
 		return m.loadingView(layout)
@@ -86,14 +88,18 @@ func (m Model) loadingView(layout screenLayout) string {
 	return centeredBlock(lines, layout.width, layout.height)
 }
 
+// retryingText says that the TUI keeps trying without the user.
+var retryingText = fmt.Sprintf("Retrying every %d seconds", int(retryInterval/time.Second))
+
 func (m Model) initialErrorView(layout screenLayout) string {
 	lines := []string{
 		m.styles.danger.Render(centerCell("SYNCSHELL", layout.width)),
 		"",
 		m.styles.danger.Render(centerCell("Connection failed", layout.width)),
 		centerCell(sanitize(m.linkErr.Error()), layout.width),
+		m.styles.info.Render(centerCell(retryingText, layout.width)),
 		"",
-		m.styles.muted.Render(centerCell("r retry   c connection details   q quit", layout.width)),
+		m.styles.muted.Render(centerCell("r retry now   c connection details   q quit", layout.width)),
 	}
 	if m.connectionDetails {
 		lines = append(lines, "",
