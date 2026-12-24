@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -642,4 +643,23 @@ func TestShorterVersionListKeepsTheCursorInside(t *testing.T) {
 		t.Fatalf("cursor at %d in a list of %d", m.versions().selected, len(m.versions().files))
 	}
 	m.cycleVersion(1) // crashed before
+}
+
+// C-07: a pick hidden by the filter was restored, while the question said
+// only "Restore 1 selected files?".
+func TestRestoreQuestionNamesHiddenPicks(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.task = &versionsState{folderID: "docs", confirm: true,
+		files: []versionFile{
+			{path: "report-0.txt", versions: []syncthing.FileVersion{{VersionTime: time.Unix(10, 0)}}},
+			{path: "report-1.txt", versions: []syncthing.FileVersion{{VersionTime: time.Unix(20, 0)}}},
+		},
+		selection: syncthing.RestoreSelection{"report-0.txt": time.Unix(10, 0)}}
+	m.versions().filter = textinput.New()
+	m.versions().filter.SetValue("report-1")
+	view := m.versionsView()
+	if !strings.Contains(view, "report-0.txt") || !strings.Contains(view, "hidden by the filter") {
+		t.Fatalf("question:\n%s", view)
+	}
 }
