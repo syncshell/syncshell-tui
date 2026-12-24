@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -785,5 +786,20 @@ func TestConflictsTabOpenedWhileConnectingLoadsLater(t *testing.T) {
 		snapshot: syncthing.Snapshot{Config: syncthing.Config{Folders: []syncthing.Folder{{ID: "docs"}}}}})
 	if !m.conflicts.loading {
 		t.Fatal("the first read did not load the conflicts")
+	}
+}
+
+// C-03: a folder whose conflicts could not be read (paused, HTTP 500) was
+// reported as "No sync conflicts found".
+func TestUncheckedFoldersAreNamed(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.conflicts.requestID = 1
+	m.conflicts.loading = true
+	m, _ = m.updateConflicts(conflictsMsg{generation: m.generation, requestID: 1,
+		result: conflictdomain.List(context.Background(), &fakeClient{}, []syncthing.Folder{{ID: "project-alpha", Paused: true}})})
+	view := ansi.Strip(m.conflictMasterView(100, 10))
+	if !strings.Contains(view, "Not checked: project-alpha: the folder is paused") {
+		t.Fatalf("view:\n%s", view)
 	}
 }

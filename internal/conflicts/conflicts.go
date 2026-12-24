@@ -131,6 +131,10 @@ func List(ctx context.Context, client Client, folders []syncthing.Folder) Result
 }
 
 func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]Group, error) {
+	if folder.Paused {
+		// Syncthing answers "no such folder" for it.
+		return nil, errors.New("the folder is paused")
+	}
 	tree, err := client.Browse(ctx, folder.ID, "")
 	if err != nil {
 		return nil, err

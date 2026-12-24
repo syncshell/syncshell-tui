@@ -32,8 +32,15 @@ func (m Model) conflictMasterView(width, height int) string {
 		return strings.Join(append(lines,
 			" "+m.loadingSpinner.View()+" Loading conflict index"), "\n")
 	}
+	// Folders that could not be read are named; "none" would be untrue.
+	for _, failure := range m.conflicts.errors {
+		lines = append(lines, m.styles.warning.Render(fitCell(" Not checked: "+sanitize(failure), width)))
+	}
 	if len(groups) == 0 {
 		message := "No sync conflicts found"
+		if len(m.conflicts.errors) > 0 {
+			message = "No sync conflicts found in the folders that were checked"
+		}
 		if !m.conflicts.loaded {
 			message = "Conflict index has not been loaded"
 		} else if m.conflicts.filter.Value() != "" {
@@ -47,7 +54,7 @@ func (m Model) conflictMasterView(width, height int) string {
 			selected = index
 		}
 	}
-	visible, _ := visibleSlice(groups, selected, max(1, height-1))
+	visible, _ := visibleSlice(groups, selected, max(1, height-len(lines)))
 	for _, group := range visible {
 		current := "Present"
 		iconName := "file"
