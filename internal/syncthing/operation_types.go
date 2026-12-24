@@ -93,6 +93,9 @@ type Completion struct {
 	NeedBytes   int64   `json:"needBytes"`
 	NeedItems   int     `json:"needItems"`
 	NeedDeletes int     `json:"needDeletes"`
+	// RemoteState is the folder's state on that device: valid, paused,
+	// notSharing or unknown.
+	RemoteState string `json:"remoteState"`
 }
 
 // FileVersion is one archived revision of a path.

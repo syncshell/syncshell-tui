@@ -60,6 +60,11 @@ func deviceCompletion(folders map[string]syncthing.Completion) (float64, int, in
 	var globalBytes, needBytes int64
 	var needItems int
 	for _, completion := range folders {
+		// A folder paused on that device cannot progress; counting it would
+		// show the device as syncing for ever.
+		if completion.RemoteState == "paused" {
+			continue
+		}
 		globalBytes += completion.GlobalBytes
 		needBytes += completion.NeedBytes
 		needItems += completion.NeedItems + completion.NeedDeletes

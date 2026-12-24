@@ -558,3 +558,16 @@ func TestTypedDeviceIDIsTidied(t *testing.T) {
 		t.Errorf("an ID of another length was changed to %q", got)
 	}
 }
+
+// A-27 and T11 (from the GUI): when the peer paused a shared folder, the
+// device stayed "Syncing 91%" for ever.
+func TestFolderPausedOnThePeerDoesNotKeepItSyncing(t *testing.T) {
+	t.Parallel()
+	completion, _, _ := deviceCompletion(map[string]syncthing.Completion{
+		"docs":   {GlobalBytes: 100, NeedBytes: 9, NeedItems: 1, RemoteState: "paused"},
+		"photos": {GlobalBytes: 100, RemoteState: "valid"},
+	})
+	if completion != 100 {
+		t.Fatalf("completion %.0f with only a folder paused on the peer behind", completion)
+	}
+}
