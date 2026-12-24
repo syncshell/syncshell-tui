@@ -514,7 +514,11 @@ func (m Model) scanSelected() (Model, tea.Cmd) {
 		return refused, nil
 	}
 	folder, ok := m.selectedFolder()
-	if !ok || folder.Paused {
+	if !ok {
+		return m, nil
+	}
+	if folder.Paused {
+		m.feedback = footerNote{text: sanitize(folderName(folder)) + " is paused; resume it with p to scan", role: roleWarning}
 		return m, nil
 	}
 	m.operation = "folder scan"

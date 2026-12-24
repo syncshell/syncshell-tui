@@ -493,3 +493,14 @@ func TestPauseAndResumeAreNamedForWhatTheyDo(t *testing.T) {
 		t.Errorf("resume named %q", m.operation)
 	}
 }
+
+// A-06: s on a paused folder did nothing and did not say why.
+func TestScanOfAPausedFolderSaysWhy(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Folders[0].Paused = true
+	m = sendAll(m, keyPress('s'))
+	if m.operation != "" || !strings.Contains(m.feedback.text, "is paused") {
+		t.Fatalf("operation %q, feedback %q", m.operation, m.feedback.text)
+	}
+}
