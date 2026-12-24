@@ -321,6 +321,12 @@ func (m Model) updateNoticeKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 			return m, nil, true
 		}
 	case "enter":
+		// Where the details do not fit beside the list, Enter shows them
+		// first, as on the Overview: the list names no device or folder.
+		if m.region == focusMaster && m.screenLayout(true).mode != layoutWide {
+			m.region = focusDetail
+			return m, nil, true
+		}
 		m = m.openNoticeMenu()
 		return m, nil, true
 	}

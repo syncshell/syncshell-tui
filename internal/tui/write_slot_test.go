@@ -740,3 +740,22 @@ func TestPauseIsNotUndoneByAnOlderRead(t *testing.T) {
 		t.Fatal("a read from before the write showed the folder paused again")
 	}
 }
+
+// B-25: at 80x24 Enter on a notice opened its menu, and no screen named the
+// device or folder that Ignore or Dismiss would act on.
+func TestNarrowNoticeEnterShowsDetails(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.width, m.height = 80, 24
+	m.activeTab, m.region = notificationsTab, focusMaster
+	m.snapshot.PendingDevices = map[string]syncthing.PendingDevice{"NEW-DESKTOP": {Name: "new-desktop"}}
+	m.keepNoticeSelection()
+	m, _, _ = m.updateNoticeKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.region != focusDetail || m.task != nil {
+		t.Fatalf("region %v, task %T", m.region, m.task)
+	}
+	m, _, _ = m.updateNoticeKey(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if _, ok := m.task.(*actionMenu); !ok {
+		t.Fatalf("Enter in the details opened %T", m.task)
+	}
+}
