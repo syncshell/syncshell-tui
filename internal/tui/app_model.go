@@ -17,7 +17,6 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"slices"
 	"time"
 
@@ -43,9 +42,6 @@ const (
 
 // Model is the single owner of application and presentation state.
 type Model struct {
-	// staleRead marks the read in flight as started before a write.
-	staleRead bool
-
 	// ctx is stored because tea.Model methods take no context, and every command
 	// must stop with the program. Commands derive their own deadlines from it.
 	ctx        context.Context
@@ -226,14 +222,6 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateEvents(msg)
 	case operationMsg:
 		return m.updateOperation(msg)
-	case scanAcceptedMsg:
-		updated, command := m.updateOperation(msg.result)
-		return updated, tea.Batch(command, waitLateScan(msg.result.generation, msg.late))
-	case lateScanMsg:
-		if msg.generation == m.generation && msg.err != nil && !errors.Is(msg.err, context.Canceled) {
-			m.err = fmt.Errorf("folder scan failed: %w", msg.err)
-		}
-		return m, nil
 	case conflictsMsg:
 		return m.updateConflicts(msg)
 	case editorLoadedMsg:
@@ -308,11 +296,6 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	if m.feedback.text == refreshingFeedback {
 		m.feedback = footerNote{}
 	}
-	if msg.err == nil && m.staleRead {
-		m.staleRead, m.dirty = false, false
-		return m.startHydration()
-	}
-	m.staleRead = false
 	if msg.err != nil {
 		m.link = linkDown
 		m.linkErr = msg.err
@@ -445,11 +428,6 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 	}
 	m.feedback = footerNote{text: msg.success, role: roleSuccess}
 	m.err = nil
-	if msg.settle != nil {
-		msg.settle(&m.snapshot)
-	}
-	// A read that started before this write would show the old state.
-	m.staleRead = m.staleRead || m.loading
 	return m.startHydration()
 }
 
@@ -479,15 +457,6 @@ func (m Model) scheduleReconcile(delay time.Duration) (Model, tea.Cmd) {
 	return m, reconcileAfterCmd(m.generation, m.reconcileID, delay)
 }
 
-// pauseOperation names a pause or resume by what it does and to what.
-func pauseOperation(paused bool, noun, name string) string {
-	verb := "resuming"
-	if paused {
-		verb = "pausing"
-	}
-	return verb + " " + noun + " " + sanitize(name)
-}
-
 func (m Model) pauseSelected() (Model, tea.Cmd) {
 	if m.activeTab != overviewTab || m.link != linkOnline {
 		return m, nil
@@ -501,18 +470,10 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 			return m, nil
 		}
 		paused := !folder.Paused
-		m.operation = pauseOperation(paused, "folder", folderName(folder))
+		m.operation = "folder pause"
 		return m, pauseCmd(m.ctx, m.generation, m.operation, "Folder", paused,
 			func(ctx context.Context) error {
 				return m.client.SetFolderPaused(ctx, folder.ID, paused)
-			},
-			func(snapshot *syncthing.Snapshot) {
-				snapshot.Config.Folders = slices.Clone(snapshot.Config.Folders)
-				for index := range snapshot.Config.Folders {
-					if snapshot.Config.Folders[index].ID == folder.ID {
-						snapshot.Config.Folders[index].Paused = paused
-					}
-				}
 			})
 	}
 	device, ok := m.selectedDevice()
@@ -520,18 +481,10 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		return m, nil
 	}
 	paused := !device.Paused
-	m.operation = pauseOperation(paused, "device", deviceName(device, false))
+	m.operation = "device pause"
 	return m, pauseCmd(m.ctx, m.generation, m.operation, "Device", paused,
 		func(ctx context.Context) error {
 			return m.client.SetDevicePaused(ctx, device.DeviceID, paused)
-		},
-		func(snapshot *syncthing.Snapshot) {
-			snapshot.Config.Devices = slices.Clone(snapshot.Config.Devices)
-			for index := range snapshot.Config.Devices {
-				if snapshot.Config.Devices[index].DeviceID == device.DeviceID {
-					snapshot.Config.Devices[index].Paused = paused
-				}
-			}
 		})
 }
 

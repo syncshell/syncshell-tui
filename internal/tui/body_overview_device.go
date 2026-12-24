@@ -9,17 +9,9 @@ import (
 	"net"
 	"net/url"
 	"strings"
-	"time"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
-
-func lastSeenText(value time.Time) string {
-	if neverSeen(value) {
-		return "never"
-	}
-	return formatTimestamp(value)
-}
 
 func (m Model) deviceDetailView(width, height int) string {
 	device, ok := m.selectedDevice()
@@ -124,7 +116,8 @@ func (m Model) remoteConnectivityRows(device syncthing.Device, width int) []stri
 	}
 	return []string{
 		m.fieldRow(m.icon("remote"), "Address", sanitize(address), width),
-		m.fieldRow(m.icon("clock"), "Last seen", lastSeenText(m.snapshot.DeviceStats[device.DeviceID].LastSeen), width),
+		m.fieldRow(m.icon("clock"), "Last seen",
+			formatTimestamp(m.snapshot.DeviceStats[device.DeviceID].LastSeen), width),
 	}
 }
 

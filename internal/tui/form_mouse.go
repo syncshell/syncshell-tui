@@ -36,7 +36,7 @@ func (f *formState) click(x, y int) tea.Cmd {
 	default:
 		f.editing = true
 		if field.spec.kind == fieldMultiline {
-			return field.focusArea()
+			return field.area.Focus()
 		}
 		return field.input.Focus()
 	}

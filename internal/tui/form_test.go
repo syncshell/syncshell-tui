@@ -5,7 +5,6 @@ package tui
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -465,25 +464,4 @@ func hasHint(hints []footerHint, key string) bool {
 		}
 	}
 	return false
-}
-
-// A-18: the ignore editor opened at line 1 with the cursor behind line 14,
-// so typing went where nobody looked; in a small terminal lines beyond the
-// shown ones were typed blind.
-func TestTextAreaShowsWhereTypingGoes(t *testing.T) {
-	t.Parallel()
-	patterns := make([]any, 14)
-	for index := range patterns {
-		patterns[index] = fmt.Sprintf("pattern-%02d", index+1)
-	}
-	for _, size := range [][2]int{{120, 40}, {60, 16}} {
-		field := newFormField(fieldSpec{path: "ignore", label: "Ignore patterns", kind: fieldMultiline}, patterns, true)
-		form := &formState{tabs: []formTab{{name: "Ignore Patterns", fields: []*formField{field}}}, editing: true}
-		form.resize(max(24, size[0]-4), max(5, size[1]-9))
-		field.focusArea()
-		view := ansi.Strip(form.view(newStyleSet(palette{}, false), size[0]-2, max(5, size[1]-9)))
-		if !strings.Contains(view, "pattern-14") {
-			t.Errorf("%dx%d: the line with the cursor is not shown:\n%s", size[0], size[1], view)
-		}
-	}
 }

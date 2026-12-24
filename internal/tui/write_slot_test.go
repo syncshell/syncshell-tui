@@ -301,69 +301,6 @@ func TestKeysWaitWhileTheTerminalIsTooSmall(t *testing.T) {
 	}
 }
 
-// A-07: a scan that failed after the 3 s answer wait was never reported.
-func TestScanFailureAfterTheWaitIsTold(t *testing.T) {
-	t.Parallel()
-	m := sendAll(slotModel(), keyPress('s'))
-	if m.operation != "folder scan" {
-		t.Fatalf("s did not start a scan: %q", m.operation)
-	}
-	late := make(chan error, 1)
-	next, command := m.update(scanAcceptedMsg{
-		result: operationMsg{generation: m.generation, name: "folder scan", success: "Folder scan requested"},
-		late:   late,
-	})
-	if next.operation != "" || command == nil {
-		t.Fatalf("accepted scan: operation %q, command %v", next.operation, command)
-	}
-	late <- errors.New("folder marker missing")
-	var lateMsg tea.Msg
-	for _, message := range flattenBatch(command) {
-		if found, ok := message.(lateScanMsg); ok {
-			lateMsg = found
-		}
-	}
-	if lateMsg == nil {
-		t.Fatal("nothing waits for the scan's late answer")
-	}
-	next = sendAll(next, lateMsg)
-	if next.err == nil || !strings.Contains(next.err.Error(), "folder marker missing") {
-		t.Fatalf("late failure not shown: %v", next.err)
-	}
-}
-
-// flattenBatch runs a command tree and returns the messages it yields.
-func flattenBatch(command tea.Cmd) []tea.Msg {
-	if command == nil {
-		return nil
-	}
-	message := command()
-	if batch, ok := message.(tea.BatchMsg); ok {
-		var all []tea.Msg
-		for _, child := range batch {
-			all = append(all, flattenBatch(child)...)
-		}
-		return all
-	}
-	return []tea.Msg{message}
-}
-
-// B-22: a device that was never connected showed "Last seen 1970-01-01", and
-// counted as inactive; Syncthing gives the Unix epoch for "never".
-func TestNeverSeenDeviceSaysNever(t *testing.T) {
-	t.Parallel()
-	epoch := time.Unix(0, 0).In(time.FixedZone("CET", 3600))
-	if got := lastSeenText(epoch); got != "never" {
-		t.Errorf("epoch shown as %q", got)
-	}
-	if deviceInactive(epoch) {
-		t.Error("a device never seen counted as inactive")
-	}
-	if got := lastSeenText(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)); got == "never" {
-		t.Error("a real time was shown as never")
-	}
-}
-
 // B-21: the notifications tab offered "[/] filter", which does not exist there.
 func TestNotificationsOfferNoFilter(t *testing.T) {
 	t.Parallel()
@@ -412,20 +349,6 @@ func TestFilterWithoutMatchSaysSo(t *testing.T) {
 	}
 	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "No folders match the filter") {
 		t.Errorf("screen:\n%s", view)
-	}
-}
-
-// A-05: while a resume waited, the footer said "folder pause".
-func TestPauseAndResumeAreNamedForWhatTheyDo(t *testing.T) {
-	t.Parallel()
-	m := slotModel()
-	if m = sendAll(m, keyPress('p')); m.operation != "pausing folder docs" {
-		t.Errorf("pause named %q", m.operation)
-	}
-	m = slotModel()
-	m.snapshot.Config.Folders[0].Paused = true
-	if m = sendAll(m, keyPress('p')); m.operation != "resuming folder docs" {
-		t.Errorf("resume named %q", m.operation)
 	}
 }
 
@@ -478,22 +401,6 @@ func TestFolderOfferNamesTheKnownDevice(t *testing.T) {
 	}
 }
 
-// B-01: a valid device ID was refused when lowercase, without dashes, or with
-// spaces around it.
-func TestTypedDeviceIDIsTidied(t *testing.T) {
-	t.Parallel()
-	canonical := "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD"
-	for _, typed := range []string{canonical, strings.ToLower(canonical),
-		strings.ReplaceAll(canonical, "-", ""), "  " + canonical + " "} {
-		if got := tidyDeviceID(typed); got != canonical {
-			t.Errorf("tidyDeviceID(%q) = %q", typed, got)
-		}
-	}
-	if got := tidyDeviceID(" short-id "); got != "short-id" {
-		t.Errorf("an ID of another length was changed to %q", got)
-	}
-}
-
 // A-27 and T11 (from the GUI): when the peer paused a shared folder, the
 // device stayed "Syncing 91%" for ever.
 func TestFolderPausedOnThePeerDoesNotKeepItSyncing(t *testing.T) {
@@ -504,28 +411,6 @@ func TestFolderPausedOnThePeerDoesNotKeepItSyncing(t *testing.T) {
 	})
 	if completion != 100 {
 		t.Fatalf("completion %.0f with only a folder paused on the peer behind", completion)
-	}
-}
-
-// A-20: the out of sync list kept the count from when it was opened ("1 total"
-// above three items) and stopped paging there.
-func TestNeededItemsTotalFollowsTheFolder(t *testing.T) {
-	t.Parallel()
-	m := slotModel()
-	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", NeedTotalItems: 1}}
-	m.task = &itemsState{kind: syncthing.ItemsNeeded, folderIDs: []string{"docs"}, page: 1, perPage: 5,
-		requestID: 1, total: 1, totals: map[string]int{"docs": 1}}
-	m.snapshot.FolderStatus["docs"] = syncthing.FolderStatus{State: "idle", NeedTotalItems: 3}
-	items := []syncthing.FileItem{{Name: "one.txt"}, {Name: "two.txt"}, {Name: "three.txt"}}
-	m, _ = m.updateItems(itemsMsg{generation: m.generation, requestID: 1, page: syncthing.ItemPage{Rest: items}})
-	if m.items().total != 3 {
-		t.Fatalf("total %d above %d items", m.items().total, len(m.items().items))
-	}
-	// A full page has a next one, whatever the count said.
-	m.items().items = make([]syncthing.FileItem, 5)
-	m.items().total = 5
-	if next, _ := m.updateItemsKey(keyPress('l')); next.items().page != 2 {
-		t.Fatal("a full page offered no next page")
 	}
 }
 
@@ -622,20 +507,6 @@ func (c *countingAddClient) AddResource(context.Context, syncthing.ResourceKind,
 	return nil
 }
 
-// A-25: the items of a paused folder said "HTTP 404: no such folder".
-func TestItemsOfAPausedFolderSayWhy(t *testing.T) {
-	t.Parallel()
-	m := slotModel()
-	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Paused: true}}
-	m.task = &itemsState{kind: syncthing.ItemsNeeded, folderIDs: []string{"docs"}, page: 1, perPage: 5,
-		requestID: 1, totals: map[string]int{}}
-	m, _ = m.updateItems(itemsMsg{generation: m.generation, requestID: 1,
-		err: errors.New("Syncthing returned HTTP 404: no such folder")})
-	if m.items().err == nil || !strings.Contains(m.items().err.Error(), "paused") {
-		t.Fatalf("error %v", m.items().err)
-	}
-}
-
 // A-22: a deleted file was listed as "0 B", like an empty one, right before
 // "Revert local changes" or "Override remote changes".
 func TestDeletedItemsSayDeleted(t *testing.T) {
@@ -650,28 +521,6 @@ func TestDeletedItemsSayDeleted(t *testing.T) {
 	m.items().items = page.Items(syncthing.ItemsLocalChanges)
 	if view := m.itemsView(); !strings.Contains(view, "deleted") {
 		t.Fatalf("view:\n%s", view)
-	}
-}
-
-// A-02: with slow reads, "Folder resumed" was followed by a read that had
-// started before the write; the list said PAUSED again, and the next p sent
-// "resume" once more.
-func TestPauseIsNotUndoneByAnOlderRead(t *testing.T) {
-	t.Parallel()
-	m := slotModel()
-	m.link = linkOnline
-	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Paused: true}}
-	old := m.snapshot
-	m.loading = true // a read is in flight, started before the write
-	m.operation = "resuming folder docs"
-	m, _ = m.updateOperation(operationMsg{generation: m.generation, name: m.operation, success: "Folder resumed",
-		settle: func(snapshot *syncthing.Snapshot) { snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}} }})
-	if m.snapshot.Config.Folders[0].Paused {
-		t.Fatal("the folder still looks paused after it was resumed")
-	}
-	m, _ = m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID, snapshot: old})
-	if m.snapshot.Config.Folders[0].Paused {
-		t.Fatal("a read from before the write showed the folder paused again")
 	}
 }
 

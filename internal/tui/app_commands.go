@@ -52,9 +52,6 @@ type operationMsg struct {
 	success    string
 	lifecycle  string // restart or shutdown when the daemon itself was asked
 	err        error
-	// settle puts a successful write into the snapshot until a read after
-	// it arrives.
-	settle func(*syncthing.Snapshot)
 }
 
 type reconcileMsg struct {
@@ -107,7 +104,6 @@ func pauseCmd(
 	noun string,
 	paused bool,
 	apply func(context.Context) error,
-	settle func(*syncthing.Snapshot),
 ) tea.Cmd {
 	return func() tea.Msg {
 		verb := "resumed"
@@ -119,7 +115,6 @@ func pauseCmd(
 			name:       name,
 			success:    noun + " " + verb,
 			err:        apply(ctx),
-			settle:     settle,
 		}
 	}
 }
@@ -131,29 +126,13 @@ func scanCmd(ctx context.Context, client Client, generation int64, folderID stri
 		success = "Scan of all folders requested"
 	}
 	return func() tea.Msg {
-		late, err := requestScan(ctx, client, folderID)
-		result := operationMsg{generation: generation, name: "folder scan", success: success, err: err}
-		if late == nil {
-			return result
+		return operationMsg{
+			generation: generation,
+			name:       "folder scan",
+			success:    success,
+			err:        requestScan(ctx, client, folderID),
 		}
-		return scanAcceptedMsg{result: result, late: late}
 	}
-}
-
-// scanAcceptedMsg is a scan still running after scanAnswerWait; late gets its
-// answer, so a failure that comes later is still told.
-type scanAcceptedMsg struct {
-	result operationMsg
-	late   <-chan error
-}
-
-type lateScanMsg struct {
-	generation int64
-	err        error
-}
-
-func waitLateScan(generation int64, late <-chan error) tea.Cmd {
-	return func() tea.Msg { return lateScanMsg{generation: generation, err: <-late} }
 }
 
 // scanAnswerWait is how long a scan request may take to fail. Syncthing answers
@@ -162,9 +141,8 @@ func waitLateScan(generation int64, late <-chan error) tea.Cmd {
 const scanAnswerWait = 3 * time.Second
 
 // requestScan returns early errors, such as an unknown folder, and otherwise
-// leaves the request running so the scan never holds the operation slot; late
-// then gets its answer.
-func requestScan(ctx context.Context, client Client, folderID string) (late <-chan error, err error) {
+// leaves the request running so the scan never holds the operation slot.
+func requestScan(ctx context.Context, client Client, folderID string) error {
 	done := make(chan error, 1)
 	go func() {
 		requestCtx, cancel := context.WithTimeout(ctx, longOperation)
@@ -173,8 +151,8 @@ func requestScan(ctx context.Context, client Client, folderID string) (late <-ch
 	}()
 	select {
 	case err := <-done:
-		return nil, err
+		return err
 	case <-time.After(scanAnswerWait):
-		return done, nil
+		return nil
 	}
 }

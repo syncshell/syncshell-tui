@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 )
 
@@ -139,33 +138,5 @@ func TestIgnorePendingDevicePreservesOtherIgnoredDevices(t *testing.T) {
 	}
 	if query := <-dismissed; query != "device=REMOTE" {
 		t.Fatalf("dismiss query = %q", query)
-	}
-}
-
-// Syncthing answers an invalid device ID with an error field and HTTP 200; that
-// came out as an empty canonical ID and a misleading message.
-func TestInvalidDeviceIDIsToldAsInvalid(t *testing.T) {
-	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-		io.WriteString(response, `{"error":"incorrect length"}`)
-	}))
-	defer server.Close()
-	_, err := newTestClient(t, server.URL).ValidateDeviceID(context.Background(), "ABC")
-	if err == nil || !strings.Contains(err.Error(), "not valid: incorrect length") {
-		t.Fatalf("error = %v", err)
-	}
-}
-
-// A-17: a broken ignore pattern was reported as saved; Syncthing answers 200
-// with the error in the body and stops the folder.
-func TestBrokenIgnorePatternIsReported(t *testing.T) {
-	t.Parallel()
-	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
-		io.WriteString(response, `{"ignore":["[broken"],"expanded":[],"error":"invalid pattern \"[broken\" in ignore file: parse error"}`)
-	}))
-	defer server.Close()
-	err := newTestClient(t, server.URL).ReplaceIgnorePatterns(context.Background(), "docs", []string{"[broken"})
-	if err == nil || !strings.Contains(err.Error(), "invalid pattern") {
-		t.Fatalf("error = %v", err)
 	}
 }

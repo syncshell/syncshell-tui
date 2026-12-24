@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -64,11 +63,6 @@ func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
 		return editorSave{}, errors.New("editor form is unavailable")
 	}
 	save := editorSave{editor: editor}
-	if editor.add && editor.resourceKind == syncthing.ResourceDevice {
-		if field := editor.form.field("deviceID"); field != nil {
-			field.input.SetValue(tidyDeviceID(field.input.Value()))
-		}
-	}
 	masked, err := editor.form.document()
 	if err == nil {
 		save.document, err = restoreSecrets(masked, editor.baseline)
@@ -317,26 +311,6 @@ func (m Model) currentEditorIgnores(
 	}
 	patterns, err := m.client.IgnorePatterns(ctx, editor.id)
 	return patterns.Ignore, err
-}
-
-// tidyDeviceID writes a typed device ID the way Syncthing does: upper case,
-// in groups of seven. Lowercase, spaces and missing dashes are still the
-// same ID; Syncthing checks the result.
-func tidyDeviceID(value string) string {
-	plain := strings.ToUpper(strings.Map(func(character rune) rune {
-		if character == '-' || unicode.IsSpace(character) {
-			return -1
-		}
-		return character
-	}, value))
-	if len(plain) != 56 {
-		return strings.TrimSpace(value)
-	}
-	groups := make([]string, 0, 8)
-	for start := 0; start < len(plain); start += 7 {
-		groups = append(groups, plain[start:start+7])
-	}
-	return strings.Join(groups, "-")
 }
 
 // resourceExists reports a folder or device that Syncthing has under the ID.

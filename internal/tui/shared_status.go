@@ -50,7 +50,7 @@ func folderStatus(folder syncthing.Folder, status syncthing.FolderStatus) resour
 }
 
 func deviceInactive(lastSeen time.Time) bool {
-	return !neverSeen(lastSeen) && time.Since(lastSeen) >= 7*24*time.Hour
+	return !lastSeen.IsZero() && time.Since(lastSeen) >= 7*24*time.Hour
 }
 
 func deviceCompletion(folders map[string]syncthing.Completion) (float64, int, int64) {

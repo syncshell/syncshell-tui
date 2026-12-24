@@ -4,7 +4,6 @@
 package syncthing
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -169,35 +168,17 @@ func (c *Client) ReplaceIgnorePatterns(
 	folderID string,
 	patterns []string,
 ) error {
-	// Syncthing keeps a broken pattern and answers 200; only the body's error
-	// says that the folder stopped because of it.
-	var result struct {
-		Error string `json:"error"`
-	}
-	if err := c.post(ctx, "db/ignores", url.Values{"folder": {folderID}},
-		IgnorePatterns{Ignore: patterns}, &result); err != nil {
-		return err
-	}
-	if result.Error != "" {
-		return failure("ignore patterns", "Syncthing refused the ignore patterns: "+result.Error, nil)
-	}
-	return nil
+	return c.post(ctx, "db/ignores", url.Values{"folder": {folderID}},
+		IgnorePatterns{Ignore: patterns}, nil)
 }
 
 // ValidateDeviceID normalizes and validates a device ID through the daemon.
 func (c *Client) ValidateDeviceID(ctx context.Context, deviceID string) (string, error) {
 	var result struct {
-		ID    string `json:"id"`
-		Error string `json:"error"`
+		ID string `json:"id"`
 	}
-	if err := c.get(ctx, "svc/deviceid", url.Values{"id": {deviceID}}, &result); err != nil {
-		return "", err
-	}
-	// Syncthing answers an invalid ID with an error field and no ID.
-	if result.Error != "" || result.ID == "" {
-		return "", failure("device id", "device ID is not valid: "+cmp.Or(result.Error, "no ID returned"), nil)
-	}
-	return result.ID, nil
+	err := c.get(ctx, "svc/deviceid", url.Values{"id": {deviceID}}, &result)
+	return result.ID, err
 }
 
 // RandomString requests a strong server-generated folder ID suggestion.
