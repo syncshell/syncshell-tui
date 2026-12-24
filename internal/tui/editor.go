@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -44,6 +45,8 @@ type editorState struct {
 	// added is a device this editor added whose sharing then failed; a retry
 	// edits it instead of adding it again.
 	added string
+	// defaultPath is the default folder path, where new folders get a directory.
+	defaultPath string
 }
 
 func (m Model) openSettingsEditor(tab string) (Model, tea.Cmd) {
@@ -288,6 +291,12 @@ func (m Model) updateEditorLoaded(msg editorLoadedMsg) (Model, tea.Cmd) {
 		editor.err = msg.err
 		return m, nil
 	}
+	if editor.add && editor.resourceKind == syncthing.ResourceFolder {
+		var defaults map[string]any
+		if json.Unmarshal(msg.document, &defaults) == nil {
+			editor.defaultPath = textField(defaults, "path")
+		}
+	}
 	document, err := m.prepareEditorDocument(*editor, msg.document)
 	if err != nil {
 		editor.err = err
@@ -323,6 +332,14 @@ func (m Model) updateEditorLoaded(msg editorLoadedMsg) (Model, tea.Cmd) {
 	return m, nil
 }
 
+// daemonPathIn joins a name to a directory with the daemon's separator; the
+// daemon may run on another system than the TUI.
+func (m Model) daemonPathIn(directory, name string) string {
+	separator := cmp.Or(m.snapshot.System.PathSeparator, "/")
+	name = strings.NewReplacer("/", "_", "\\", "_").Replace(name)
+	return strings.TrimRight(directory, "/\\") + separator + name
+}
+
 // prepareEditorDocument applies offered values and folder memberships that the
 // user should review before anything is saved.
 func (m Model) prepareEditorDocument(
@@ -333,6 +350,13 @@ func (m Model) prepareEditorDocument(
 		var object map[string]any
 		if err := json.Unmarshal(document, &object); err != nil {
 			return nil, errors.New("syncthing returned invalid default configuration")
+		}
+		// The default folder path is where new folders go, not a folder: like
+		// Syncthing's web page, an offered folder gets its own directory in it.
+		if base := textField(object, "path"); editor.add && editor.resourceKind == syncthing.ResourceFolder && base != "" {
+			if name := cmp.Or(textField(editor.prefill, "label"), textField(editor.prefill, "id")); name != "" {
+				object["path"] = m.daemonPathIn(base, name)
+			}
 		}
 		maps.Copy(object, editor.prefill)
 		var err error

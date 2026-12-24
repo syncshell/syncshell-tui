@@ -210,3 +210,64 @@ func TestHalfSavedFolderAddCanBeFinished(t *testing.T) {
 		t.Fatalf("calls %q, want %q", client.calls, want)
 	}
 }
+
+// defaultPathClient has a default folder path, as Syncthing often has "~".
+type defaultPathClient struct {
+	*fakeClient
+	path string
+}
+
+func (c *defaultPathClient) DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error) {
+	return json.Marshal(map[string]any{"id": "", "label": "", "path": c.path, "devices": []any{}})
+}
+
+func formPath(t *testing.T, form *formState) string {
+	t.Helper()
+	for _, tab := range form.tabs {
+		for _, field := range tab.fields {
+			if field.spec.path == "path" {
+				return field.input.Value()
+			}
+		}
+	}
+	t.Fatal("no path field")
+	return ""
+}
+
+// B-30: an accepted offer was put on the default folder path itself, so every
+// other folder in that directory, or the whole home, was shared.
+func TestOfferedFolderGetsItsOwnDirectory(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct{ base, separator, want string }{
+		{"~", "/", "~/Incoming Docs"},
+		{"/data/sync/", "/", "/data/sync/Incoming Docs"},
+		{`C:\Sync`, `\`, `C:\Sync\Incoming Docs`},
+	} {
+		model := New(context.Background(), &defaultPathClient{fakeClient: &fakeClient{}, path: test.base}, Options{})
+		model.loading = false
+		model.snapshot.System.PathSeparator = test.separator
+		model, command := model.openPrefilledResourceEditor(syncthing.ResourceFolder,
+			map[string]any{"id": "incoming-docs", "label": "Incoming Docs"})
+		model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+		if got := formPath(t, model.editor().form); got != test.want {
+			t.Errorf("default %q: path %q, want %q", test.base, got, test.want)
+		}
+	}
+}
+
+func TestNewFolderOnTheBareDefaultPathIsRefused(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &defaultPathClient{fakeClient: &fakeClient{}, path: "~"}, Options{})
+	model.loading = false
+	model, command := model.openResourceEditor(syncthing.ResourceFolder, "", true)
+	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+	setFormField(t, model.editor().form, "id", "notes")
+	if _, err := model.prepareEditorSave(*model.editor()); err == nil ||
+		!strings.Contains(err.Error(), "default folder path") {
+		t.Fatalf("saving on ~ itself: %v", err)
+	}
+	setFormField(t, model.editor().form, "path", "~/notes")
+	if _, err := model.prepareEditorSave(*model.editor()); err != nil {
+		t.Fatalf("a directory inside the default path was refused: %v", err)
+	}
+}

@@ -77,6 +77,12 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 	if textField(folder, "path") == "" {
 		return errors.New("folder path is required")
 	}
+	if editor.add && editor.defaultPath != "" &&
+		strings.TrimRight(textField(folder, "path"), "/\\") == strings.TrimRight(editor.defaultPath, "/\\") {
+		// That directory holds the other folders; sharing it shares them all.
+		return fmt.Errorf("folder path is the default folder path %s; add the folder's own directory to it",
+			editor.defaultPath)
+	}
 	if editor.add {
 		for _, configured := range m.snapshot.Config.Folders {
 			if configured.ID == folderID {

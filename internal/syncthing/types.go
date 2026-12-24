@@ -67,6 +67,7 @@ type SystemStatus struct {
 	GUIAddressUsed          string                     `json:"guiAddressUsed"`
 	GUIAddressOverridden    bool                       `json:"guiAddressOverridden"`
 	Tilde                   string                     `json:"tilde"`
+	PathSeparator           string                     `json:"pathSeparator"`
 	Uptime                  int64                      `json:"uptime"`
 	StartTime               time.Time                  `json:"startTime"`
 	Sys                     int64                      `json:"sys"`
