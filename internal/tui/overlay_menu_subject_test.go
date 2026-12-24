@@ -5,10 +5,13 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/localfiles"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -88,5 +91,74 @@ func TestFolderMenuRefusesWhenItsFolderIsGone(t *testing.T) {
 	model, command := chooseEntry(t, model, "Remove folder")
 	if command != nil || model.task != nil {
 		t.Fatalf("the menu opened for Music acted on Docs: task %T", model.task)
+	}
+}
+
+func conflictCopy(name string) conflictdomain.File {
+	return conflictdomain.File{Path: name, Name: name, Available: true}
+}
+
+func conflictModel(groups ...conflictdomain.Group) Model {
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.host = localfiles.Capabilities{Restore: true}
+	model.activeTab = conflictsTab
+	model.conflicts.groups = groups
+	model.conflicts.selected = groups[0].ID
+	return model
+}
+
+func TestConflictMenuRestoresTheCopyItNamedAfterAReorder(t *testing.T) {
+	t.Parallel()
+	model := conflictModel(conflictdomain.Group{ID: "notes", Root: "/data", Path: "notes.txt",
+		Copies: []conflictdomain.File{conflictCopy("notes.one.txt"), conflictCopy("notes.two.txt")}})
+	model = model.openConflictMenu()
+	// A rescan lists the copies in another order while the menu is open.
+	group := &model.conflicts.groups[0]
+	group.Copies[0], group.Copies[1] = group.Copies[1], group.Copies[0]
+	model, _ = chooseEntry(t, model, "Restore notes.one.txt")
+	confirm := model.confirm()
+	if confirm == nil || confirm.path != "notes.one.txt" ||
+		!strings.Contains(confirm.detail, "/data/notes.one.txt") {
+		t.Fatalf("confirmation = %#v", confirm)
+	}
+}
+
+func TestConflictMenuRefusesWhenItsConflictIsGone(t *testing.T) {
+	t.Parallel()
+	model := conflictModel(
+		conflictdomain.Group{ID: "notes", Path: "notes.txt",
+			Copies: []conflictdomain.File{conflictCopy("notes.one.txt")}},
+		conflictdomain.Group{ID: "todo", Path: "todo.txt",
+			Copies: []conflictdomain.File{conflictCopy("notes.one.txt")}},
+	)
+	model = model.openConflictMenu()
+	model.conflicts.groups = model.conflicts.groups[1:]
+	model.conflicts.selected = "todo"
+	model, _ = chooseEntry(t, model, "Restore notes.one.txt")
+	if model.task != nil || model.feedback.role != roleWarning {
+		t.Fatalf("the menu for notes.txt acted on todo.txt: task %T", model.task)
+	}
+}
+
+func TestConfirmedRestoreKeepsItsCopyAfterARefresh(t *testing.T) {
+	t.Parallel()
+	notes := conflictdomain.Group{ID: "notes", Root: "/data", Path: "notes.txt",
+		Copies: []conflictdomain.File{conflictCopy("notes.one.txt"), conflictCopy("notes.two.txt")}}
+	other := conflictdomain.Group{ID: "todo", Root: "/data", Path: "todo.txt",
+		Copies: []conflictdomain.File{conflictCopy("todo.one.txt")}}
+	model := conflictModel(notes, other)
+	model, _ = model.confirmConflictRestore(0, "notes.one.txt")
+	// Before y, a refresh moves the selection and reorders the copies.
+	model.conflicts.selected = "todo"
+	group := &model.conflicts.groups[0]
+	group.Copies[0], group.Copies[1] = group.Copies[1], group.Copies[0]
+	if _, index, ok := model.conflictCopy(model.confirm().target, model.confirm().path); !ok ||
+		model.conflicts.groups[0].Copies[index].Path != "notes.one.txt" {
+		t.Fatal("the confirmed copy was not found by its path")
+	}
+	model.conflicts.groups = model.conflicts.groups[1:]
+	updated, command := model.updateConfirm(tea.KeyPressMsg{Code: 'y', Text: "y"})
+	if command != nil || updated.err == nil {
+		t.Fatal("a restore went ahead although its conflict is gone")
 	}
 }

@@ -174,6 +174,9 @@ func (m Model) selectionIs(subject string) bool {
 	case "notice":
 		item, ok := m.selectedNotice()
 		return ok && item.id == id
+	case "conflict":
+		group, ok := m.selectedConflict()
+		return ok && group.ID == id
 	}
 	return false
 }
@@ -257,7 +260,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		actionRestart, actionShutdown:
 		return m.askConfirmation(entry.kind), nil
 	case actionRestoreConflict:
-		return m.confirmConflictRestore(entry.index)
+		return m.confirmConflictRestore(entry.index, entry.target)
 
 	case actionNoticeSettings, actionNoticeRestart, actionNoticeAddDevice,
 		actionNoticeAddFolder, actionNoticeShare, actionNoticeIgnore,
@@ -429,7 +432,7 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "y", "Y":
 		if confirm.kind == actionRestoreConflict {
 			m.task = nil
-			return m.restoreConflictAction(confirm.index)
+			return m.restoreConflictAction(confirm.target, confirm.path)
 		}
 		confirm.busy = true
 		m.operation = "confirm " + confirmVerbs[confirm.kind]

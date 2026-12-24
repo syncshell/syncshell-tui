@@ -95,6 +95,7 @@ type confirmState struct {
 	detail string
 	kind   actionKind
 	target string
+	path   string // conflict copy to restore, within the target group
 	index  int
 	busy   bool
 }
