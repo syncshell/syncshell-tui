@@ -522,3 +522,23 @@ func TestEditFolderSharingOpensTheSharingTab(t *testing.T) {
 		t.Fatalf("opened on tab %q", name)
 	}
 }
+
+// B-16, A-30: a folder offer named a known device by a piece of its ID.
+func TestFolderOfferNamesTheKnownDevice(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "PEERLAPTOPID", Name: "peer-laptop"}}
+	m.snapshot.PendingFolders = map[string]syncthing.PendingFolder{
+		"incoming": {OfferedBy: map[string]syncthing.FolderOffer{
+			"PEERLAPTOPID": {Label: "Incoming Docs"}, "UNKNOWNDEVICE": {Label: "Incoming Docs"}}}}
+	var details []string
+	for _, item := range m.notices() {
+		if item.folderID == "incoming" {
+			details = append(details, item.detail)
+		}
+	}
+	if len(details) != 2 || !strings.HasPrefix(details[0], "peer-laptop offers") ||
+		!strings.HasPrefix(details[1], shortID("UNKNOWNDEVICE")+" offers") {
+		t.Fatalf("offer details %q", details)
+	}
+}

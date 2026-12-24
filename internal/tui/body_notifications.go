@@ -207,7 +207,7 @@ func (m Model) pendingNotices() []notice {
 			result = append(result, notice{
 				id:    "folder-" + folderID + "-" + deviceID,
 				title: title, severity: severityWarning,
-				detail:   shortID(deviceID) + " offers " + name + " (" + folderID + ").",
+				detail:   m.offeringDevice(deviceID) + " offers " + name + " (" + folderID + ").",
 				actions:  []actionEntry{primary, answerIgnore, answerDismiss},
 				deviceID: deviceID, folderID: folderID, offer: offer,
 			})
