@@ -500,3 +500,15 @@ func selectField(path, label string, values ...string) fieldSpec {
 func optionField(path, label string, options ...fieldOption) fieldSpec {
 	return fieldSpec{path: path, label: label, kind: fieldSelect, options: options}
 }
+
+// field returns the field for a document path, or nil.
+func (f *formState) field(path string) *formField {
+	for _, tab := range f.tabs {
+		for _, field := range tab.fields {
+			if field.spec.path == path {
+				return field
+			}
+		}
+	}
+	return nil
+}

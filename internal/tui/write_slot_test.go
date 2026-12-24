@@ -542,3 +542,19 @@ func TestFolderOfferNamesTheKnownDevice(t *testing.T) {
 		t.Fatalf("offer details %q", details)
 	}
 }
+
+// B-01: a valid device ID was refused when lowercase, without dashes, or with
+// spaces around it.
+func TestTypedDeviceIDIsTidied(t *testing.T) {
+	t.Parallel()
+	canonical := "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD"
+	for _, typed := range []string{canonical, strings.ToLower(canonical),
+		strings.ReplaceAll(canonical, "-", ""), "  " + canonical + " "} {
+		if got := tidyDeviceID(typed); got != canonical {
+			t.Errorf("tidyDeviceID(%q) = %q", typed, got)
+		}
+	}
+	if got := tidyDeviceID(" short-id "); got != "short-id" {
+		t.Errorf("an ID of another length was changed to %q", got)
+	}
+}
