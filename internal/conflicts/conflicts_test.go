@@ -76,6 +76,14 @@ func TestListGroupsConflictCopiesAndMissingOriginal(t *testing.T) {
 type fakeClient struct {
 	entries []syncthing.BrowseEntry
 	files   map[string]syncthing.FileInfo
+	local   []syncthing.FileItem
+}
+
+func (f *fakeClient) FolderItems(_ context.Context, _ syncthing.ItemKind, _, _ string, page, _ int) (syncthing.ItemPage, error) {
+	if page > 1 {
+		return syncthing.ItemPage{}, nil
+	}
+	return syncthing.ItemPage{Files: f.local}, nil
 }
 
 func (f *fakeClient) Browse(context.Context, string, string) ([]syncthing.BrowseEntry, error) {
@@ -84,4 +92,26 @@ func (f *fakeClient) Browse(context.Context, string, string) ([]syncthing.Browse
 
 func (f *fakeClient) FileInfo(_ context.Context, _ string, path string) (syncthing.FileInfo, error) {
 	return f.files[path], nil
+}
+
+// C-22: in a receive-only folder the conflict copy holds this device's own
+// edit; it is a local change that the global index does not list.
+func TestReceiveOnlyConflictCopyIsListed(t *testing.T) {
+	t.Parallel()
+	copyName := "report-2.sync-conflict-20261224-133312-QFVEUUO.txt"
+	file := &syncthing.IndexFile{Name: "x", Type: "FILE_INFO_TYPE_FILE", Size: 5}
+	// Syncthing marks a receive-only local change invalid, local and global.
+	changed := &syncthing.IndexFile{Name: "x", Type: "FILE_INFO_TYPE_FILE", Size: 5, Invalid: true}
+	client := &fakeClient{
+		entries: []syncthing.BrowseEntry{{Name: "report-2.txt", Type: "FILE_INFO_TYPE_FILE"}},
+		files: map[string]syncthing.FileInfo{
+			copyName:       {Local: changed, Global: changed},
+			"report-2.txt": {Local: file, Global: file},
+		},
+		local: []syncthing.FileItem{{Name: copyName}},
+	}
+	result := List(context.Background(), client, []syncthing.Folder{{ID: "docs", Type: "receiveonly"}})
+	if len(result.Groups) != 1 || len(result.Groups[0].Copies) != 1 || !result.Groups[0].Copies[0].Available {
+		t.Fatalf("result %#v", result)
+	}
 }

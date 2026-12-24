@@ -28,6 +28,7 @@ var marker = regexp.MustCompile(`^(.*)\.sync-conflict-\d{8}-\d{6}-[A-Z2-7]{7}(\.
 type Client interface {
 	Browse(context.Context, string, string) ([]syncthing.BrowseEntry, error)
 	FileInfo(context.Context, string, string) (syncthing.FileInfo, error)
+	FolderItems(context.Context, syncthing.ItemKind, string, string, int, int) (syncthing.ItemPage, error)
 }
 
 // File is one current file or conflict copy.
@@ -135,12 +136,27 @@ func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]
 		return nil, err
 	}
 	candidates := conflictPaths(tree, "")
+	localOnly := map[string]bool{}
+	if folder.Type == "receiveonly" {
+		// There a conflict copy holds this device's own edit, a local change
+		// that the global index does not list.
+		local, err := localConflictPaths(ctx, client, folder.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, candidate := range local {
+			localOnly[candidate] = true
+			if !slices.Contains(candidates, candidate) {
+				candidates = append(candidates, candidate)
+			}
+		}
+	}
 	if len(candidates) > maxCandidates {
 		return nil, errors.New("conflict index exceeds the safe candidate limit")
 	}
 	groups := make(map[string]*Group)
 	for _, conflictPath := range candidates {
-		copy, err := record(ctx, client, folder.ID, conflictPath)
+		copy, err := record(ctx, client, folder.ID, conflictPath, localOnly[conflictPath])
 		if err != nil {
 			return nil, err
 		}
@@ -168,7 +184,7 @@ func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]
 	}
 	result := make([]Group, 0, len(groups))
 	for _, group := range groups {
-		current, err := record(ctx, client, folder.ID, group.Path)
+		current, err := record(ctx, client, folder.ID, group.Path, false)
 		if err != nil {
 			return nil, err
 		}
@@ -177,6 +193,28 @@ func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]
 			return cmp.Compare(right.Name, left.Name)
 		})
 		result = append(result, *group)
+	}
+	return result, nil
+}
+
+// localConflictPaths pages through a folder's local changes for conflict names.
+func localConflictPaths(ctx context.Context, client Client, folderID string) ([]string, error) {
+	const perPage = 1000
+	var result []string
+	for page := 1; page*perPage <= maxCandidates+perPage; page++ {
+		items, err := client.FolderItems(ctx, syncthing.ItemsLocalChanges, folderID, "", page, perPage)
+		if err != nil {
+			return nil, err
+		}
+		files := items.Items(syncthing.ItemsLocalChanges)
+		for _, file := range files {
+			if OriginalPath(file.Name) != "" {
+				result = append(result, file.Name)
+			}
+		}
+		if len(files) < perPage {
+			break
+		}
 	}
 	return result, nil
 }
@@ -197,7 +235,9 @@ func conflictPaths(entries []syncthing.BrowseEntry, parent string) []string {
 	return result
 }
 
-func record(ctx context.Context, client Client, folderID, name string) (*File, error) {
+// record reads one file. A local change of a receive-only folder is marked
+// invalid in the index, but the file is on the disk all the same.
+func record(ctx context.Context, client Client, folderID, name string, localChange bool) (*File, error) {
 	info, err := client.FileInfo(ctx, folderID, name)
 	if syncthing.IsHTTPStatus(err, http.StatusNotFound) {
 		return nil, nil
@@ -205,10 +245,15 @@ func record(ctx context.Context, client Client, folderID, name string) (*File, e
 	if err != nil {
 		return nil, err
 	}
-	if !usable(info.Global) {
+	available := usable(info.Local)
+	if localChange && info.Local != nil {
+		local := *info.Local
+		local.Invalid = false
+		available = usable(&local)
+	}
+	if !usable(info.Global) && !available {
 		return nil, nil
 	}
-	available := usable(info.Local)
 	file := info.Global
 	if available {
 		file = info.Local
