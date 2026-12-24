@@ -222,3 +222,33 @@ func TestChangeErrorSurvivesARefreshUntilTheNextKey(t *testing.T) {
 		t.Fatal("the error stays after the user moved on")
 	}
 }
+
+// T6: clicks edited a form while it was saving.
+func TestClicksDoNotEditAFormWhileItSaves(t *testing.T) {
+	t.Parallel()
+	m := New(context.Background(), &fakeClient{configDocument: json.RawMessage(`{
+		"folders":[], "devices":[{"deviceID":"LOCAL","name":"Old"}],
+		"options":{"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":-1},
+		"gui":{"address":"127.0.0.1:8384","apiKey":"secret"}
+	}`)}, Options{})
+	m.loading, m.link, m.width, m.height = false, linkOnline, 120, 36
+	m.updatedAt = time.Now()
+	m.snapshot.System.MyID = "LOCAL"
+	m, command := m.openSettingsEditor("General")
+	m, _ = m.updateEditorLoaded(command().(editorLoadedMsg))
+	setFormField(t, m.editor().form, "devices.0.name", "Local")
+	setFormField(t, m.editor().form, "options.minHomeDiskFree.value", "2")
+	if m, command = m.saveEditor(); command == nil || !m.editor().saving {
+		t.Fatalf("the settings are not saving: %v", m.editor().err)
+	}
+	document := func() string { raw, _ := m.editor().form.document(); return string(raw) }
+	before := document()
+	// The tab bar is screen row 4; the GUI tab holds checkboxes.
+	m = sendAll(m, tea.MouseClickMsg(tea.Mouse{X: 12, Y: 4, Button: tea.MouseLeft}))
+	for y := 6; y < 16; y++ {
+		m = sendAll(m, tea.MouseClickMsg(tea.Mouse{X: 60, Y: y, Button: tea.MouseLeft}))
+	}
+	if document() != before {
+		t.Fatal("a click changed the form while it was saving")
+	}
+}
