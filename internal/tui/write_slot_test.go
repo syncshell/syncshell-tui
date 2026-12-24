@@ -701,3 +701,20 @@ func TestItemsOfAPausedFolderSayWhy(t *testing.T) {
 		t.Fatalf("error %v", m.items().err)
 	}
 }
+
+// A-22: a deleted file was listed as "0 B", like an empty one, right before
+// "Revert local changes" or "Override remote changes".
+func TestDeletedItemsSayDeleted(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.task = &itemsState{kind: syncthing.ItemsLocalChanges, folderIDs: []string{"docs"}, page: 1, perPage: 5,
+		totals: map[string]int{}}
+	var page syncthing.ItemPage
+	if err := json.Unmarshal([]byte(`{"files":[{"name":"report-2.txt","size":0,"deleted":true}]}`), &page); err != nil {
+		t.Fatal(err)
+	}
+	m.items().items = page.Items(syncthing.ItemsLocalChanges)
+	if view := m.itemsView(); !strings.Contains(view, "deleted") {
+		t.Fatalf("view:\n%s", view)
+	}
+}

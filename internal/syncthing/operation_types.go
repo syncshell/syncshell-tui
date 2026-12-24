@@ -51,6 +51,7 @@ type FileItem struct {
 	Size     int64     `json:"size"`
 	Modified time.Time `json:"modified"`
 	Error    string    `json:"error"`
+	Deleted  bool      `json:"deleted"`
 	Category string    `json:"-"`
 }
 

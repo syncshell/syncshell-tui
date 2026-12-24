@@ -258,6 +258,9 @@ func (m Model) itemsView() string {
 				name = item.Path
 			}
 			detail := formatBytes(item.Size)
+			if item.Deleted {
+				detail = "deleted" // its size is 0 B, like an empty file's
+			}
 			if item.Error != "" {
 				detail = item.Error
 			}
