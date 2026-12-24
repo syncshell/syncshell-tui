@@ -6,6 +6,8 @@ package tui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/charmbracelet/colorprofile"
 )
 
 func (m Model) tabsView(width int) string {
@@ -26,6 +28,11 @@ func (m Model) tabsView(width int) string {
 
 func (m Model) tabLabel(label string, active bool) string {
 	if active {
+		// Without colors every tab is just bold; reverse video keeps the
+		// active one visible.
+		if m.outputProfile == colorprofile.ASCII || m.outputProfile == colorprofile.NoTTY {
+			return m.styles.activeTab.Reverse(true).Render(label)
+		}
 		return m.styles.activeTab.Render(label)
 	}
 	return m.styles.muted.Bold(true).Render(label)

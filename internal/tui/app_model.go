@@ -89,6 +89,7 @@ type Model struct {
 	themes         *ThemeCatalog
 	preferredColor colorprofile.Profile
 	colorLocked    bool
+	outputProfile  colorprofile.Profile // what the terminal gets, from Bubble Tea
 
 	// Current work and user-facing results.
 	task              task
@@ -195,6 +196,9 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateMouseClick(msg)
 	case ThemeReloadMsg:
 		m.reloadTheme()
+		return m, nil
+	case tea.ColorProfileMsg:
+		m.outputProfile = msg.Profile
 		return m, nil
 	case spinner.TickMsg:
 		if m.loading && m.updatedAt.IsZero() {
