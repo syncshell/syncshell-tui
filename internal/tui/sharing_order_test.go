@@ -189,18 +189,25 @@ func TestOfferedFolderKeepsItsID(t *testing.T) {
 func TestFolderPathCheck(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
-	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Docs", Path: "/data/docs"}}
+	model.snapshot.System.Tilde = "/home/me"
+	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Path: "/data/docs"}, {ID: "inner", Path: "/data/docs/inner"},
+		{ID: "documents", Path: "/home/me/Documents"}, {ID: "videos", Path: "~/Videos"}}
 	editor := editorState{add: true, defaultPath: "~"}
 	for path, ok := range map[string]bool{
 		"~/Music": true, `C:\Sync\Music`: true, "D:/Music": true, `\\server\share`: true, "/data/docs ": true,
 		"/data/other": true, "Music": false, "./Music": false, "~": false, "~/": false, "~/.": false,
 		"~/..": false, "/data/docs": false, "/data/docs/": false, "/data": false, "/": false,
+		"~/Documents": false, "/home/me/Videos": false, "/home/me": false, "/home/me/Music": true,
 	} {
 		if err := model.checkFolderPath(editor, "new", path); (err == nil) != ok {
 			t.Errorf("path %q: %v", path, err)
 		}
 	}
-	if err := model.checkFolderPath(editorState{}, "docs", "/data/docs"); err != nil {
-		t.Errorf("a folder's own directory was refused: %v", err)
+	// "docs" holds another folder already; only a new location is checked.
+	edit := editorState{baseline: json.RawMessage(`{"id":"docs","path":"/data/docs"}`)}
+	for path, ok := range map[string]bool{"/data/docs": true, "/data": false} {
+		if err := model.validateFolderFields(edit, map[string]any{"id": "docs", "path": path}); (err == nil) != ok {
+			t.Errorf("editing docs at %q: %v", path, err)
+		}
 	}
 }

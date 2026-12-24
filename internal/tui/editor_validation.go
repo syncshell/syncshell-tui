@@ -84,9 +84,15 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 	if textField(folder, "path") == "" {
 		return errors.New("folder path is required")
 	}
-	rawPath, _ := folder["path"].(string)
-	if err := m.checkFolderPath(editor, folderID, rawPath); err != nil {
-		return err
+	var before struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(editor.baseline, &before)
+	// An existing folder may hold another one; its other settings stay editable.
+	if rawPath, _ := folder["path"].(string); editor.add || rawPath != before.Path {
+		if err := m.checkFolderPath(editor, folderID, rawPath); err != nil {
+			return err
+		}
 	}
 	if editor.add {
 		for _, configured := range m.snapshot.Config.Folders {
@@ -286,21 +292,28 @@ func (m Model) checkFolderPath(editor editorState, folderID, value string) error
 	if !fullPath(cleanPath(value)) {
 		return errors.New("enter the full path of the directory")
 	}
-	if editor.add && editor.defaultPath != "" && holds(value, editor.defaultPath) {
+	if editor.add && editor.defaultPath != "" && m.holds(value, editor.defaultPath) {
 		return fmt.Errorf("new folders go into %s; add the folder's own directory to it", editor.defaultPath)
 	}
 	for _, configured := range m.snapshot.Config.Folders {
-		if configured.ID != folderID && holds(value, configured.Path) {
+		if configured.ID != folderID && m.holds(value, configured.Path) {
 			return fmt.Errorf("%q syncs this directory or one inside it", folderName(configured))
 		}
 	}
 	return nil
 }
 
-// holds reports whether directory is inner or above it. Spaces at the end
-// stay, as they are part of a directory's name.
-func holds(directory, inner string) bool {
-	directory, inner = cleanPath(directory), cleanPath(inner)
+// holds reports whether directory is inner or above it, with "~" as the
+// daemon's home. Spaces at the end stay, as they are part of a name.
+func (m Model) holds(directory, inner string) bool {
+	full := func(value string) string {
+		value = cleanPath(value)
+		if home := m.snapshot.System.Tilde; home != "" && (value == "~" || strings.HasPrefix(value, "~/")) {
+			return cleanPath(home + value[1:])
+		}
+		return value
+	}
+	directory, inner = full(directory), full(inner)
 	return directory == inner || strings.HasPrefix(inner, strings.TrimSuffix(directory, "/")+"/")
 }
 
