@@ -24,6 +24,14 @@ are discovered automatically:
 go run ./cmd/syncshell-tui
 ```
 
+Where Syncthing has never run, with no configuration in the default places and
+no `-config` or `-endpoint`, the TUI offers to start it: press `s`. It starts
+Syncthing's user unit with `systemctl --user` when there is one, otherwise
+`syncthing serve --no-browser` in the background, and connects once a
+configuration appears. It never enables a start at login. When Syncthing
+cannot be reached at start, the TUI retries every 2 seconds; `r` retries at
+once.
+
 Select a local configuration explicitly when more than one exists:
 
 ```sh
@@ -149,12 +157,13 @@ The TUI reports its state through the Program Status Protocol (OSC 7501), so
 a terminal that supports it, such as Rex, can show it on the tab. Terminals
 without support ignore the sequence.
 
-| State     | When                                                             |
-| --------- | ---------------------------------------------------------------- |
-| `working` | connecting, restarting Syncthing, or folders syncing or scanning |
-| `blocked` | an offer waits for an answer (`kind=question`); reconnect needed |
-| `error`   | Syncthing is unreachable, or a folder has errors                 |
-| `idle`    | up to date, paused, out of sync, or Syncthing shut down          |
+| State     | When                                                            |
+| --------- | --------------------------------------------------------------- |
+| `working` | connecting, starting or restarting Syncthing, syncing, scanning |
+| `blocked` | Syncthing not running yet, or an offer waits (`kind=question`); |
+|           | Syncthing not installed; a reconnect is needed                  |
+| `error`   | Syncthing unreachable or not started, or a folder has errors    |
+| `idle`    | up to date, paused, out of sync, or Syncthing shut down         |
 
 Syncing carries a percentage only when it is a real one. Conflicts are not
 reported. The TUI keeps one root record, sends it only when it changes, and
@@ -178,7 +187,9 @@ terminal; tmux forwards only sequences wrapped for its passthrough.
 - `Ctrl-S`: save the open form
 - `e`: edit an encryption password on a selected sharing row
 - `?`: contextual help
-- `q` or `Ctrl-C`: quit, after confirming any unsaved form changes
+- `c`: connection details on the start screen after a failed connection
+- `q` or `Ctrl-C`: quit, after confirming any unsaved form changes; not while
+  a form saves
 
 Mouse clicks cover main and form tabs, the Overview selector, resource rows,
 detail disclosures, and typed form controls. Every mouse route has a keyboard

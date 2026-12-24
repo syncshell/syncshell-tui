@@ -1,8 +1,8 @@
 # Compatibility
 
 Syncshell TUI talks directly to the selected Syncthing REST and Event APIs.
-The initial release target is Syncthing 2.1.x, tested on Linux against two
-disposable Syncthing 2.1.3 peers.
+The initial release target is Syncthing 2.1.x, tested on Linux against
+disposable Syncthing 2.1.3 and 2.1.7 peers.
 
 ## Platforms
 
@@ -59,8 +59,11 @@ workflows.
 
 Syncshell does not check for or install Syncthing updates; the package manager
 or the Syncthing web GUI keeps that role.
-Restart and shutdown call only the selected daemon's API; they never install,
-enable, or control an operating-system service.
+Restart and shutdown call only the selected daemon's API. The only
+operating-system service the TUI touches is the first start where Syncthing
+never ran, after the user presses `s`: `systemctl --user start
+syncthing.service`, or a detached `syncthing serve --no-browser` without that
+unit. It never enables a start at login and installs nothing.
 
 The `gui.theme` setting changes Syncthing's browser interface. Syncshell TUI
 uses terminal palette roles and does not reuse the browser theme.
@@ -74,7 +77,8 @@ visible resource rows, detail disclosures, and form controls. Every mouse
 route has a keyboard equivalent.
 
 `-icons unicode` is the portable default. `-icons nerd` requires a configured
-Nerd Font, while `-icons ascii` avoids non-ASCII glyphs. Syncshell does not try
+Nerd Font, while `-icons ascii` draws every icon in ASCII; frames and
+separators still use line-drawing characters. Syncshell does not try
 to detect the active terminal font.
 
 `-theme auto` is the default and emits semantic ANSI roles, allowing the
@@ -99,4 +103,4 @@ override the environment default.
 Status and notification colors use the terminal's native ANSI roles. Success,
 warning, danger, and cyan/teal therefore follow the terminal theme rather than
 hard-coded RGB values. Text and symbols remain present when colors are muted or
-unavailable.
+unavailable, and without colors the active tab is shown in reverse video.
