@@ -21,23 +21,21 @@ import (
 type FirstStart struct {
 	Installed bool
 	// Start starts Syncthing once; it does not enable a start at login.
-	Start func(context.Context) error
-	// Connect finds the configuration and returns a client, or an error while
-	// there is none yet.
+	Start func() error
+	// Connect returns a client once Syncthing has a configuration.
 	Connect func(context.Context) (Client, error)
 }
 
 // Words shared with the tray app and the GUI.
 const (
-	firstStartNeverRan   = "Syncthing isn't running on this computer yet."
-	firstStartMissing    = "Syncthing isn't installed on this computer."
-	firstStartStarting   = "Starting Syncthing..."
-	firstStartFailed     = "Syncthing couldn't be started."
-	firstStartExplainer  = "Syncthing syncs your folders in the background. Syncshell shows and controls it."
-	firstStartButton     = "Start Syncthing"
-	firstStartWaitLimit  = 30 * time.Second
-	firstStartProbeEvery = time.Second
-	firstStartTimedOut   = "It did not answer in time."
+	firstStartNeverRan  = "Syncthing isn't running on this computer yet."
+	firstStartMissing   = "Syncthing isn't installed on this computer."
+	firstStartStarting  = "Starting Syncthing..."
+	firstStartFailed    = "Syncthing couldn't be started."
+	firstStartExplainer = "Syncthing syncs your folders in the background. Syncshell shows and controls it."
+	firstStartButton    = "Start Syncthing"
+	firstStartTimedOut  = "It did not answer in time."
+	firstStartWaitLimit = 30 * time.Second
 )
 
 type firstStartPhase int
@@ -56,13 +54,10 @@ type firstStartState struct {
 	deadline time.Time
 }
 
-type firstStartStartedMsg struct{ err error }
-
-type firstStartProbeMsg struct{}
-
-type firstStartFoundMsg struct {
+// firstStartMsg is the answer to a start or to a look for its configuration.
+type firstStartMsg struct {
 	client Client
-	err    error
+	err    error // the start failed
 }
 
 // NewFirstStart creates a root model for a computer where Syncthing never ran.
@@ -75,6 +70,7 @@ func NewFirstStart(parent context.Context, first FirstStart, options Options) Mo
 	return m
 }
 
+// updateFirstStartKey starts Syncthing on s, and only then.
 func (m Model) updateFirstStartKey(value string) (Model, tea.Cmd) {
 	first := m.first
 	if value != "s" || (first.phase != firstStartReady && first.phase != firstStartError) {
@@ -82,8 +78,14 @@ func (m Model) updateFirstStartKey(value string) (Model, tea.Cmd) {
 	}
 	first.phase, first.reason = firstStartRunning, ""
 	first.deadline = time.Now().Add(firstStartWaitLimit)
-	start, ctx := first.options.Start, m.ctx
-	return m, func() tea.Msg { return firstStartStartedMsg{err: start(ctx)} }
+	options, ctx := first.options, m.ctx
+	return m, func() tea.Msg {
+		if err := options.Start(); err != nil {
+			return firstStartMsg{err: err}
+		}
+		client, _ := options.Connect(ctx)
+		return firstStartMsg{client: client}
+	}
 }
 
 // updateFirstStart handles the first-start messages; handled is false for
@@ -91,41 +93,29 @@ func (m Model) updateFirstStartKey(value string) (Model, tea.Cmd) {
 func (m Model) updateFirstStart(message tea.Msg) (Model, tea.Cmd, bool) {
 	first := m.first
 	switch msg := message.(type) {
-	case firstStartStartedMsg:
-		if msg.err != nil {
+	case firstStartMsg:
+		switch {
+		case first.phase != firstStartRunning:
+		case msg.err != nil:
 			first.phase, first.reason = firstStartError, msg.err.Error()
-			return m, nil, true
-		}
-		return m, m.probeFirstStart(), true
-	case firstStartProbeMsg:
-		connect, ctx := first.options.Connect, m.ctx
-		return m, func() tea.Msg {
-			client, err := connect(ctx)
-			return firstStartFoundMsg{client: client, err: err}
-		}, true
-	case firstStartFoundMsg:
-		if first.phase != firstStartRunning {
-			return m, nil, true
-		}
-		if msg.err == nil && msg.client != nil {
-			m.client, m.first = msg.client, nil
-			m.loading = false
+		case msg.client != nil:
+			m.client, m.first, m.loading = msg.client, nil, false
 			model, command := m.startHydration()
 			return model, tea.Batch(command, model.loadingSpinner.Tick), true
-		}
-		if time.Now().After(first.deadline) {
+		case time.Now().After(first.deadline):
 			first.phase, first.reason = firstStartError, firstStartTimedOut
-			return m, nil, true
+		default:
+			connect, ctx := first.options.Connect, m.ctx
+			return m, tea.Tick(time.Second, func(time.Time) tea.Msg {
+				client, _ := connect(ctx)
+				return firstStartMsg{client: client}
+			}), true
 		}
-		return m, m.probeFirstStart(), true
-	case tea.MouseClickMsg:
 		return m, nil, true
+	case tea.MouseClickMsg:
+		return m, nil, true // there is no client to act on yet
 	}
 	return m, nil, false
-}
-
-func (m Model) probeFirstStart() tea.Cmd {
-	return tea.Tick(firstStartProbeEvery, func(time.Time) tea.Msg { return firstStartProbeMsg{} })
 }
 
 func (m Model) firstStartView(layout screenLayout) string {

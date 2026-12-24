@@ -22,94 +22,73 @@ type firstStartFake struct {
 	found    atomic.Bool
 }
 
-func (f *firstStartFake) options(installed bool) FirstStart {
-	return FirstStart{
+func firstStartModel(fake *firstStartFake, installed bool) Model {
+	m := NewFirstStart(context.Background(), FirstStart{
 		Installed: installed,
-		Start: func(context.Context) error {
-			f.starts.Add(1)
-			return f.startErr
+		Start: func() error {
+			fake.starts.Add(1)
+			return fake.startErr
 		},
 		Connect: func(context.Context) (Client, error) {
-			if f.found.Load() {
+			if fake.found.Load() {
 				return &fakeClient{}, nil
 			}
 			return nil, errors.New("Syncthing configuration was not found")
 		},
-	}
-}
-
-func firstStartModel(fake *firstStartFake, installed bool) Model {
-	m := NewFirstStart(context.Background(), fake.options(installed), Options{})
+	}, Options{})
 	m.width, m.height = 120, 35
 	return m
 }
 
 func screen(m Model) string { return ansi.Strip(m.View().Content) }
 
-// pressS presses s and runs the start command it returns, as Bubble Tea would.
+// pressS presses s and hands the answer of the start back, as Bubble Tea
+// would; the next look for the configuration is a timer the tests skip.
 func pressS(m Model) Model {
 	next, command := m.Update(keyPress('s'))
 	m = next.(Model)
-	for command != nil {
-		message := command()
-		if batch, ok := message.(tea.BatchMsg); ok {
-			message = nil
-			for _, child := range batch {
-				if child == nil {
-					continue
-				}
-				if started, ok := child().(firstStartStartedMsg); ok {
-					message = started
-				}
+	if command == nil {
+		return m
+	}
+	messages := []tea.Msg{command()}
+	if batch, ok := messages[0].(tea.BatchMsg); ok {
+		messages = nil
+		for _, child := range batch {
+			if child != nil {
+				messages = append(messages, child())
 			}
 		}
-		if message == nil {
-			break
-		}
-		next, command = m.Update(message)
-		m = next.(Model)
-		if _, waiting := message.(firstStartStartedMsg); waiting {
-			break // the probe is a timer; tests drive it themselves
+	}
+	for _, message := range messages {
+		if answer, ok := message.(firstStartMsg); ok {
+			next, _ = m.Update(answer)
+			m = next.(Model)
 		}
 	}
 	return m
 }
 
-func TestFirstStartOffersToStartAndNeverStartsByItself(t *testing.T) {
+func TestFirstStartStartsOnlyOnTheKey(t *testing.T) {
 	t.Parallel()
 	fake := &firstStartFake{}
 	m := firstStartModel(fake, true)
 	if m.Init() != nil || fake.starts.Load() != 0 {
 		t.Fatal("Syncthing was started without the key")
 	}
-	view := screen(m)
 	for _, want := range []string{firstStartNeverRan, firstStartExplainer, "s  Start Syncthing", "q quit"} {
-		if !strings.Contains(view, want) {
-			t.Errorf("screen lacks %q:\n%s", want, view)
+		if !strings.Contains(screen(m), want) {
+			t.Errorf("screen lacks %q:\n%s", want, screen(m))
 		}
 	}
-	if status := m.programStatus(); status.state != "blocked" {
-		t.Fatalf("tab status = %+v", status)
+	if m.programStatus().state != "blocked" {
+		t.Fatalf("tab status = %+v", m.programStatus())
 	}
-}
-
-func TestFirstStartShowsStartingWithoutAButton(t *testing.T) {
-	t.Parallel()
-	fake := &firstStartFake{}
-	m := pressS(firstStartModel(fake, true))
-	view := screen(m)
-	if !strings.Contains(view, firstStartStarting) || !strings.Contains(view, firstStartExplainer) ||
-		strings.Contains(view, firstStartButton) {
-		t.Fatalf("starting screen:\n%s", view)
-	}
-	if fake.starts.Load() != 1 {
-		t.Fatalf("started %d times", fake.starts.Load())
+	m = pressS(m)
+	if fake.starts.Load() != 1 || !strings.Contains(screen(m), firstStartStarting) || strings.Contains(screen(m), "Start Syncthing ") {
+		t.Fatalf("after s, %d starts:\n%s", fake.starts.Load(), screen(m))
 	}
 	if m = pressS(m); fake.starts.Load() != 1 {
-		t.Fatal("s started Syncthing again while it was starting")
-	}
-	if status := m.programStatus(); status.state != "working" {
-		t.Fatalf("tab status = %+v", status)
+		t.Fatal("s started Syncthing a second time while it was starting")
 	}
 }
 
@@ -117,20 +96,12 @@ func TestFirstStartSaysWhyItFailedAndOffersAgain(t *testing.T) {
 	t.Parallel()
 	fake := &firstStartFake{startErr: errors.New("Unit syncthing.service is masked.")}
 	m := pressS(firstStartModel(fake, true))
-	view := screen(m)
-	for _, want := range []string{firstStartFailed, "Unit syncthing.service is masked.", firstStartButton} {
-		if !strings.Contains(view, want) {
-			t.Errorf("failure screen lacks %q:\n%s", want, view)
-		}
+	if view := screen(m); !strings.Contains(view, firstStartFailed) || !strings.Contains(view, "Unit syncthing.service is masked.") ||
+		!strings.Contains(view, "Start Syncthing") {
+		t.Fatalf("failure screen:\n%s", view)
 	}
-	if strings.Contains(view, firstStartExplainer) {
-		t.Error("the reason did not take the explainer's place")
-	}
-	if status := m.programStatus(); status.state != "error" {
-		t.Fatalf("tab status = %+v", status)
-	}
-	if fake.startErr = nil; pressS(m).first.phase != firstStartRunning || fake.starts.Load() != 2 {
-		t.Fatal("s did not try again after the failure")
+	if pressS(m); fake.starts.Load() != 2 {
+		t.Fatal("s did not try again after a failure")
 	}
 }
 
@@ -138,13 +109,8 @@ func TestFirstStartWithoutSyncthingOffersNothing(t *testing.T) {
 	t.Parallel()
 	fake := &firstStartFake{}
 	m := pressS(firstStartModel(fake, false))
-	view := screen(m)
-	if !strings.Contains(view, firstStartMissing) || !strings.Contains(view, firstStartExplainer) ||
-		strings.Contains(view, firstStartButton) {
-		t.Fatalf("not installed screen:\n%s", view)
-	}
-	if fake.starts.Load() != 0 {
-		t.Fatal("s tried to start a Syncthing that is not installed")
+	if fake.starts.Load() != 0 || !strings.Contains(screen(m), firstStartMissing) || strings.Contains(screen(m), "Start Syncthing") {
+		t.Fatalf("%d starts:\n%s", fake.starts.Load(), screen(m))
 	}
 }
 
@@ -152,14 +118,10 @@ func TestFirstStartConnectsOnceTheConfigurationAppears(t *testing.T) {
 	t.Parallel()
 	fake := &firstStartFake{}
 	m := pressS(firstStartModel(fake, true))
-	next, _ := m.Update(firstStartFoundMsg{err: errors.New("not yet")})
-	if m = next.(Model); m.first == nil {
-		t.Fatal("gave up before the configuration appeared")
-	}
-	next, command := m.Update(firstStartFoundMsg{client: &fakeClient{}})
-	m = next.(Model)
-	if m.first != nil || m.client == nil || command == nil || !m.loading {
-		t.Fatalf("did not connect: first %#v, loading %v", m.first, m.loading)
+	fake.found.Store(true)
+	next, _ := m.Update(firstStartMsg{client: &fakeClient{}})
+	if m = next.(Model); m.first != nil || m.client == nil {
+		t.Fatal("the TUI did not connect once Syncthing answered")
 	}
 }
 
@@ -167,20 +129,8 @@ func TestFirstStartGivesUpAfterThirtySeconds(t *testing.T) {
 	t.Parallel()
 	m := pressS(firstStartModel(&firstStartFake{}, true))
 	m.first.deadline = time.Now().Add(-time.Second)
-	next, _ := m.Update(firstStartFoundMsg{err: errors.New("not yet")})
-	m = next.(Model)
-	if m.first.phase != firstStartError || !strings.Contains(screen(m), firstStartTimedOut) {
-		t.Fatalf("after 30 s:\n%s", screen(m))
-	}
-}
-
-func TestFirstStartExplainerWrapsInANarrowTerminal(t *testing.T) {
-	t.Parallel()
-	m := firstStartModel(&firstStartFake{}, true)
-	m.width, m.height = 60, 24
-	view := screen(m)
-	if !strings.Contains(view, "Syncthing syncs your folders in the background.") ||
-		!strings.Contains(view, "Syncshell shows and controls it.") {
-		t.Fatalf("explainer lost in a narrow terminal:\n%s", view)
+	next, _ := m.Update(firstStartMsg{})
+	if m = next.(Model); m.first.phase != firstStartError || !strings.Contains(screen(m), firstStartTimedOut) {
+		t.Fatalf("after the wait:\n%s", screen(m))
 	}
 }

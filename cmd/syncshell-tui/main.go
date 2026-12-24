@@ -99,7 +99,6 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 	switch {
 	case errors.Is(err, syncthing.ErrConfigNotFound):
 		// Syncthing never ran: offer to start it, then connect as usual.
-		starter := launch.Default()
 		var found *syncthing.Client
 		defer func() {
 			if found != nil {
@@ -107,8 +106,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 			}
 		}()
 		model = tui.NewFirstStart(ctx, tui.FirstStart{
-			Installed: starter.Installed(),
-			Start:     starter.Start,
+			Installed: launch.Installed(),
+			Start:     launch.Start,
 			Connect: func(ctx context.Context) (tui.Client, error) {
 				target, err := syncthing.Discover(ctx, parsed.discovery)
 				if err != nil {
