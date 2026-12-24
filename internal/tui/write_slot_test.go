@@ -5,6 +5,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -108,5 +109,34 @@ func TestSecondRestartIsRefusedWhileTheFirstIsAwaited(t *testing.T) {
 	m.expireRestart()
 	if m.task != nil || m.operation != "" {
 		t.Fatalf("after the wait ran out: task %T, operation %q", m.task, m.operation)
+	}
+}
+
+// savingEditorModel has an editor with unsaved changes whose save is running.
+func savingEditorModel(discardAsked bool) Model {
+	m := New(context.Background(), &fakeClient{}, Options{})
+	m.task = &editorState{saving: true, discardConfirm: discardAsked, form: &formState{
+		baseline: map[string]any{"edited": true},
+		initial:  json.RawMessage(`{"edited":false}`),
+	}}
+	return m
+}
+
+// T1: ctrl+c and y during a save cancelled it halfway; one change landed and
+// the user was told nothing.
+func TestDiscardIsRefusedWhileTheSaveRuns(t *testing.T) {
+	t.Parallel()
+	for _, key := range []tea.KeyPressMsg{{Code: 'q', Text: "q"}, {Code: 'c', Mod: tea.ModCtrl}} {
+		m, command := savingEditorModel(false).updateKey(key)
+		if command != nil || m.editor() == nil || m.editor().discardConfirm {
+			t.Fatalf("%s during a save: command %v, editor %#v", key, command, m.editor())
+		}
+		if m.feedback != savingFeedback {
+			t.Fatalf("%s during a save was refused without a word: %q", key, m.feedback.text)
+		}
+	}
+	m, _ := savingEditorModel(true).updateEditor(keyPress('y'))
+	if m.editor() == nil || m.feedback != savingFeedback {
+		t.Fatal("confirming the discard during a save closed the editor")
 	}
 }

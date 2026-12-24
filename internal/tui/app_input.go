@@ -8,9 +8,17 @@ import tea "charm.land/bubbletea/v2"
 // refreshingFeedback describes in-flight work, so it ends with the hydration.
 const refreshingFeedback = "Refreshing"
 
+// savingFeedback refuses to leave an editor whose save is still running.
+var savingFeedback = footerNote{text: "Saving: wait for the result before leaving", role: roleWarning}
+
 func (m Model) updateKey(key tea.KeyPressMsg) (Model, tea.Cmd) {
 	value := key.String()
 	if value == "ctrl+c" || (value == "q" && !m.textInputFocused()) {
+		if m.editor() != nil && m.editor().saving {
+			// Leaving now would cancel the save halfway, with no word on what landed.
+			m.feedback = savingFeedback
+			return m, nil
+		}
 		if m.editor() != nil && m.editor().dirty() {
 			m.editor().discardConfirm = true
 			return m, nil
