@@ -130,3 +130,30 @@ func TestHalfSavedDeviceAddCanBeFinished(t *testing.T) {
 		t.Fatalf("retry wrote adds %q, replaces %q", client.adds, client.replaces)
 	}
 }
+
+// defaultIgnoresClient offers "*.def" as the default ignore patterns.
+type defaultIgnoresClient struct{ folderAddOrderClient }
+
+func (c *defaultIgnoresClient) Section(context.Context, syncthing.ConfigSection) (json.RawMessage, error) {
+	return json.RawMessage(`{"lines":["*.def"]}`), nil
+}
+
+// A-28: Add folder showed the default ignore patterns, but the new folder got
+// none of them when they were left as they were.
+func TestNewFolderGetsTheDefaultIgnoresItShows(t *testing.T) {
+	t.Parallel()
+	client := &defaultIgnoresClient{folderAddOrderClient{fakeClient: &fakeClient{}}}
+	model := New(context.Background(), client, Options{})
+	model.loading = false
+	model, command := model.openResourceEditor(syncthing.ResourceFolder, "", true)
+	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
+	setFormField(t, model.editor().form, "id", "defs")
+	setFormField(t, model.editor().form, "path", "/data/defs")
+	save, err := model.prepareEditorSave(*model.editor())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !save.ignoreChanged || !slices.Equal(save.patterns, []string{"*.def"}) {
+		t.Fatalf("new folder ignores: changed %v, patterns %q", save.ignoreChanged, save.patterns)
+	}
+}
