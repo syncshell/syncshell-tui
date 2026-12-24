@@ -23,14 +23,16 @@ func secretField(kind fieldKind) (*formState, *formField) {
 func TestTypingReplacesAHiddenSecret(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []fieldKind{fieldPassword, fieldMembership, fieldFolderMembership} {
+		for _, move := range []rune{0, tea.KeyLeft, tea.KeyHome} {
+			form, field := secretField(kind)
+			for _, key := range []tea.KeyPressMsg{{Code: move}, keyPress('n'), keyPress('e'), keyPress('w')} {
+				form.updateEditing(field, key)
+			}
+			if got := field.input.Value(); got != "new" {
+				t.Errorf("kind %d: typed into a hidden secret after key %d, value %q", kind, move, got)
+			}
+		}
 		form, field := secretField(kind)
-		for _, key := range []tea.KeyPressMsg{keyPress('n'), keyPress('e'), keyPress('w')} {
-			form.updateEditing(field, key)
-		}
-		if got := field.input.Value(); got != "new" {
-			t.Errorf("kind %d: typed into a hidden secret, value %q", kind, got)
-		}
-		form, field = secretField(kind)
 		form.updateEditing(field, tea.KeyPressMsg{Code: tea.KeyBackspace})
 		if got := field.input.Value(); got != "" {
 			t.Errorf("kind %d: deleting from a hidden secret left %q", kind, got)

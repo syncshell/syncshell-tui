@@ -325,12 +325,9 @@ func (f *formState) updateEditing(field *formField, message tea.KeyPressMsg) tea
 		var command tea.Cmd
 		field.input, command = field.input.Update(message)
 		if after := field.input.Value(); before == secretPlaceholder && after != before {
-			// The placeholder only stands for the hidden value: typing replaces
-			// that value, deleting clears it; it is never part of the input.
-			field.input.SetValue(strings.TrimPrefix(after, secretPlaceholder))
-			if !strings.HasPrefix(after, secretPlaceholder) {
-				field.input.SetValue("")
-			}
+			// The placeholder only stands for the hidden value: the first key
+			// replaces it wherever the cursor is, a deleting key clears it.
+			field.input.SetValue(message.Text)
 		}
 		field.changed = true
 		return command
