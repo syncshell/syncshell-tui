@@ -83,6 +83,14 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 		return fmt.Errorf("folder path is the default folder path %s; add the folder's own directory to it",
 			editor.defaultPath)
 	}
+	// Two folders on one directory send each other's files to devices that
+	// were never meant to get them.
+	path := strings.TrimRight(textField(folder, "path"), "/\\")
+	for _, configured := range m.snapshot.Config.Folders {
+		if configured.ID != folderID && strings.TrimRight(configured.Path, "/\\") == path {
+			return fmt.Errorf("%q already syncs this directory", folderName(configured))
+		}
+	}
 	if editor.add {
 		for _, configured := range m.snapshot.Config.Folders {
 			if configured.ID == folderID {

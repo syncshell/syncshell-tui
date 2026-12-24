@@ -308,3 +308,23 @@ func TestAddWithALostAnswerIsTakenAsDone(t *testing.T) {
 		}
 	}
 }
+
+// T11 (from the GUI), A-11, B-17: a second folder could be put on the
+// directory of another one, and both then synced the same files.
+func TestTwoFoldersOnOneDirectoryAreRefused(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Docs", Path: "/data/docs"}}
+	for _, path := range []string{"/data/docs", "/data/docs/"} {
+		err := model.validateFolderFields(editorState{add: true}, map[string]any{"id": "other", "path": path})
+		if err == nil || !strings.Contains(err.Error(), `"Docs" already syncs this directory`) {
+			t.Errorf("path %q: %v", path, err)
+		}
+	}
+	if err := model.validateFolderFields(editorState{}, map[string]any{"id": "docs", "path": "/data/docs"}); err != nil {
+		t.Errorf("editing the folder itself was refused: %v", err)
+	}
+	if err := model.validateFolderFields(editorState{add: true}, map[string]any{"id": "other", "path": "/data/docs2"}); err != nil {
+		t.Errorf("a different directory was refused: %v", err)
+	}
+}
