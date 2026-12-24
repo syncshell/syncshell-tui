@@ -771,3 +771,19 @@ func TestQuitWaitsForARestore(t *testing.T) {
 		t.Fatal("q ended the TUI during a restore")
 	}
 }
+
+// C-19: the conflicts tab opened while connecting counted as loaded with no
+// folders, said "No sync conflicts found" and stayed so.
+func TestConflictsTabOpenedWhileConnectingLoadsLater(t *testing.T) {
+	t.Parallel()
+	m := New(context.Background(), &fakeClient{}, Options{})
+	m, _ = m.selectTab(conflictsTab)
+	if m.conflicts.loading || m.conflicts.loaded {
+		t.Fatal("the conflicts were looked for before any folder was known")
+	}
+	m, _ = m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID,
+		snapshot: syncthing.Snapshot{Config: syncthing.Config{Folders: []syncthing.Folder{{ID: "docs"}}}}})
+	if !m.conflicts.loading {
+		t.Fatal("the first read did not load the conflicts")
+	}
+}

@@ -40,7 +40,9 @@ func newConflictState() conflictState {
 }
 
 func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
-	if m.conflicts.loading {
+	// Before the first read there are no folders to look in yet; the list
+	// would count as loaded and say "none". The first read loads it.
+	if m.conflicts.loading || m.updatedAt.IsZero() {
 		return m, nil
 	}
 	m.beginViewContext()
