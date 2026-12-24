@@ -155,3 +155,17 @@ func TestInvalidDeviceIDIsToldAsInvalid(t *testing.T) {
 		t.Fatalf("error = %v", err)
 	}
 }
+
+// A-17: a broken ignore pattern was reported as saved; Syncthing answers 200
+// with the error in the body and stops the folder.
+func TestBrokenIgnorePatternIsReported(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, _ *http.Request) {
+		io.WriteString(response, `{"ignore":["[broken"],"expanded":[],"error":"invalid pattern \"[broken\" in ignore file: parse error"}`)
+	}))
+	defer server.Close()
+	err := newTestClient(t, server.URL).ReplaceIgnorePatterns(context.Background(), "docs", []string{"[broken"})
+	if err == nil || !strings.Contains(err.Error(), "invalid pattern") {
+		t.Fatalf("error = %v", err)
+	}
+}

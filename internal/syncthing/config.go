@@ -169,8 +169,19 @@ func (c *Client) ReplaceIgnorePatterns(
 	folderID string,
 	patterns []string,
 ) error {
-	return c.post(ctx, "db/ignores", url.Values{"folder": {folderID}},
-		IgnorePatterns{Ignore: patterns}, nil)
+	// Syncthing keeps a broken pattern and answers 200; only the body's error
+	// says that the folder stopped because of it.
+	var result struct {
+		Error string `json:"error"`
+	}
+	if err := c.post(ctx, "db/ignores", url.Values{"folder": {folderID}},
+		IgnorePatterns{Ignore: patterns}, &result); err != nil {
+		return err
+	}
+	if result.Error != "" {
+		return failure("ignore patterns", "Syncthing refused the ignore patterns: "+result.Error, nil)
+	}
+	return nil
 }
 
 // ValidateDeviceID normalizes and validates a device ID through the daemon.
