@@ -140,3 +140,21 @@ func TestDiscardIsRefusedWhileTheSaveRuns(t *testing.T) {
 		t.Fatal("confirming the discard during a save closed the editor")
 	}
 }
+
+// O5: a save that ends the connection dropped a running pause's result, and
+// its spinner, now also the write slot, stayed for good.
+func TestConnectionSaveFreesTheSlotOfAWriteItOrphans(t *testing.T) {
+	t.Parallel()
+	m := sendAll(slotModel(), keyPress('p'))
+	pausing := m.operation
+	oldGeneration := m.generation
+	m.task = &editorState{requestID: 1, saving: true}
+	m = sendAll(m, editorSavedMsg{generation: m.generation, requestID: 1, reconnect: true})
+	m = sendAll(m, operationMsg{generation: oldGeneration, name: pausing, success: "Folder paused"})
+	if m.operation != "" {
+		t.Fatalf("spinner %q stays with no write running", m.operation)
+	}
+	if !strings.Contains(m.feedback.text, pausing+" is unknown") {
+		t.Fatalf("the lost result was not mentioned: %q", m.feedback.text)
+	}
+}
