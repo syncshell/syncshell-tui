@@ -138,14 +138,15 @@ func (m Model) firstStartView(layout screenLayout) string {
 		lines = append(lines, m.styles.accent.Render(centerCell(line, layout.width)))
 	}
 	headline, headlineStyle := firstStartNeverRan, m.styles.warning.Bold(true)
-	detail, detailStyle := firstStartExplainer, m.styles.muted
+	// The explainer is read, not a hint, so it takes the normal text color.
+	detail, detailStyle := firstStartExplainer, m.styles.text
 	button := true
 	switch m.first.phase {
 	case firstStartRunning:
 		headline, button = firstStartStarting, false
 	case firstStartError:
 		headline, headlineStyle = firstStartFailed, m.styles.danger
-		detail, detailStyle = sanitize(m.first.reason), m.styles.text
+		detail = sanitize(m.first.reason)
 	case firstStartNotInstalled:
 		headline, button = firstStartMissing, false
 	}
