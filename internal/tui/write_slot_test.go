@@ -306,3 +306,32 @@ func TestEscKeepsARunningRestoreOpen(t *testing.T) {
 		t.Fatal("esc closed the overlay while the restore ran")
 	}
 }
+
+// W2: after a save that landed only partly, the retry was refused as an
+// external change although the landed part was the user's own.
+func TestRetryAcceptsOnlyTheUsersOwnLandedChanges(t *testing.T) {
+	t.Parallel()
+	baseline := `{"devices":[{"deviceID":"LOCAL","name":"Old"}],"options":{"limit":1,"other":5}}`
+	draft := `{"devices":[{"deviceID":"LOCAL","name":"Local"}],"options":{"limit":2,"other":5}}`
+	tests := []struct {
+		name    string
+		current string
+		want    bool
+	}{
+		{"nothing landed", baseline, true},
+		{"the rename landed", `{"devices":[{"deviceID":"LOCAL","name":"Local"}],"options":{"limit":1,"other":5}}`, true},
+		{"everything landed", draft, true},
+		{"someone changed another field",
+			`{"devices":[{"deviceID":"LOCAL","name":"Local"}],"options":{"limit":1,"other":9}}`, false},
+		{"someone renamed the device otherwise",
+			`{"devices":[{"deviceID":"LOCAL","name":"Theirs"}],"options":{"limit":1,"other":5}}`, false},
+		{"someone added a device",
+			`{"devices":[{"deviceID":"LOCAL","name":"Old"},{"deviceID":"NEW"}],"options":{"limit":1,"other":5}}`, false},
+	}
+	for _, test := range tests {
+		if got := onlyOwnChanges(json.RawMessage(test.current), json.RawMessage(baseline),
+			json.RawMessage(draft)); got != test.want {
+			t.Errorf("%s: own changes only = %v, want %v", test.name, got, test.want)
+		}
+	}
+}
