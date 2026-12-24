@@ -12,19 +12,6 @@ import (
 	"strings"
 )
 
-// hydrationConcurrency is 1: the reads take 1 to 13 ms each and share one
-// connection anyway (see newTransport).
-const hydrationConcurrency = 1
-
-// hydrationRead is one independent request of a base hydration. A failed
-// required read fails the hydration; an optional one only adds its warning,
-// unless it has no warning label.
-type hydrationRead struct {
-	required bool
-	warning  string
-	read     func() error
-}
-
 // Hydrate reads the complete state needed for the overview and notices. The
 // snapshot's cursor belongs to the event filter eventTypes.
 func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, error) {
@@ -49,43 +36,30 @@ func (c *Client) hydrateBase(ctx context.Context, snapshot *Snapshot) error {
 		Errors []SystemError `json:"errors"`
 	}
 	var restartStatus RestartStatus
-	required := func(path string, destination any) hydrationRead {
-		return hydrationRead{required: true, read: func() error {
-			return c.get(ctx, path, nil, destination)
-		}}
-	}
-	optional := func(warning, path string, destination any) hydrationRead {
-		return hydrationRead{warning: warning, read: func() error {
-			return c.get(ctx, path, nil, destination)
-		}}
-	}
-	reads := []hydrationRead{
-		required("config", &configRaw),
-		required("system/status", &snapshot.System),
-		required("system/version", &snapshot.Version),
-		required("system/connections", &snapshot.Connections),
-		optional("folder statistics", "stats/folder", &snapshot.FolderStats),
-		optional("device statistics", "stats/device", &snapshot.DeviceStats),
-		optional("pending devices", "cluster/pending/devices", &snapshot.PendingDevices),
-		optional("pending folders", "cluster/pending/folders", &snapshot.PendingFolders),
-		optional("system errors", "system/error", &systemErrors),
-		optional("restart status", "config/restart-required", &restartStatus),
-		optional("discovery cache", "system/discovery", &snapshot.Discovery),
-	}
-	readErrors := make([]error, len(reads))
-	runBounded(len(reads), hydrationConcurrency, func(index int) {
-		readErrors[index] = reads[index].read()
-	})
-	for index, read := range reads {
-		if readErrors[index] == nil {
-			continue
-		}
-		if read.required {
-			return readErrors[index]
-		}
-		if read.warning != "" {
-			snapshot.Warnings = append(snapshot.Warnings,
-				read.warning+": "+readErrors[index].Error())
+	// One after the other: the reads take 1 to 13 ms each and share one
+	// connection anyway (see newTransport). A read with a warning is optional.
+	for _, read := range []struct {
+		path        string
+		destination any
+		warning     string
+	}{
+		{"config", &configRaw, ""},
+		{"system/status", &snapshot.System, ""},
+		{"system/version", &snapshot.Version, ""},
+		{"system/connections", &snapshot.Connections, ""},
+		{"stats/folder", &snapshot.FolderStats, "folder statistics"},
+		{"stats/device", &snapshot.DeviceStats, "device statistics"},
+		{"cluster/pending/devices", &snapshot.PendingDevices, "pending devices"},
+		{"cluster/pending/folders", &snapshot.PendingFolders, "pending folders"},
+		{"system/error", &systemErrors, "system errors"},
+		{"config/restart-required", &restartStatus, "restart status"},
+		{"system/discovery", &snapshot.Discovery, "discovery cache"},
+	} {
+		if err := c.get(ctx, read.path, nil, read.destination); err != nil {
+			if read.warning == "" {
+				return err
+			}
+			snapshot.Warnings = append(snapshot.Warnings, read.warning+": "+err.Error())
 		}
 	}
 	if err := json.Unmarshal(configRaw, &snapshot.Config); err != nil {
@@ -117,57 +91,40 @@ func sanitizeDiscovery(discovery map[string]DiscoveryEntry) {
 }
 
 func (c *Client) hydrateFolderStatus(ctx context.Context, snapshot *Snapshot) {
-	folderIDs := make([]string, 0, len(snapshot.Config.Folders))
+	snapshot.FolderStatus = make(map[string]FolderStatus)
 	for _, folder := range snapshot.Config.Folders {
-		if !folder.Paused {
-			folderIDs = append(folderIDs, folder.ID)
-		}
-	}
-	statuses := make([]FolderStatus, len(folderIDs))
-	readErrors := make([]error, len(folderIDs))
-	runBounded(len(folderIDs), hydrationConcurrency, func(index int) {
-		readErrors[index] = c.get(ctx, "db/status",
-			url.Values{"folder": {folderIDs[index]}}, &statuses[index])
-	})
-	snapshot.FolderStatus = make(map[string]FolderStatus, len(folderIDs))
-	for index, folderID := range folderIDs {
-		if err := readErrors[index]; err != nil {
-			snapshot.Warnings = append(snapshot.Warnings,
-				"folder "+folderID+" status: "+err.Error())
+		if folder.Paused {
 			continue
 		}
-		snapshot.FolderStatus[folderID] = statuses[index]
+		var status FolderStatus
+		if err := c.get(ctx, "db/status", url.Values{"folder": {folder.ID}}, &status); err != nil {
+			snapshot.Warnings = append(snapshot.Warnings,
+				"folder "+folder.ID+" status: "+err.Error())
+			continue
+		}
+		snapshot.FolderStatus[folder.ID] = status
 	}
 }
 
 func (c *Client) hydrateCompletions(ctx context.Context, snapshot *Snapshot) {
-	type membership struct{ folderID, deviceID string }
-	var memberships []membership
+	snapshot.Completion = make(map[string]map[string]Completion)
 	for _, folder := range snapshot.Config.Folders {
 		for _, member := range folder.Devices {
-			if member.DeviceID != snapshot.System.MyID {
-				memberships = append(memberships, membership{folder.ID, member.DeviceID})
+			if member.DeviceID == snapshot.System.MyID {
+				continue
 			}
-		}
-	}
-	completions := make([]Completion, len(memberships))
-	readErrors := make([]error, len(memberships))
-	runBounded(len(memberships), hydrationConcurrency, func(index int) {
-		completions[index], readErrors[index] = c.Completion(ctx,
-			memberships[index].deviceID, memberships[index].folderID)
-	})
-	snapshot.Completion = make(map[string]map[string]Completion)
-	for index, member := range memberships {
-		if err := readErrors[index]; err != nil {
-			if !IsHTTPStatus(err, http.StatusNotFound) {
-				snapshot.Warnings = append(snapshot.Warnings,
-					"device "+member.deviceID+" completion: "+err.Error())
+			completion, err := c.Completion(ctx, member.DeviceID, folder.ID)
+			if err != nil {
+				if !IsHTTPStatus(err, http.StatusNotFound) {
+					snapshot.Warnings = append(snapshot.Warnings,
+						"device "+member.DeviceID+" completion: "+err.Error())
+				}
+				continue
 			}
-			continue
+			if snapshot.Completion[member.DeviceID] == nil {
+				snapshot.Completion[member.DeviceID] = make(map[string]Completion)
+			}
+			snapshot.Completion[member.DeviceID][folder.ID] = completion
 		}
-		if snapshot.Completion[member.deviceID] == nil {
-			snapshot.Completion[member.deviceID] = make(map[string]Completion)
-		}
-		snapshot.Completion[member.deviceID][member.folderID] = completions[index]
 	}
 }
