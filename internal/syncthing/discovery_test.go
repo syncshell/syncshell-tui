@@ -211,3 +211,24 @@ func TestDefaultConfigDirFollowsSyncthingPerPlatform(t *testing.T) {
 		}
 	}
 }
+
+// Only local discovery without any configuration counts as "never ran"; a
+// configuration or address the user named keeps its own error.
+func TestDiscoverReportsAMissingConfigurationAsNeverRan(t *testing.T) {
+	t.Setenv("STCONFDIR", "")
+	t.Setenv("STHOMEDIR", "")
+	t.Setenv("XDG_STATE_HOME", "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PATH", home)
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
+	if _, err := Discover(context.Background(), DiscoveryOptions{}); !errors.Is(err, ErrConfigNotFound) {
+		t.Fatalf("empty home: %v", err)
+	}
+	missing := filepath.Join(home, "named.xml")
+	if _, err := Discover(context.Background(), DiscoveryOptions{ConfigPath: missing}); err == nil ||
+		errors.Is(err, ErrConfigNotFound) {
+		t.Fatalf("a named configuration counted as never ran: %v", err)
+	}
+}
