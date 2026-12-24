@@ -36,6 +36,12 @@ func relativeTime(value time.Time) string {
 	return value.Local().Format("15:04")
 }
 
+// neverSeen reports a time Syncthing gives for "never": the zero time or the
+// Unix epoch, as in a device's last seen time.
+func neverSeen(value time.Time) bool {
+	return value.IsZero() || !value.After(time.Unix(0, 0))
+}
+
 func formatTimestamp(value time.Time) string {
 	if value.IsZero() {
 		return "unknown"

@@ -411,3 +411,19 @@ func flattenBatch(command tea.Cmd) []tea.Msg {
 	}
 	return []tea.Msg{message}
 }
+
+// B-22: a device that was never connected showed "Last seen 1970-01-01", and
+// counted as inactive; Syncthing gives the Unix epoch for "never".
+func TestNeverSeenDeviceSaysNever(t *testing.T) {
+	t.Parallel()
+	epoch := time.Unix(0, 0).In(time.FixedZone("CET", 3600))
+	if got := lastSeenText(epoch); got != "never" {
+		t.Errorf("epoch shown as %q", got)
+	}
+	if deviceInactive(epoch) {
+		t.Error("a device never seen counted as inactive")
+	}
+	if got := lastSeenText(time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)); got == "never" {
+		t.Error("a real time was shown as never")
+	}
+}
