@@ -217,6 +217,12 @@ func (m Model) updateVersionInput(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		state.selected = 0
 		return m, nil
 	}
+	return m, m.versionInput(message)
+}
+
+// versionInput hands a key or a paste to the input being edited.
+func (m Model) versionInput(message tea.Msg) tea.Cmd {
+	state := m.versions()
 	var command tea.Cmd
 	switch state.inputMode {
 	case "path":
@@ -228,7 +234,7 @@ func (m Model) updateVersionInput(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	state.selected = 0
 	state.err = nil
-	return m, command
+	return command
 }
 
 func (m Model) filteredVersionFiles() []versionFile {

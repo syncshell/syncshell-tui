@@ -11,6 +11,7 @@ import (
 
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 )
 
 // secretState hides a secret's value: "[unchanged]" while it is the hidden
@@ -227,4 +228,21 @@ func numberValue(value any) string {
 		return fmt.Sprint(value)
 	}
 	return strconv.FormatFloat(number, 'f', -1, 64)
+}
+
+// enter hands a key or a paste to the field's input; text is what it types.
+func (f *formField) enter(message tea.Msg, text string) (command tea.Cmd) {
+	f.changed = true
+	if f.spec.kind == fieldMultiline {
+		f.area, command = f.area.Update(message)
+		return command
+	}
+	before := f.input.Value()
+	f.input, command = f.input.Update(message)
+	if before == secretPlaceholder && f.input.Value() != before {
+		// The placeholder only stands for the hidden value: the first input
+		// replaces it wherever the cursor is, a deleting key clears it.
+		f.input.SetValue(text)
+	}
+	return command
 }

@@ -301,6 +301,15 @@ func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// paste puts text into the field being edited.
+func (f *formState) paste(message tea.PasteMsg) tea.Cmd {
+	field := f.activeFields()[f.selected]
+	if field.spec.kind != fieldMultiline {
+		message = oneLine(message)
+	}
+	return field.enter(message, message.Content)
+}
+
 // updateEditing routes a key to the one field being edited.
 func (f *formState) updateEditing(field *formField, message tea.KeyPressMsg) tea.Cmd {
 	value := message.String()
@@ -311,26 +320,14 @@ func (f *formState) updateEditing(field *formField, message tea.KeyPressMsg) tea
 			f.editing = false
 			return nil
 		}
-		var command tea.Cmd
-		field.area, command = field.area.Update(message)
-		field.changed = true
-		return command
+		return field.enter(message, "")
 	case field.usesInput():
 		if value == "esc" || value == "enter" {
 			field.input.Blur()
 			f.editing = false
 			return nil
 		}
-		before := field.input.Value()
-		var command tea.Cmd
-		field.input, command = field.input.Update(message)
-		if after := field.input.Value(); before == secretPlaceholder && after != before {
-			// The placeholder only stands for the hidden value: the first key
-			// replaces it wherever the cursor is, a deleting key clears it.
-			field.input.SetValue(message.Text)
-		}
-		field.changed = true
-		return command
+		return field.enter(message, message.Text)
 	case field.spec.kind == fieldSelect:
 		switch value {
 		case "left", "h":

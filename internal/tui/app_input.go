@@ -3,7 +3,11 @@
 
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // refreshingFeedback describes in-flight work, so it ends with the hydration.
 const refreshingFeedback = "Refreshing"
@@ -122,6 +126,34 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		return m.startHydration()
 	}
 	return m, nil
+}
+
+// paste puts text into the focused input. It must not become a key press:
+// Bubble Tea names a key by its text, so a pasted "ctrl+s" would save.
+func (m Model) paste(message tea.PasteMsg) (Model, tea.Cmd) {
+	var command tea.Cmd
+	switch {
+	case m.editor() != nil:
+		if editor := m.editor(); !editor.saving && !editor.discardConfirm {
+			editor.err = nil
+			command = editor.form.paste(message)
+		}
+	case m.versions() != nil:
+		command = m.versionInput(oneLine(message))
+	case m.activeTab == conflictsTab:
+		m.conflicts.filter, command = m.conflicts.filter.Update(oneLine(message))
+		m.keepConflictSelection()
+	default:
+		m.overviewFilter, command = m.overviewFilter.Update(oneLine(message))
+		m.keepSelections()
+	}
+	return m, command
+}
+
+// oneLine drops the line ends around a paste, which often come along and
+// would end up as a space in a password. Those inside become spaces.
+func oneLine(message tea.PasteMsg) tea.PasteMsg {
+	return tea.PasteMsg{Content: strings.Trim(message.Content, "\r\n")}
 }
 
 func (m Model) textInputFocused() bool {

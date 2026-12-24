@@ -197,6 +197,12 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		}
 		m.feedback, m.err = footerNote{}, nil
 		return m.updateKey(msg)
+	case tea.PasteMsg:
+		if m.tooSmall() || !m.textInputFocused() {
+			return m, nil
+		}
+		m.feedback, m.err = footerNote{}, nil
+		return m.paste(msg)
 	case tea.MouseClickMsg:
 		if m.tooSmall() {
 			return m, nil
