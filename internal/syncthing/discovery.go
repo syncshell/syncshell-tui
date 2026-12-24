@@ -6,6 +6,7 @@ package syncthing
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -65,6 +66,10 @@ type configXML struct {
 	} `xml:"gui"`
 }
 
+// ErrConfigNotFound means local discovery found no configuration in the
+// default places; Syncthing has then never run for this user.
+var ErrConfigNotFound = errors.New("Syncthing configuration was not found")
+
 // Discover applies explicit config, explicit endpoint, then local discovery.
 func Discover(ctx context.Context, options DiscoveryOptions) (Target, error) {
 	if options.ConfigPath != "" {
@@ -81,8 +86,7 @@ func Discover(ctx context.Context, options DiscoveryOptions) (Target, error) {
 		}
 	}
 	if len(paths) == 0 {
-		return Target{}, failure("discover",
-			"Syncthing configuration was not found", nil)
+		return Target{}, failure("discover", ErrConfigNotFound.Error(), ErrConfigNotFound)
 	}
 	if len(paths) != 1 {
 		return Target{}, failure("discover",

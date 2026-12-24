@@ -106,6 +106,9 @@ type Model struct {
 	// quit, so the record is cleared before the program ends.
 	statusSent string
 	quitting   bool
+
+	// first is set while Syncthing never ran; client is nil until it is found.
+	first *firstStartState
 }
 
 // Options controls terminal presentation choices.
@@ -156,6 +159,9 @@ func New(parent context.Context, selected Client, options Options) Model {
 
 // Init begins hydration without blocking terminal input.
 func (m Model) Init() tea.Cmd {
+	if m.first != nil {
+		return nil // never start Syncthing by itself
+	}
 	return tea.Batch(
 		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
 		m.loadingSpinner.Tick,
@@ -169,6 +175,11 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
+	if m.first != nil {
+		if updated, command, handled := m.updateFirstStart(message); handled {
+			return updated, command
+		}
+	}
 	switch msg := message.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height

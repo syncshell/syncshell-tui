@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"cmp"
 	"image/color"
 	"strings"
 
@@ -37,6 +38,7 @@ type styleSet struct {
 	danger     lipgloss.Style
 	magenta    lipgloss.Style
 	activeTab  lipgloss.Style
+	primaryKey lipgloss.Style
 	selected   lipgloss.Style
 	background string
 }
@@ -61,6 +63,11 @@ func newStyleSet(colors palette, paintBackground bool) styleSet {
 		magenta:   lipgloss.NewStyle().Foreground(colors.magenta),
 		activeTab: lipgloss.NewStyle().
 			Foreground(colors.selectedText).
+			Background(colors.accent).
+			Bold(true),
+		// Dark text on the accent, readable on light accents too.
+		primaryKey: lipgloss.NewStyle().
+			Foreground(cmp.Or[color.Color](colors.background, lipgloss.Color("0"))).
 			Background(colors.accent).
 			Bold(true),
 		selected: lipgloss.NewStyle().

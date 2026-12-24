@@ -81,6 +81,9 @@ func statusName(value string) string {
 // programStatus derives the record from what the header and lists show.
 // Conflicts are not reported: they wait for the user but block no sync.
 func (m Model) programStatus() programStatus {
+	if m.first != nil {
+		return m.firstStartStatus()
+	}
 	idle := func(msg string) programStatus {
 		return programStatus{state: "idle", progress: -1, msg: msg}
 	}

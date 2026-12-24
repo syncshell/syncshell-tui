@@ -16,6 +16,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/syncshell/syncshell-tui/internal/launch"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 	"github.com/syncshell/syncshell-tui/internal/tui"
 )
@@ -88,15 +89,47 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 	if err != nil {
 		return err
 	}
+	modelOptions := tui.Options{
+		Icons: iconProfile, Themes: themes,
+		PreferredColorProfile: colorPolicy.profile,
+		ColorLocked:           colorPolicy.locked,
+	}
+	var model tui.Model
 	target, err := syncthing.Discover(ctx, parsed.discovery)
-	if err != nil {
+	switch {
+	case errors.Is(err, syncthing.ErrConfigNotFound):
+		// Syncthing never ran: offer to start it, then connect as usual.
+		starter := launch.Default()
+		var found *syncthing.Client
+		defer func() {
+			if found != nil {
+				found.Close()
+			}
+		}()
+		model = tui.NewFirstStart(ctx, tui.FirstStart{
+			Installed: starter.Installed(),
+			Start:     starter.Start,
+			Connect: func(ctx context.Context) (tui.Client, error) {
+				target, err := syncthing.Discover(ctx, parsed.discovery)
+				if err != nil {
+					return nil, err
+				}
+				if found, err = syncthing.NewClient(target); err != nil {
+					return nil, err
+				}
+				return found, nil
+			},
+		}, modelOptions)
+	case err != nil:
 		return err
+	default:
+		client, err := syncthing.NewClient(target)
+		if err != nil {
+			return err
+		}
+		defer client.Close()
+		model = tui.New(ctx, client, modelOptions)
 	}
-	client, err := syncthing.NewClient(target)
-	if err != nil {
-		return err
-	}
-	defer client.Close()
 
 	programOptions := []tea.ProgramOption{
 		tea.WithInput(input),
@@ -106,14 +139,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		programOptions = append(programOptions,
 			tea.WithColorProfile(colorPolicy.profile))
 	}
-	program := tea.NewProgram(
-		tui.New(ctx, client, tui.Options{
-			Icons: iconProfile, Themes: themes,
-			PreferredColorProfile: colorPolicy.profile,
-			ColorLocked:           colorPolicy.locked,
-		}),
-		programOptions...,
-	)
+	program := tea.NewProgram(model, programOptions...)
 	themeSignals := make(chan os.Signal, 1)
 	notifyThemeReload(themeSignals)
 	defer signal.Stop(themeSignals)
