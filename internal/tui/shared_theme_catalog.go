@@ -18,9 +18,6 @@ const (
 	ThemeAuto = "auto"
 )
 
-// ThemeReloadMsg requests a reload of the active system-following palette.
-type ThemeReloadMsg struct{}
-
 // ThemeChoice is one selectable TUI palette.
 type ThemeChoice struct {
 	ID    string
@@ -95,6 +92,9 @@ func (c *ThemeCatalog) ActiveLabel() string {
 	if c == nil {
 		return "Follow terminal"
 	}
+	if c.selection == ThemeAuto {
+		return c.automaticTheme().label // the desktop theme may have changed
+	}
 	return c.active.label
 }
 
@@ -114,25 +114,6 @@ func (c *ThemeCatalog) selectTheme(selection string) (resolvedTheme, error) {
 	c.selection = canonicalThemeID(selection)
 	c.active = definition
 	return definition, nil
-}
-
-func (c *ThemeCatalog) reload() error {
-	if c == nil || c.selection != ThemeAuto {
-		return nil
-	}
-	definition, err := c.load(ThemeAuto)
-	if err != nil {
-		return err
-	}
-	c.active = definition
-	return nil
-}
-
-func (m *Model) reloadTheme() {
-	if m.themes == nil {
-		return
-	}
-	_ = m.themes.reload()
 }
 
 func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {

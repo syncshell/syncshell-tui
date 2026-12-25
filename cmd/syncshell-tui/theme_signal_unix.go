@@ -11,7 +11,6 @@ import (
 	"syscall"
 )
 
-// notifyThemeReload relays SIGUSR2, the redraw hint Omarchy sends to terminal apps.
-func notifyThemeReload(signals chan<- os.Signal) {
-	signal.Notify(signals, syscall.SIGUSR2)
-}
+// surviveThemeSignal takes SIGUSR2, the redraw hint Omarchy sends to terminal
+// apps, which would otherwise end the program.
+func surviveThemeSignal() { signal.Notify(make(chan os.Signal, 1), syscall.SIGUSR2) }

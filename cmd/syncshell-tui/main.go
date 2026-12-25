@@ -139,12 +139,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 			tea.WithColorProfile(colorPolicy.profile))
 	}
 	program := tea.NewProgram(model, programOptions...)
-	themeSignals := make(chan os.Signal, 1)
-	notifyThemeReload(themeSignals)
-	defer signal.Stop(themeSignals)
-	themeContext, cancelThemeRelay := context.WithCancel(ctx)
-	defer cancelThemeRelay()
-	go relayThemeSignals(themeContext, program, themeSignals)
+	surviveThemeSignal()
 	final, err := program.Run()
 	if err != nil {
 		return fmt.Errorf("run terminal interface: %w", err)
@@ -154,19 +149,4 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return errors.New("terminal interface returned invalid state")
 	}
 	return model.Err()
-}
-
-func relayThemeSignals(
-	ctx context.Context,
-	program *tea.Program,
-	signals <-chan os.Signal,
-) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-signals:
-			program.Send(tui.ThemeReloadMsg{})
-		}
-	}
 }

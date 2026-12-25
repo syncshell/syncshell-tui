@@ -15,7 +15,7 @@ full REST and event workflow set. Platform differences:
 | Automatic config discovery    | yes   | yes   | yes     | yes     |
 | Local conflict restore/open   | yes   | no    | no      | no      |
 | Omarchy theme following       | yes   | no    | no      | no      |
-| `SIGUSR2` redraw hint         | yes   | yes   | no      | yes     |
+| `SIGUSR2` is caught           | yes   | yes   | no      | yes     |
 
 Discovery reads `STCONFDIR` and `STHOMEDIR` first, then Syncthing's default
 directory: `~/.local/state/syncthing` (or `$XDG_STATE_HOME/syncthing`),
@@ -91,8 +91,8 @@ format portable to other distributions.
 Named themes use exact RGB values and paint the complete TUI background. They
 work best in a true-color terminal and degrade through the terminal's color
 profile when fewer colors are available. Fixed themes do not change when the
-desktop theme changes. Auto mode follows live terminal palette changes and
-accepts `SIGUSR2` as a redraw hint, matching OpenCode's Omarchy integration.
+desktop theme changes. Auto mode follows live terminal palette changes by
+itself; `SIGUSR2`, Omarchy's redraw hint, is caught and needs no answer.
 
 Bubble Tea normally detects and downsamples the terminal color profile.
 `-color auto` honors `NO_COLOR`; `-color always` is the per-application

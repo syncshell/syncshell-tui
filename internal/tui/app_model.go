@@ -209,9 +209,6 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		}
 		m.feedback, m.err = footerNote{}, nil
 		return m.updateMouseClick(msg)
-	case ThemeReloadMsg:
-		m.reloadTheme()
-		return m, nil
 	case tea.ColorProfileMsg:
 		m.outputProfile = msg.Profile
 		return m, nil

@@ -58,8 +58,8 @@ go run ./cmd/syncshell-tui -theme nord
 `Ctrl-P` -> `TUI theme` switches between Follow terminal and every discovered
 `colors.toml` theme for the current run. Themes may live in Omarchy's stock or
 user directories, or in `~/.config/syncshell/themes/<name>/colors.toml` on any
-distribution. `SIGUSR2` is accepted as an OpenCode-compatible redraw hint;
-normal Omarchy following does not require a custom hook.
+distribution. `SIGUSR2`, the redraw hint Omarchy sends to terminal apps, does
+no harm and needs no answer; following the desktop needs no hook.
 
 Color output follows the standard `NO_COLOR` convention in `-color auto`
 mode. An explicit application choice overrides that environment default:
