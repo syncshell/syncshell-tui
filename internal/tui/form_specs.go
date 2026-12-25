@@ -129,7 +129,8 @@ func settingsFormSpecs(document map[string]any, formCtx formContext) []formTabSp
 	}
 	themeOptions := make([]fieldOption, 0, len(formCtx.themes)+1)
 	seenThemes := make(map[string]bool)
-	for _, theme := range append(formCtx.themes, fmt.Sprint(nestedValue(document, "gui", "theme"))) {
+	currentTheme, _ := valueAtPath(document, "gui.theme")
+	for _, theme := range append(formCtx.themes, fmt.Sprint(currentTheme)) {
 		if theme != "" && !seenThemes[theme] {
 			seenThemes[theme] = true
 			themeOptions = append(themeOptions, fieldOption{value: theme, label: theme})
@@ -208,15 +209,6 @@ func ignoredFolderFields(document map[string]any) []fieldSpec {
 		}
 	}
 	return fields
-}
-
-func nestedValue(document map[string]any, parts ...string) any {
-	var value any = document
-	for _, part := range parts {
-		object, _ := value.(map[string]any)
-		value = object[part]
-	}
-	return value
 }
 
 func folderFormSpecs(defaults bool, formCtx formContext) []formTabSpec {
@@ -334,11 +326,12 @@ func deviceFormSpecs(
 			if label == "" {
 				label = folderID
 			}
-			selected, password := folderMemberState(folder, deviceID)
+			member := memberEntry(folder, deviceID)
+			password, _ := member["encryptionPassword"].(string)
 			fields = append(fields, fieldSpec{
 				label: label, kind: fieldFolderMembership, external: true,
 				memberID: deviceID, folderID: folderID,
-				value: map[string]any{"selected": selected, "password": password},
+				value: map[string]any{"selected": member != nil, "password": password},
 				help:  "Enter toggles sharing; e sets the encryption password of a shared device.",
 			})
 		}
@@ -358,17 +351,6 @@ func deviceFormSpecs(
 		numberField("numConnections", "Number of Connections"),
 	}})
 	return tabs
-}
-
-func folderMemberState(folder map[string]any, deviceID string) (bool, string) {
-	for _, value := range anySlice(folder["devices"]) {
-		member, _ := value.(map[string]any)
-		if member["deviceID"] == deviceID {
-			password, _ := member["encryptionPassword"].(string)
-			return true, password
-		}
-	}
-	return false, ""
 }
 
 func scalarFields(document map[string]any, prefix string) []fieldSpec {

@@ -209,7 +209,7 @@ func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 	if !save.ignoreChanged {
 		return nil
 	}
-	patterns, err := m.currentEditorIgnores(ctx, editor)
+	patterns, _, err := m.loadEditorIgnores(ctx, editor, editor.baseline)
 	if err != nil {
 		return err
 	}
@@ -303,27 +303,6 @@ func (m Model) currentSharedFolder(
 		return nil, errConfigChanged
 	}
 	return folder, nil
-}
-
-func (m Model) currentEditorIgnores(
-	ctx context.Context,
-	editor editorState,
-) ([]string, error) {
-	if editor.section == syncthing.SectionDefaultFolder || editor.add {
-		document, err := m.client.Section(ctx, syncthing.SectionDefaultIgnores)
-		if err != nil {
-			return nil, err
-		}
-		var patterns struct {
-			Lines []string `json:"lines"`
-		}
-		if err := json.Unmarshal(document, &patterns); err != nil {
-			return nil, err
-		}
-		return patterns.Lines, nil
-	}
-	patterns, err := m.client.IgnorePatterns(ctx, editor.id)
-	return patterns.Ignore, err
 }
 
 // savedPartly is a save that wrote part of its changes before a later step

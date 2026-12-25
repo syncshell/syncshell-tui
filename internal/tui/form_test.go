@@ -362,7 +362,7 @@ func TestDeviceSharingWritesOneCompleteConfig(t *testing.T) {
 	betaFolder, _ := folders[1].(map[string]any)
 	devices := anySlice(decoded["devices"])
 	updatedDevice, _ := devices[0].(map[string]any)
-	_, betaPassword := folderMemberState(betaFolder, "REMOTE")
+	betaPassword := memberEntry(betaFolder, "REMOTE")["encryptionPassword"]
 	if decoded["future"] != "keep" || updatedDevice["name"] != "New" ||
 		len(anySlice(alphaFolder["devices"])) != 0 || betaPassword != "new-secret" {
 		t.Fatalf("configuration = %s", document)
