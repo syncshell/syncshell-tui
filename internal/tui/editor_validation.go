@@ -51,12 +51,6 @@ func (m Model) validateEditorFields(editor editorState, document json.RawMessage
 			return err
 		}
 	}
-	if editor.section == syncthing.SectionOptions {
-		return validateOptions(object)
-	}
-	if editor.section == syncthing.SectionGUI {
-		return validateGUI(object)
-	}
 	return nil
 }
 

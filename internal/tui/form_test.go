@@ -122,15 +122,15 @@ func TestFormRejectsInvalidNumber(t *testing.T) {
 func TestFormPasswordPlaceholderRestoresSecret(t *testing.T) {
 	t.Parallel()
 	baseline := json.RawMessage(`{
-		"user":"me","password":"secret","address":"127.0.0.1:8384"
+		"gui":{"user":"me","password":"secret","address":"127.0.0.1:8384"}
 	}`)
 	form, err := newDocumentForm(editorState{
-		section: syncthing.SectionGUI,
+		settings: true,
 	}, baseline, formContext{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := findFormField(t, form, "password").displayValue(); got != secretPlaceholder {
+	if got := findFormField(t, form, "gui.password").displayValue(); got != secretPlaceholder {
 		t.Fatalf("password display = %q", got)
 	}
 	masked, err := form.document()

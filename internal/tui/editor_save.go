@@ -43,11 +43,8 @@ func (m Model) saveEditor() (Model, tea.Cmd) {
 	m.editor().requestID++
 	requestID := m.editor().requestID
 	ctx := m.currentViewContext()
-	reconnect := save.editor.section == syncthing.SectionGUI &&
-		connectionFieldsChanged(save.editor.baseline, save.document)
-	if save.editor.fullConfig() {
-		reconnect = settingsConnectionFieldsChanged(save.editor.baseline, save.document)
-	}
+	reconnect := save.editor.fullConfig() &&
+		settingsConnectionFieldsChanged(save.editor.baseline, save.document)
 	return m, func() tea.Msg {
 		err := m.useSyncthingsDeviceID(ctx, &save)
 		if err == nil {
@@ -230,14 +227,7 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
 	case targetIgnores:
 		return m.client.ReplaceIgnorePatterns(ctx, editor.ignoreFolderID, save.patterns)
 	case targetSection:
-		if editor.section != syncthing.SectionOptions && editor.section != syncthing.SectionGUI {
-			return m.client.ReplaceSection(ctx, editor.section, save.document)
-		}
-		fields, err := changedFields(editor.baseline, save.document)
-		if err != nil || len(fields) == 0 {
-			return err
-		}
-		return m.client.PatchSection(ctx, editor.section, fields)
+		return m.client.ReplaceSection(ctx, editor.section, save.document)
 	}
 	if editor.add {
 		// Syncthing's add replaces an entry of the same ID: one added

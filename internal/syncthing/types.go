@@ -65,7 +65,6 @@ type Device struct {
 type SystemStatus struct {
 	MyID                    string                     `json:"myID"`
 	GUIAddressUsed          string                     `json:"guiAddressUsed"`
-	GUIAddressOverridden    bool                       `json:"guiAddressOverridden"`
 	Tilde                   string                     `json:"tilde"`
 	PathSeparator           string                     `json:"pathSeparator"`
 	Uptime                  int64                      `json:"uptime"`

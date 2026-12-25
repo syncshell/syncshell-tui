@@ -211,14 +211,6 @@ func (m Model) loadEditorDocument(ctx context.Context, editor editorState) edito
 		}
 	case targetSection:
 		msg.document, msg.err = m.client.Section(ctx, editor.section)
-		if msg.err == nil && editor.section == syncthing.SectionGUI {
-			themes, _ := m.client.Themes(ctx)
-			msg.hints = appendThemeHint(msg.hints, themes)
-			if m.snapshot.System.GUIAddressOverridden {
-				msg.hints = append(msg.hints,
-					"GUI address is overridden by daemon startup options")
-			}
-		}
 	case targetResource:
 		if !editor.add {
 			msg.document, msg.err = m.client.Resource(ctx, editor.resourceKind, editor.id)

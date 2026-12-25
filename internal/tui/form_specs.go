@@ -52,10 +52,6 @@ func formSpecs(
 			document, formCtx)
 	}
 	switch editor.section {
-	case syncthing.SectionOptions:
-		return optionFormSpecs()
-	case syncthing.SectionGUI:
-		return guiFormSpecs()
 	case syncthing.SectionDefaultIgnores:
 		return []formTabSpec{{name: "Patterns", fields: []fieldSpec{
 			{path: "lines", label: "Ignore Patterns", kind: fieldMultiline,
@@ -373,41 +369,6 @@ func folderMemberState(folder map[string]any, deviceID string) (bool, string) {
 		}
 	}
 	return false, ""
-}
-
-func optionFormSpecs() []formTabSpec {
-	return []formTabSpec{
-		{name: "General", fields: []fieldSpec{
-			boolField("startBrowser", "Start Browser"),
-			numberField("minHomeDiskFree.value", "Minimum Free Disk Space"),
-			selectField("minHomeDiskFree.unit", "Free Space Unit", "%", "kB",
-				"MB", "GB", "TB"),
-			numberField("urAccepted", "Usage Reporting Version"),
-		}},
-		{name: "Connections", fields: []fieldSpec{
-			{path: "listenAddresses", label: "Listen Addresses", kind: fieldList},
-			boolField("globalAnnounceEnabled", "Global Discovery"),
-			{path: "globalAnnounceServers", label: "Discovery Servers", kind: fieldList},
-			boolField("localAnnounceEnabled", "Local Discovery"),
-			boolField("natEnabled", "NAT Traversal"),
-			boolField("relaysEnabled", "Relaying"),
-			numberField("maxRecvKbps", "Incoming Rate Limit (KiB/s)"),
-			numberField("maxSendKbps", "Outgoing Rate Limit (KiB/s)"),
-			boolField("limitBandwidthInLan", "Limit Bandwidth in LAN"),
-		}},
-	}
-}
-
-func guiFormSpecs() []formTabSpec {
-	return []formTabSpec{{name: "GUI", fields: []fieldSpec{
-		textFieldSpec("user", "GUI Authentication User"),
-		{path: "password", label: "GUI Authentication Password", kind: fieldPassword},
-		textFieldSpec("address", "GUI Listen Address"),
-		boolField("useTLS", "Use HTTPS for GUI"),
-		textFieldSpec("unixSocketPermissions", "Unix Socket Permissions"),
-		textFieldSpec("apiKey", "API Key"),
-		textFieldSpec("theme", "GUI Theme"),
-	}}}
 }
 
 func scalarFields(document map[string]any, prefix string) []fieldSpec {
