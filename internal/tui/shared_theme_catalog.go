@@ -6,7 +6,6 @@ package tui
 import (
 	"bufio"
 	"fmt"
-	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
@@ -15,23 +14,22 @@ import (
 	"github.com/charmbracelet/colorprofile"
 )
 
-// The themes that follow the terminal. Dark and light tell the TUI what the
-// background is, for a terminal that does not say it or says it wrong.
+// Auto follows the terminal. So do dark and light if the terminal is that
+// already; otherwise the TUI paints its own background.
 const (
 	ThemeAuto  = "auto"
 	ThemeDark  = "dark"
 	ThemeLight = "light"
 )
 
-// The backgrounds assumed for them. They are the hardest cases, a light dark
-// one and a dark light one, so the colors can be read on all others as well.
-var assumedBackgrounds = map[string]color.Color{
-	ThemeDark: rgb("#333a48"), ThemeLight: rgb("#e4e6ea"),
+var ownScreens = map[string]themeSource{
+	ThemeDark:  {background: rgb("#1c1f26"), text: rgb("#d9dce3"), paint: true},
+	ThemeLight: {background: rgb("#fafafa"), text: rgb("#24292f"), paint: true},
 }
 
 func terminalThemes() []ThemeChoice {
 	return []ThemeChoice{
-		{ThemeAuto, "Follow terminal"}, {ThemeDark, "Dark background"}, {ThemeLight, "Light background"},
+		{ThemeAuto, "Follow terminal"}, {ThemeDark, "Dark"}, {ThemeLight, "Light"},
 	}
 }
 
@@ -133,21 +131,22 @@ func (c *ThemeCatalog) selectTheme(selection string) error {
 }
 
 // source is where the colors come from: the file of a named theme, otherwise
-// the terminal. A file needs exact colors; with only the terminal's own 16 it
-// cannot be shown, and the TUI follows the terminal instead.
+// the terminal. A painted background needs exact colors; with only the
+// terminal's own 16 the TUI follows the terminal instead.
 func (c *ThemeCatalog) source(terminal themeSource, profile colorprofile.Profile) themeSource {
-	if c == nil {
+	if c == nil || profile <= colorprofile.ANSI {
 		return terminal
 	}
-	if c.active.file != nil && profile > colorprofile.ANSI {
+	if c.active.file != nil {
 		return *c.active.file
 	}
-	assumed := assumedBackgrounds[c.selection]
-	if assumed != nil && (terminal.background == nil ||
-		opposite(terminal.background) != opposite(assumed)) {
-		terminal.background, terminal.text = assumed, nil
+	screen, wanted := ownScreens[c.selection]
+	if !wanted || terminal.background != nil &&
+		opposite(terminal.background) == opposite(screen.background) {
+		return terminal
 	}
-	return terminal
+	screen.ansi = terminal.ansi
+	return screen
 }
 
 func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
@@ -156,9 +155,9 @@ func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
 	case "", ThemeAuto:
 		return c.automaticTheme(), nil
 	case ThemeDark:
-		return resolvedTheme{id: id, label: "Dark background"}, nil
+		return resolvedTheme{id: id, label: "Dark"}, nil
 	case ThemeLight:
-		return resolvedTheme{id: id, label: "Light background"}, nil
+		return resolvedTheme{id: id, label: "Light"}, nil
 	default:
 		if strings.ContainsAny(id, `/\`) || strings.HasPrefix(id, ".") {
 			return resolvedTheme{}, fmt.Errorf("unknown TUI theme %q", selection)

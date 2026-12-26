@@ -89,8 +89,8 @@ what is behind it, measured as the terminal will show it:
   terminals answer, on Windows from Windows Terminal 1.22. Text keeps the
   terminal's own color. Omarchy's current state is read only to label the
   choice.
-- `-theme dark` and `-theme light` say what the background is, for a terminal
-  that does not answer or answers wrong.
+- `-theme dark` and `-theme light` follow a terminal that is so already. On any
+  other, and on one that does not answer, the TUI paints its own background.
 - Named themes come from `/usr/share/omarchy/themes`, `~/.config/omarchy/themes`
   and `~/.config/syncshell/themes`. The last location makes the same
   `colors.toml` format portable to other distributions. The TUI then paints the
@@ -98,9 +98,9 @@ what is behind it, measured as the terminal will show it:
 
 With only 16 colors the TUI chooses among the terminal's own by their measured
 contrast, shows the selection in reverse and leaves out bold on colored text,
-which many terminals would turn into another color. Named themes need more
-colors, so the TUI follows the terminal there. Without an answer it uses the
-terminal's text color and its plain colors, and guesses no black or white.
+which many terminals would turn into another color. A painted background needs
+more colors, so the TUI follows the terminal there. Without an answer it uses
+the terminal's text color and its plain colors, and guesses no black or white.
 
 Changes arrive through mode 2031 (Ghostty, kitty, Contour, VTE 0.82, tmux 3.6
 and others) or when the window gets the focus; in tmux this needs

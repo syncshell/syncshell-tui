@@ -63,12 +63,14 @@ func TestEveryRoleCanBeRead(t *testing.T) {
 		if solid(opposite(terminal.background)).R == 0 {
 			side = ThemeLight
 		}
-		told := (&ThemeCatalog{selection: side}).source(themeSource{}, colorprofile.TrueColor)
+		other := map[string]string{ThemeDark: ThemeLight, ThemeLight: ThemeDark}[side]
+		silent := (&ThemeCatalog{selection: side}).source(themeSource{}, colorprofile.TrueColor)
+		against := (&ThemeCatalog{selection: other}).source(terminal, colorprofile.TrueColor)
 		for kind, source := range map[string]themeSource{
-			"terminal": terminal, "file": file, "only background": onlyBackground, "told " + side: told,
+			"terminal": terminal, "file": file, "only background": onlyBackground, "silent " + side: silent, other + " on " + side: against,
 		} {
 			for _, profile := range []colorprofile.Profile{colorprofile.ANSI, colorprofile.ANSI256, colorprofile.TrueColor} {
-				if kind == "file" && profile == colorprofile.ANSI {
+				if source.paint && profile == colorprofile.ANSI {
 					continue // the TUI follows the terminal there
 				}
 				p := source.palette(profile)
@@ -85,11 +87,6 @@ func TestEveryRoleCanBeRead(t *testing.T) {
 				want := textContrast
 				if profile == colorprofile.ANSI {
 					want = basicContrast
-				}
-				// An assumed background knows nothing of the terminal's own colors.
-				if strings.HasPrefix(kind, "told") && profile == colorprofile.ANSI ||
-					kind == "only background" && profile == colorprofile.ANSI {
-					want = 0
 				}
 				pairs := []shownPair{
 					{"accent", p.accent, behind, want}, {"info", p.info, behind, want},
@@ -120,9 +117,10 @@ func TestRolesKeepTheirHueOnTheWire(t *testing.T) {
 	t.Parallel()
 	sent := regexp.MustCompile(`38;2;(\d+);(\d+);(\d+)`)
 	sources := terminalPalettes(t)
-	for name, assumed := range assumedBackgrounds {
-		sources["told "+name] = themeSource{background: assumed}
+	for name, screen := range ownScreens {
+		sources[name] = screen
 	}
+	sources["gray"] = themeSource{background: rgb("#e4e6ea")}
 	for name, source := range sources {
 		styles := newStyleSet(source.palette(colorprofile.TrueColor))
 		for slot, style := range map[int]lipgloss.Style{
@@ -215,18 +213,22 @@ func TestTerminalAnswersRestyleTheTUI(t *testing.T) {
 	}
 }
 
-// What the user says of the background counts where the terminal is silent or
-// says the opposite; an answer that agrees is more exact and stays.
-func TestToldBackground(t *testing.T) {
+// Dark and light follow a terminal that is so already, and paint their own
+// background on every other one.
+func TestDarkAndLight(t *testing.T) {
 	t.Parallel()
 	white, black := rgb("#ffffff"), rgb("#000000")
 	catalog := &ThemeCatalog{selection: ThemeLight}
 	for answered, want := range map[color.Color]color.Color{
-		nil: assumedBackgrounds[ThemeLight], black: assumedBackgrounds[ThemeLight], white: white,
+		nil: ownScreens[ThemeLight].background, black: ownScreens[ThemeLight].background, white: white,
 	} {
-		if got := catalog.source(themeSource{background: answered}, colorprofile.TrueColor).background; got != want {
-			t.Errorf("answered %v: background %v, want %v", answered, got, want)
+		got := catalog.source(themeSource{background: answered}, colorprofile.TrueColor)
+		if got.background != want || got.paint != (want != white) {
+			t.Errorf("answered %v: background %v, painted %v", answered, got.background, got.paint)
 		}
+	}
+	if got := catalog.source(themeSource{background: black}, colorprofile.ANSI); got.background != black {
+		t.Error("16 colors cannot show a background of our own")
 	}
 }
 

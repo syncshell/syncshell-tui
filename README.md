@@ -52,8 +52,9 @@ or darker only where it could not be read otherwise. It asks again when the
 terminal reports a change and when its window gets the focus, so it follows
 Omarchy and a day and night switch while it runs.
 
-If your terminal does not answer or the colors look wrong, say what the
-background is with `-theme light` or `-theme dark`. Or choose a fixed theme:
+`-theme dark` and `-theme light` ask for one of the two: the TUI paints its own
+background if your terminal is not like that, or does not say. Or choose a fixed
+theme:
 
 ```sh
 go run ./cmd/syncshell-tui -theme nord
