@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"time"
@@ -36,7 +37,8 @@ func (m Model) slotTaken() (Model, bool) {
 	return m, true
 }
 
-// startWrite runs write as the one tracked write; result is what it reports.
+// startWrite runs write as the one tracked write; result is what it reports,
+// "<name> complete" by default.
 func (m Model) startWrite(result operationMsg, write func(context.Context) error) (Model, tea.Cmd) {
 	if refused, busy := m.slotTaken(); busy {
 		return refused, nil
@@ -44,13 +46,10 @@ func (m Model) startWrite(result operationMsg, write func(context.Context) error
 	m.operation = result.name
 	return m, func() tea.Msg {
 		result.generation = m.generation
+		result.success = cmp.Or(result.success, result.name+" complete")
 		result.err = write(m.ctx)
 		return result
 	}
-}
-
-func (m Model) startOperation(name string, write func(context.Context) error) (Model, tea.Cmd) {
-	return m.startWrite(operationMsg{name: name, success: name + " complete"}, write)
 }
 
 func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
