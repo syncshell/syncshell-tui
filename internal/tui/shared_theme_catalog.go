@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/charmbracelet/colorprofile"
@@ -151,18 +150,8 @@ func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
 	case ThemeLight:
 		return resolvedTheme{id: id, label: "Light"}, nil
 	default:
-		if strings.ContainsAny(id, `/\`) || strings.HasPrefix(id, ".") {
-			return resolvedTheme{}, fmt.Errorf("unknown TUI theme %q", selection)
-		}
-		path := ""
-		for _, v := range slices.Backward(c.themeDirs) {
-			candidate := filepath.Join(v, id, "colors.toml")
-			if regularFile(candidate) {
-				path = candidate
-				break
-			}
-		}
-		if path == "" {
+		path, found := c.themeFiles()[id]
+		if !found {
 			return resolvedTheme{}, fmt.Errorf("unknown TUI theme %q", selection)
 		}
 		return loadThemeFile(path, id)
@@ -171,24 +160,29 @@ func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
 
 func (c *ThemeCatalog) discoverChoices() []ThemeChoice {
 	choices := terminalThemes()
-	names := make(map[string]bool)
+	for _, id := range sortedKeys(c.themeFiles()) {
+		choices = append(choices, ThemeChoice{ID: id, Label: themeLabel(id)})
+	}
+	return choices
+}
+
+// themeFiles finds the colors of every theme folder by the name it is chosen
+// with, so "My Theme" is "my-theme". A later directory wins.
+func (c *ThemeCatalog) themeFiles() map[string]string {
+	files := make(map[string]string)
 	for _, root := range c.themeDirs {
 		entries, _ := os.ReadDir(root)
 		for _, entry := range entries {
-			if entry.IsDir() && regularFile(filepath.Join(root, entry.Name(), "colors.toml")) {
-				names[entry.Name()] = true
+			path := filepath.Join(root, entry.Name(), "colors.toml")
+			if regularFile(path) { // also through a link
+				files[normalizeThemeID(entry.Name())] = path
 			}
 		}
 	}
-	ordered := make([]string, 0, len(names))
-	for name := range names {
-		ordered = append(ordered, name)
+	for _, own := range []string{ThemeAuto, ThemeDark, ThemeLight} {
+		delete(files, own)
 	}
-	slices.Sort(ordered)
-	for _, name := range ordered {
-		choices = append(choices, ThemeChoice{ID: name, Label: themeLabel(name)})
-	}
-	return choices
+	return files
 }
 
 func (c *ThemeCatalog) automaticTheme() resolvedTheme {

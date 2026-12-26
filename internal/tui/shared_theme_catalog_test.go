@@ -6,6 +6,7 @@ package tui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -167,5 +168,34 @@ func TestPortableThemeOverridesOmarchyTheme(t *testing.T) {
 	red, green, blue, _ := definition.file.ansi[slotYellow].RGBA()
 	if red>>8 != 0xab || green>>8 != 0xcd || blue>>8 != 0xef {
 		t.Fatalf("warning color = %02x%02x%02x", red>>8, green>>8, blue>>8)
+	}
+}
+
+// Folders with capitals or spaces were listed but could not be chosen, and
+// linked ones, such as themes kept elsewhere, were not listed.
+func TestEveryListedThemeCanBeChosen(t *testing.T) {
+	t.Parallel()
+	root, elsewhere := t.TempDir(), t.TempDir()
+	for _, directory := range []string{filepath.Join(root, "My Theme"), filepath.Join(root, "dark"), filepath.Join(elsewhere, "kept")} {
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "colors.toml"), []byte(testThemeColors), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(elsewhere, "kept"), filepath.Join(root, "Linked")); err != nil {
+		t.Skip("no links here:", err)
+	}
+	catalog := &ThemeCatalog{themeDirs: []string{root}}
+	var listed []string
+	for _, choice := range catalog.discoverChoices()[len(terminalThemes()):] {
+		listed = append(listed, choice.ID+"="+choice.Label)
+		if theme, err := catalog.load(choice.ID); err != nil || theme.file == nil {
+			t.Errorf("%q is listed but cannot be chosen: %v", choice.ID, err)
+		}
+	}
+	if want := []string{"linked=Linked", "my-theme=My theme"}; !slices.Equal(listed, want) {
+		t.Errorf("listed %q, want %q", listed, want)
 	}
 }
