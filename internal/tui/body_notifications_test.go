@@ -6,8 +6,11 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
@@ -48,5 +51,31 @@ func TestNarrowNoticeEnterShowsDetails(t *testing.T) {
 	m, _, _ = m.updateNoticeKey(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if _, ok := m.task.(*actionMenu); !ok {
 		t.Fatalf("Enter in the details opened %T", m.task)
+	}
+}
+
+// Long texts were cut off at the edge, in the middle of what to do.
+func TestNoticeDetailsShowTheWholeText(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("word ", 40) + strings.Repeat("ID", 60) + " end-of-message"
+	whole := func(text string) string { return strings.Join(strings.Fields(text), "") }
+	m := slotModel()
+	m.snapshot.Errors = []syncthing.SystemError{{When: time.Now(), Message: long}}
+	for _, width := range []int{58, 80, 100} {
+		for _, item := range m.notices() {
+			m.noticeID = item.id
+			view, want := ansi.Strip(m.notificationDetailView(width)), item.detail
+			if item.id == "errors" {
+				want = long
+			}
+			if !strings.Contains(whole(view), whole(want)) {
+				t.Errorf("%s at %d columns is cut off:\n%s", item.id, width, view)
+			}
+			for line := range strings.SplitSeq(view, "\n") {
+				if ansi.StringWidth(line) > width {
+					t.Errorf("%s: a line of %d columns in %d: %q", item.id, ansi.StringWidth(line), width, line)
+				}
+			}
+		}
 	}
 }

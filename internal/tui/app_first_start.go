@@ -5,11 +5,9 @@ package tui
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // First start: Syncthing has no configuration in the default places, so it
@@ -144,10 +142,6 @@ func (m Model) firstStartView(layout screenLayout) string {
 	}
 	lines = append(lines, "", centerCell(keys, layout.width))
 	return centeredBlock(lines, layout.width, layout.height)
-}
-
-func wrappedLines(text string, width int) []string {
-	return strings.Split(ansi.Wordwrap(text, width, ""), "\n")
 }
 
 // firstStartStatus is the tab status while Syncthing is not yet reachable.

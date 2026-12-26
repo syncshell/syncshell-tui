@@ -51,18 +51,24 @@ func (m Model) notificationDetailView(width int) string {
 	lines = append(lines,
 		" "+m.noticeIcon(selected.severity)+" "+
 			m.styles.accent.Render(sanitize(selected.title)),
-		"",
-		" "+sanitize(selected.detail),
-	)
+		"")
+	for _, line := range wrappedLines(sanitize(selected.detail), max(1, width-2)) {
+		lines = append(lines, " "+line)
+	}
 	if selected.id == "errors" {
 		for _, item := range m.snapshot.Errors {
-			lines = append(lines, m.topLevelFieldRow(m.icon("clock"),
-				item.When.Local().Format(time.RFC3339), sanitize(item.Message), width))
+			lines = append(lines, "", " "+m.icon("clock")+" "+
+				m.styles.info.Render(item.When.Local().Format(time.RFC3339)))
+			for _, line := range wrappedLines(sanitize(item.Message), max(1, width-4)) {
+				lines = append(lines, "   "+line)
+			}
 		}
 	}
 	if len(selected.actions) > 0 {
-		lines = append(lines, "", m.styles.muted.Render(
-			" Actions: "+strings.Join(actionLabels(selected.actions), " · ")))
+		lines = append(lines, "")
+		for _, line := range wrappedLines("Actions: "+strings.Join(actionLabels(selected.actions), " · "), max(1, width-2)) {
+			lines = append(lines, m.styles.muted.Render(" "+line))
+		}
 	}
 	return strings.Join(lines, "\n")
 }

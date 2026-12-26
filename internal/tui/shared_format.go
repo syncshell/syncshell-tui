@@ -82,3 +82,9 @@ func visibleSlice[T any](items []T, selected, limit int) ([]T, int) {
 	start = max(0, end-limit)
 	return items[start:end], start
 }
+
+// wrappedLines breaks text between words, and inside one longer than width,
+// such as a device ID.
+func wrappedLines(text string, width int) []string {
+	return strings.Split(ansi.Wrap(text, width, ""), "\n")
+}
