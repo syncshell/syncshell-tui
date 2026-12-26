@@ -1,0 +1,156 @@
+//go:build e2e
+
+package main
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+)
+
+// questions are what the TUI asks before it removes or overwrites something,
+// and the request that a yes allows.
+var questions = map[*regexp.Regexp]string{
+	regexp.MustCompile(`Remove folder (.+)\?`):                "DELETE /rest/config/folders/",
+	regexp.MustCompile(`Remove device (.+)\?`):                "DELETE /rest/config/devices/",
+	regexp.MustCompile(`Override remote changes for (\S+)\?`): "POST /rest/db/override",
+	regexp.MustCompile(`Revert local changes for (\S+)\?`):    "POST /rest/db/revert",
+	regexp.MustCompile(`Restart Syncthing\?`):                 "POST /rest/system/restart",
+	regexp.MustCompile(`Restore \d+ selected files`):          "POST /rest/folder/versions",
+}
+
+// useAtRandom presses keys for a while and checks the rules of
+// verification/README.md that can be seen from outside: nothing dangerous
+// without a yes, the configuration changes only by the TUI's own requests, no
+// broken text, and the main view is there again at the end. The keys go to
+// random.keys.
+func useAtRandom(t *term, w *world, duration time.Duration, runDir string) error {
+	random := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	before, err := w.config()
+	if err != nil {
+		return err
+	}
+	var pressed []string
+	defer func() {
+		_ = os.WriteFile(filepath.Join(runDir, "random.keys"), []byte(strings.Join(pressed, "\n")+"\n"), 0o644)
+	}()
+	first := len(w.writes())
+	seen, allowed := first, []string{}
+	press := func(key string) error {
+		screen := t.text()
+		if key == "y" {
+			for question, request := range questions {
+				if question.MatchString(screen) {
+					allowed = append(allowed, request)
+				}
+			}
+		}
+		pressed = append(pressed, key)
+		if err := t.key(key); err != nil {
+			return fmt.Errorf("the TUI has ended: %w", err)
+		}
+		for _, broken := range []string{"<nil>", "%!", "map[", "panic", "goroutine"} {
+			if strings.Contains(t.text(), broken) {
+				return fmt.Errorf("the screen shows %q", broken)
+			}
+		}
+		writes := w.writes()
+		for _, write := range writes[seen:] {
+			for _, request := range questions {
+				if strings.HasPrefix(write, request) && !slices.Contains(allowed, request) {
+					return fmt.Errorf("%s without a yes", write)
+				}
+			}
+		}
+		seen = len(writes)
+		return nil
+	}
+	for end := time.Now().Add(duration); time.Now().Before(end); {
+		for _, key := range randomKeys(random, t.text()) {
+			if err := press(key); err != nil {
+				return err
+			}
+		}
+	}
+	for range 6 { // out of every view; y gives up a changed form
+		if err := press("esc"); err != nil {
+			return err
+		}
+		if strings.Contains(t.text(), "Discard") {
+			if err := press("y"); err != nil {
+				return err
+			}
+		}
+	}
+	if err := errors.Join(press("1"), t.waitText("CONNECTED", expectTimeout), t.waitText("OVERVIEW", expectTimeout)); err != nil {
+		return err
+	}
+	after, err := w.config()
+	if err != nil {
+		return err
+	}
+	return onlyByRequests(configChanges(before, after), w.writes()[first:])
+}
+
+// randomKeys picks a key that means something on this screen, or in a menu the
+// way to any entry.
+// Forms with the connection's own settings are never saved, and Syncthing is
+// not shut down: both would end the use early.
+func randomKeys(random *rand.Rand, screen string) []string {
+	likely := "a a a ctrl+p ctrl+p j k h l enter esc tab 1 1 1 2 3 p s r ?"
+	switch {
+	case strings.Contains(screen, "Shutdown Syncthing?"):
+		return []string{"n"}
+	case strings.Contains(screen, "Discard"):
+		likely = "y n"
+	case asks(screen):
+		likely = "y y n esc"
+	case strings.Contains(screen, "GUI │") || strings.Contains(screen, "│ GUI"):
+		likely = "j k h l enter enter x esc esc"
+	case strings.Contains(screen, "[ctrl-s] save"):
+		likely = "j j k h l enter enter esc x 1 backspace ctrl+s ctrl+s"
+	case strings.Contains(screen, "Enter choose"):
+		return append(slices.Repeat([]string{"j"}, random.IntN(20)), "enter")
+	case strings.Contains(screen, "Restore versions"):
+		likely = "j k l space enter enter N O X esc"
+	}
+	keys := strings.Fields(likely)
+	return []string{keys[random.IntN(len(keys))]}
+}
+
+func asks(screen string) bool {
+	for question := range questions {
+		if question.MatchString(screen) {
+			return true
+		}
+	}
+	return false
+}
+
+// onlyByRequests names a change that no recorded request can have made.
+func onlyByRequests(changes, writes []string) error {
+	for _, change := range changes {
+		section, id, _ := strings.Cut(strings.TrimLeft(change, "+-~"), " ")
+		id, _, _ = strings.Cut(id, " ")
+		path := map[string]string{"folder": "/rest/config/folders", "device": "/rest/config/devices"}[section]
+		if path == "" {
+			path = "/rest/config/" + section
+		}
+		if !slices.ContainsFunc(writes, func(write string) bool {
+			_, target, _ := strings.Cut(write, " ")
+			whole := target == "/rest/config" || target == path
+			// Removing a device also takes it out of the folders.
+			return whole || strings.HasPrefix(target, path+"/") && (id == "" || strings.HasSuffix(target, id) || path == "/rest/config/defaults") ||
+				section == "folder" && strings.HasPrefix(write, "DELETE /rest/config/devices/")
+		}) {
+			return fmt.Errorf("%s, but no request did that: %q", change, writes)
+		}
+	}
+	return nil
+}

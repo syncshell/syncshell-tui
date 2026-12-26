@@ -20,7 +20,7 @@ steps = ["select ▣ beta", "key a", "select Edit folder", "key enter", "wait_te
   "select Folder Label", "key enter", "key ctrl+u", "type beta-renamed", "key enter",
   "key ctrl+s", "wait_text Configuration saved", "wait_text beta-renamed", "shot folder-edited"]
 wire = ["PUT /rest/config/folders/beta"]
-changes = ["~folder beta"]
+changes = ["~folder beta label=beta-renamed"]
 
 [[stage]]
 name = "remove-folder"
@@ -36,14 +36,14 @@ steps = ["key l", "select \\S+ b ", "key a", "select Edit device", "key enter", 
   "select Device Name", "key enter", "key ctrl+u", "type peer-b", "key enter", "shot edit-device-form",
   "key ctrl+s", "wait_text Configuration saved", "wait_text peer-b"]
 wire = ["PUT /rest/config/devices/{b}"]
-changes = ["~device {b}"]
+changes = ["~device {b} name=peer-b"]
 
 [[stage]]
 name = "remove-device"
 steps = ["select \\S+ peer-b ", "key a", "select Remove device", "key enter", "wait_text Remove device peer-b\\?", "shot remove-device-confirm",
   "key y", "wait_text Devices\\] \\(1\\)"]
 wire = ["DELETE /rest/config/devices/{b}"]
-changes = ["-device {b}", "~folder alpha"]
+changes = ["-device {b}", "~folder alpha devices"]
 
 [[stage]]
 name = "add-device"

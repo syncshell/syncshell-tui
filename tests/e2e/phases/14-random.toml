@@ -1,0 +1,16 @@
+# Phase XIV: a minute of random keys. The step itself checks that nothing
+# dangerous goes out without a yes, that only the TUI's own requests change the
+# configuration, and that the main view comes back.
+id = 14
+title = "random use of the real program"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "random-prepare"
+steps = ["wait_text alpha 20", "world local_folder delta", "world versioning", "world write b doc.txt first", "world expect_file a doc.txt first",
+  "world write b doc.txt second", "world expect_file a doc.txt second", "world offer gamma", "world error the disk is full", "wait_text NOTIFICATIONS \\(3\\) 60"]
+
+[[stage]]
+name = "random"
+steps = ["random 60", "shot after-random"]

@@ -1,0 +1,18 @@
+# Phase XIII: a Syncthing that never ran. Runs only in a sandbox without a
+# network, as the new Syncthing has default settings.
+id = 13
+title = "start Syncthing for the first time"
+folder = "none"
+size = [120, 36]
+cold = true
+direct = true
+
+[[stage]]
+name = "nothing-starts-by-itself"
+steps = ["wait_text isn't running on this computer yet 20", "pause 4", "shot first-start"]
+disk_absent = ["{root}/home/.local/state/syncthing/config.xml"]
+
+[[stage]]
+name = "first-start"
+steps = ["key s", "wait_text CONNECTED 60", "wait_text OVERVIEW", "shot first-connected"]
+disk_exists = ["{root}/home/.local/state/syncthing/config.xml"]

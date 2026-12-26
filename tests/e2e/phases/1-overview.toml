@@ -11,7 +11,7 @@ name = "rescan-folder"
 steps = [
   "wait_text alpha 20",
   "shot overview",
-  "world files 40000 4",
+  "world files a 40000 4",
   "key s",
   "wait_text Folder scan requested",
   "wait_text SCANNING 15",
@@ -19,6 +19,7 @@ steps = [
   "wait_text UP TO DATE 120",
   # The count follows the state change in a later FolderSummary event.
   "wait_text 40\\.0k files 30",
+  "world expect a /rest/db/status?folder=alpha localFiles 40000",
   "shot rescanned",
 ]
 wire = ["POST /rest/db/scan"]
@@ -29,16 +30,16 @@ ui = [{ text = "40\\.0k files" }]
 name = "pause-folder"
 steps = ["key p", "wait_text PAUSED", "shot folder-paused"]
 wire = ["PATCH /rest/config/folders/alpha"]
-changes = ["~folder alpha"]
+changes = ["~folder alpha paused=true"]
 
 [[stage]]
 name = "resume-folder"
 steps = ["key p", "wait_text Folder resumed", "wait_text UP TO DATE 120", "shot folder-resumed"]
 wire = ["PATCH /rest/config/folders/alpha"]
-changes = ["~folder alpha"]
+changes = ["~folder alpha paused=false"]
 
 [[stage]]
 name = "pause-device"
 steps = ["key l", "wait_text \\[Devices\\]", "shot devices", "key j", "wait_text ▸ \\S+ b ", "key p", "wait_text PAUSED", "shot device-paused"]
 wire = ["PATCH /rest/config/devices/{b}"]
-changes = ["~device {b}"]
+changes = ["~device {b} paused=true"]

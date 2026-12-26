@@ -15,7 +15,7 @@ ui = [{ text = "CONNECTED" }]
 [[stage]]
 name = "restart"
 steps = ["key ctrl+p", "select Restart Syncthing", "key enter", "wait_text Press y to confirm", "key y",
-  "wait_text Syncthing restart completed 60", "wait_text CONNECTED 20", "wait_text UP TO DATE 60", "shot restarted"]
+  "wait_text Syncthing restart completed 60", "wait_text CONNECTED 20", "wait_text UP TO DATE 60", "world expect_restart", "shot restarted"]
 wire = ["POST /rest/system/restart"]
 changes = []
 
@@ -24,11 +24,11 @@ changes = []
 name = "pause-after-restart"
 steps = ["key p", "wait_text PAUSED 20"]
 wire = ["PATCH /rest/config/folders/alpha"]
-changes = ["~folder alpha"]
+changes = ["~folder alpha paused=true"]
 
 [[stage]]
 name = "shut-down"
 steps = ["key ctrl+p", "select Shut down Syncthing", "key enter", "wait_text Press y to confirm", "key y",
-  "wait_text Syncthing shutdown completed 30", "wait_text SHUTDOWN", "world ended", "shot shut-down"]
+  "wait_text Syncthing shutdown completed 30", "wait_text SHUTDOWN", "world expect_end", "shot shut-down"]
 wire = ["POST /rest/system/shutdown"]
 changes = []

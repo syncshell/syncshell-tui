@@ -10,7 +10,7 @@ steps = ["wait_text alpha 20", "key ctrl+p", "select Settings", "key enter", "wa
   "select Minimum Free Disk Space", "key enter", "key ctrl+u", "type 2", "key enter", "key ctrl+s",
   "wait_text Configuration saved"]
 wire = ["PATCH /rest/config/options"]
-changes = ["~options"]
+changes = ["~options minHomeDiskFree"]
 
 [[stage]]
 name = "settings-device-name"
@@ -18,7 +18,7 @@ steps = ["key ctrl+p", "select Settings", "key enter", "wait_text Device Name", 
   "key ctrl+u", "type renamed-a", "key enter", "key ctrl+s", "wait_text Configuration saved",
   "wait_text renamed-a"]
 wire = ["PATCH /rest/config/devices/{a}"]
-changes = ["~device {a}"]
+changes = ["~device {a} name=renamed-a"]
 
 # B offers a folder A already has, unshared: accepting adds b as a member.
 [[stage]]
@@ -29,18 +29,18 @@ steps = ["world local_folder delta", "world offer delta", "wait_text NOTIFICATIO
 name = "share-existing-folder"
 steps = ["key 3", "select ! Share folder", "shot share-offer", "key a", "select Share", "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
 wire = ["PATCH /rest/config/folders/delta"]
-changes = ["~folder delta"]
+changes = ["~folder delta devices"]
 
 [[stage]]
 name = "ignore-offer"
 steps = ["world offer eps", "wait_text NOTIFICATIONS \\(2\\) 90", "select ! New folder", "key a", "select Ignore",
   "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
 wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
-changes = ["~device {b}"]
+changes = ["~device {b} ignoredFolders"]
 
 [[stage]]
 name = "unignore-offer"
 steps = ["key ctrl+p", "select Ignored devices and folders", "key enter", "wait_text eps", "shot ignored", "key enter",
   "wait_text No ignored devices or folder offers 15"]
 wire = ["PATCH /rest/config/devices/{b}"]
-changes = ["~device {b}"]
+changes = ["~device {b} ignoredFolders"]

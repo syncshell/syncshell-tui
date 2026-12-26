@@ -1,0 +1,60 @@
+# Phase X: the forms for defaults, LDAP, sharing and advanced settings.
+id = 10
+title = "defaults, LDAP, sharing and advanced settings"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "share-prepare"
+steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20"]
+
+[[stage]]
+name = "share-from-device"
+steps = ["key l", "select \\S+ b ", "key a",
+  "select Edit folder sharing: delta", "key enter", "wait_text Sharing", "select .*b", "key enter", "shot sharing", "key ctrl+s",
+  "wait_text Configuration saved"]
+wire = ["PUT /rest/config/folders/delta"]
+changes = ["~folder delta devices"]
+
+[[stage]]
+name = "default-folder"
+steps = ["key ctrl+p", "select Default folder", "key enter", "wait_text Folder Path", "select Folder Path", "key enter", "key ctrl+u", "type /srv/sync", "key enter",
+  "key ctrl+s", "wait_text Configuration saved", "world expect a /rest/config/defaults/folder path \"/srv/sync\""]
+wire = ["PUT /rest/config/defaults/folder"]
+changes = ["~defaults folder"]
+
+[[stage]]
+name = "default-device"
+steps = ["key ctrl+p", "select Default device", "key enter", "wait_text Device Group", "select Device Group", "key enter", "type home", "key enter",
+  "key ctrl+s", "wait_text Configuration saved", "world expect a /rest/config/defaults/device group \"home\""]
+wire = ["PUT /rest/config/defaults/device"]
+changes = ["~defaults device"]
+
+[[stage]]
+name = "default-ignores"
+steps = ["key ctrl+p", "select Default ignore patterns", "key enter", "wait_text 0 patterns", "key enter", "type *.bak", "key esc", "wait_text 1 patterns",
+  "key ctrl+s", "wait_text Configuration saved", "world expect a /rest/config/defaults/ignores lines [\"*.bak\"]"]
+wire = ["PUT /rest/config/defaults/ignores"]
+changes = ["~defaults ignores"]
+
+[[stage]]
+name = "ldap"
+steps = ["key ctrl+p", "select LDAP settings", "key enter", "wait_text ▸ .*[Aa]ddress", "select (?i)address", "key enter", "type ldap.test:636", "key enter",
+  "key ctrl+s", "wait_text Configuration saved", "world expect a /rest/config/ldap address \"ldap.test:636\""]
+wire = ["PUT /rest/config/ldap"]
+changes = ["~ldap address=ldap.test:636"]
+
+[[stage]]
+name = "advanced"
+steps = ["key ctrl+p", "select Advanced configuration", "key enter", "wait_text GUI │ LDAP", "key l", "key l",
+  "select .*(?i)keep ?temporaries", "key enter", "key ctrl+u", "type 48", "key enter", "key ctrl+s", "wait_text Configuration saved"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options keepTemporariesH=48"]
+
+[[stage]]
+name = "advanced-defaults"
+steps = ["key ctrl+p", "select Advanced configuration", "key enter", "wait_text GUI │ LDAP", "key h", "key h", "key h",
+  "select .*(?i)rescan ?interval", "key enter", "key ctrl+u", "type 1800", "key enter", "key ctrl+s", "wait_text Configuration saved",
+  "world expect a /rest/config/defaults/folder rescanIntervalS 1800"]
+wire = ["PUT /rest/config"]
+changes = ["~defaults folder"]

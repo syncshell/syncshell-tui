@@ -9,9 +9,10 @@ direct = true
 [[stage]]
 name = "conflict-found"
 steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20",
-  "world write a ../delta/todo.sync-conflict-20261202-120000-ABCDEFG.txt",
-  "world write a doc.sync-conflict-20261202-120000-ABCDEFG.txt", "pause 2",
-  "key 2", "wait_text doc 30", "key S", "wait_text 2 conflicts 30", "shot conflicts"]
+  "world put a ../delta/todo.sync-conflict-20261202-120000-ABCDEFG.txt",
+  "world put a doc.sync-conflict-20261202-120000-ABCDEFG.txt",
+  "key 2", "wait_text No sync conflicts found 30", "key S", "wait_text 2 conflicts 30",
+  "world expect a /rest/db/status?folder=alpha localFiles 1", "shot conflicts"]
 
 [[stage]]
 name = "restore-conflict"
@@ -21,3 +22,9 @@ steps = ["key a", "select Restore doc.sync-conflict", "shot conflict-actions", "
 ui = [{ text = "1 conflicts" }, { text = "delta / todo\\.txt" }]
 disk_exists = ["{root}/fx/a/alpha/doc.txt"]
 disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261202-120000-ABCDEFG.txt"]
+
+# A second copy beside the conflict that is left: s scans its folder.
+[[stage]]
+name = "rescan-selected-conflict"
+steps = ["world put a ../delta/todo.sync-conflict-20261203-120000-ABCDEFG.txt", "key s", "wait_text Missing · 2 30",
+  "world expect a /rest/db/status?folder=delta localFiles 2", "shot conflict-copies"]

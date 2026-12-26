@@ -14,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,6 +47,7 @@ type phase struct {
 	Folder string
 	Size   [2]int
 	Direct bool // no proxy, so no wire checks
+	Cold   bool // no Syncthing yet: the TUI starts the first one
 	Stage  []stage
 }
 
@@ -117,9 +119,12 @@ func run(phasePath string) (int, error) {
 	var desk *live
 	err = os.MkdirAll(runDir, 0o755)
 	if err == nil {
-		err = buildAndStart(w, binary, ph.Folder)
+		err = buildAndStart(w, binary, ph)
 	}
 	args := strings.Fields(strings.ReplaceAll(tuiArgs, "{config}", filepath.Join(w.a.home, "config.xml")))
+	if ph.Cold {
+		args = []string{"--color", "always"} // finds the configuration by itself
+	}
 	switch {
 	case err != nil:
 	case liveMode:
@@ -145,12 +150,14 @@ func run(phasePath string) (int, error) {
 		after, cerr := w.config()
 		wire := w.writes()[mark:]
 		_ = os.WriteFile(filepath.Join(runDir, st.Name+".wire"), []byte(strings.Join(wire, "\n")+"\n"), 0o644)
+		changes := configChanges(before, after)
+		_ = os.WriteFile(filepath.Join(runDir, st.Name+".changes"), []byte(strings.Join(changes, "\n")+"\n"), 0o644)
 		if err = errors.Join(err, cerr); err != nil {
 			_ = t.shot(filepath.Join(runDir, st.Name+"-invalid"), face)
 			report = append(report, fmt.Sprintf("- %s: invalid\n  - %v", st.Name, err))
 			return 2, err
 		}
-		problems := check(st, wire, configChanges(before, after), t.text(), w.ids())
+		problems := check(st, wire, changes, t.text(), w.ids())
 		report = append(report, fmt.Sprintf("- %s: %s", st.Name, map[bool]string{true: "pass", false: "fail"}[len(problems) == 0]))
 		for _, problem := range problems {
 			report, code = append(report, "  - "+problem), 1
@@ -159,13 +166,16 @@ func run(phasePath string) (int, error) {
 	return code, nil
 }
 
-func buildAndStart(w *world, binary, folder string) error {
+func buildAndStart(w *world, binary string, ph phase) error {
 	build := exec.Command("go", "build", "-o", binary, ".")
 	build.Dir = tuiDir
 	if out, err := build.CombinedOutput(); err != nil {
 		return fmt.Errorf("build: %v: %s", err, out)
 	}
-	return w.start(folder)
+	if ph.Cold {
+		return w.startCold()
+	}
+	return w.start(ph.Folder)
 }
 
 func runSteps(t *term, desk *live, w *world, folder string, steps []string, runDir string, face font.Face) error {
@@ -189,6 +199,11 @@ func runSteps(t *term, desk *live, w *world, folder string, steps []string, runD
 			err = perr
 		case "select":
 			err = t.selectEntry(arg)
+		case "random":
+			seconds, perr := strconv.Atoi(arg)
+			if err = perr; err == nil {
+				err = useAtRandom(t, w, time.Duration(seconds)*time.Second, runDir)
+			}
 		case "world":
 			err = w.do(folder, arg)
 		case "shot":
@@ -239,7 +254,8 @@ func check(st stage, wire, changes []string, screen string, ids *strings.Replace
 }
 
 // configChanges names added (+), removed (-) and changed (~) folders and
-// devices, and changed top-level sections, as "+folder ID".
+// devices, as "+folder ID", and changed top-level sections, with the fields
+// that changed: "~folder ID paused=true".
 func configChanges(before, after map[string]any) []string {
 	var out []string
 	for _, kind := range []struct{ section, key, name string }{
@@ -249,7 +265,7 @@ func configChanges(before, after map[string]any) []string {
 			if prev, ok := old[id]; !ok {
 				out = append(out, "+"+kind.name+" "+id)
 			} else if !reflect.DeepEqual(prev, value) {
-				out = append(out, "~"+kind.name+" "+id)
+				out = append(out, "~"+kind.name+" "+id+changedFields(prev, value))
 			}
 		}
 		for id := range old {
@@ -260,11 +276,31 @@ func configChanges(before, after map[string]any) []string {
 	}
 	for section := range after {
 		if section != "folders" && section != "devices" && !reflect.DeepEqual(before[section], after[section]) {
-			out = append(out, "~"+section)
+			out = append(out, "~"+section+changedFields(before[section], after[section]))
 		}
 	}
 	slices.Sort(out)
 	return out
+}
+
+// changedFields names the fields that differ, with the new value of simple ones.
+func changedFields(before, after any) string {
+	old, _ := before.(map[string]any)
+	cur, _ := after.(map[string]any)
+	var out strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(cur)) {
+		if reflect.DeepEqual(old[name], cur[name]) {
+			continue
+		}
+		out.WriteString(" " + name)
+		switch value := cur[name].(type) {
+		case string, bool, float64:
+			if name != "urUniqueId" { // random
+				fmt.Fprintf(&out, "=%v", value)
+			}
+		}
+	}
+	return out.String()
 }
 
 func index(list any, key string) map[string]any {

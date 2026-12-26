@@ -1,0 +1,47 @@
+# Phase XI: the lists of files, with B sending slowly enough to see a queue.
+id = 11
+title = "needed, failed, changed and remote files, and which one comes first"
+folder = "alpha"
+size = [120, 36]
+
+# The smallest limit Syncthing takes still fetches some 130 files at once; the
+# others queue by name.
+[[stage]]
+name = "queue-prepare"
+steps = ["wait_text alpha 20", "world option limitBandwidthInLan true", "world option maxRecvKbps 30",
+  "world folder pullerMaxPendingKiB 1", 'world folder order "alphabetic"', "world pause a true", "wait_text PAUSED",
+  "world files b 400 130", "world scan b", "world pause a false", "wait_text SYNCING 60",
+  "world expect a /rest/db/status?folder=alpha needTotalItems 400", "pause 5", "shot queue"]
+
+[[stage]]
+name = "fetch-first"
+steps = ["key a", "select Needed items", "key enter", "wait_text Page 1 \\|", "key l", "wait_text Page 2 \\|", "key l", "wait_text Page 3 \\|",
+  "key l", "wait_text Page 4 \\|", "key l", "wait_text Page 5 \\|", "key l", "wait_text Page 6 \\|", "key l", "wait_text Page 7 \\|",
+  "key l", "wait_text Page 8 \\|", "key l", "wait_text Page 9 \\|", "select part-00215.bin +queued", "shot before-first", "key p",
+  "world expect a /rest/db/need?folder=alpha queued.0.name \"part-00215.bin\"", "shot fetch-first", "key esc"]
+wire = ["POST /rest/db/prio"]
+changes = []
+
+[[stage]]
+name = "queue-end"
+steps = ["world option maxRecvKbps 0", "wait_text UP TO DATE 120"]
+
+[[stage]]
+name = "local-changes"
+steps = ["world folder_type receiveonly", "world expect a /rest/config/folders/alpha type \"receiveonly\"", "pause 3", "world write a only-here.txt", "wait_text LOCAL ADDITIONS 60",
+  "key a", "select Local changes", "key enter", "wait_text only-here.txt", "shot local-changes", "key esc"]
+wire = []
+
+[[stage]]
+name = "remote-needed"
+steps = ["world folder_type sendreceive", "world pause b true", "world write a for-b.txt", "key l", "select \\S+ b ", "wait_text OUT OF SYNC|SYNCING|% 60",
+  "key a", "select Remote needed items", "key enter", "wait_text for-b.txt 20", "shot remote-needed", "key esc"]
+wire = []
+
+# B deletes a directory in which A has an ignored file: Syncthing keeps it.
+[[stage]]
+name = "failed-items"
+steps = ["key h", "world pause b false", "world put a .stignore kept", "world scan a", "world write b full/shared.txt text",
+  "world expect_file a full/shared.txt text", "world put a full/kept text", "world remove b full", "wait_text FAILED 90", "key a", "select Failed items", "key enter",
+  "wait_text full 20", "shot failed-items", "key esc"]
+wire = []

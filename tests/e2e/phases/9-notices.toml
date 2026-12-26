@@ -1,0 +1,136 @@
+# Phase IX: every answer to a notice of Syncthing or to a device that wants to
+# connect. The prepare stages make the notice appear around the TUI.
+id = 9
+title = "notices: settings, crash and usage reports, watchers, errors, devices, restart"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "settings-from-notice"
+steps = ["wait_text alpha 20", "key 3", "select ● GUI authentication", "key a", "select Settings", "key enter",
+  "select Start Browser", "key enter", "key ctrl+s", "wait_text Configuration saved"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options startBrowser=true"]
+
+[[stage]]
+name = "acknowledge"
+steps = ["select ● GUI authentication", "key a", "select OK", "key enter",
+  "world expect a /rest/config/options unackedNotificationIDs []"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options unackedNotificationIDs"]
+
+[[stage]]
+name = "crash-reports-prepare"
+steps = ["world option crashReportingEnabled true", 'world option unackedNotificationIDs ["crAutoEnabled"]', "wait_text enabled automatic crash 30"]
+
+[[stage]]
+name = "disable-crash-reports"
+steps = ["key a", "select Disable crash reporting", "key enter", "world expect a /rest/config/options unackedNotificationIDs []"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options crashReportingEnabled=false unackedNotificationIDs"]
+
+[[stage]]
+name = "no-crash-reports-prepare"
+steps = ['world option unackedNotificationIDs ["crAutoDisabled"]', "wait_text left automatic crash 30"]
+
+[[stage]]
+name = "enable-crash-reports"
+steps = ["key a", "select Enable crash reporting", "key enter", "world expect a /rest/config/options unackedNotificationIDs []"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options crashReportingEnabled=true unackedNotificationIDs"]
+
+[[stage]]
+name = "watchers-prepare"
+steps = ['world option unackedNotificationIDs ["fsWatcherNotification"]', "wait_text Watching for changes 30"]
+
+[[stage]]
+name = "leave-watchers-off"
+steps = ["key a", "select No", "key enter", "world expect a /rest/config/options unackedNotificationIDs []"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options unackedNotificationIDs"]
+
+[[stage]]
+name = "watchers-again"
+steps = ["wait_text No actionable notifications 20", 'world option unackedNotificationIDs ["fsWatcherNotification"]', "wait_text Watching for changes 30"]
+
+[[stage]]
+name = "enable-watchers"
+steps = ["key a", "select Yes", "key enter", "wait_text Filesystem watchers enabled"]
+wire = ["PATCH /rest/config/folders/alpha", "PATCH /rest/config/options"]
+changes = ["~folder alpha fsWatcherEnabled=true rescanIntervalS=86400", "~options unackedNotificationIDs"]
+
+[[stage]]
+name = "usage-prepare"
+steps = ["world option urAccepted 0", "world option urSeen 0", "wait_text Allow anonymous usage 30"]
+
+[[stage]]
+name = "no-usage-reports"
+steps = ["key a", "select No", "key enter", "world expect a /rest/config/options urSeen 3"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options urAccepted=-1 urSeen=3"]
+
+[[stage]]
+name = "usage-again"
+steps = ["wait_text No actionable notifications 20", "world option urAccepted 0", "world option urSeen 0", "wait_text Allow anonymous usage 30"]
+
+[[stage]]
+name = "usage-reports"
+steps = ["key a", "select Yes", "key enter", "world expect a /rest/config/options urSeen 3"]
+wire = ["PATCH /rest/config/options"]
+changes = ["~options urAccepted=3 urSeen=3 urUniqueId"]
+
+[[stage]]
+name = "clear-errors"
+steps = ["world error the disk is full", "wait_text Syncthing errors 60", "select ! Syncthing errors", "key a", "select OK", "key enter",
+  "world expect a /rest/system/error errors null"]
+wire = ["POST /rest/system/error/clear"]
+changes = []
+
+[[stage]]
+name = "dismiss-offer"
+steps = ["world offer zeta", "wait_text New folder 60", "select ! New folder", "key a", "select Dismiss", "key enter",
+  "world expect a /rest/cluster/pending/folders . {}"]
+wire = ["DELETE /rest/cluster/pending/folders"]
+changes = []
+
+[[stage]]
+name = "device-prepare"
+steps = ["world forget_b", "wait_text New device 60"]
+
+[[stage]]
+name = "dismiss-device"
+steps = ["select ! New device", "key a", "select Dismiss", "key enter", "world expect a /rest/cluster/pending/devices . {}"]
+wire = ["DELETE /rest/cluster/pending/devices"]
+changes = []
+
+[[stage]]
+name = "ignore-device"
+steps = ["wait_text New device 60", "select ! New device", "key a", "select Ignore", "key enter",
+  "wait_text ignore offer complete", "world expect a /rest/cluster/pending/devices . {}"]
+wire = ["PUT /rest/config", "DELETE /rest/cluster/pending/devices"]
+changes = ["~remoteIgnoredDevices"]
+
+[[stage]]
+name = "unignore-device"
+steps = ["key ctrl+p", "select Ignored devices and folders", "key enter", "select device ", "key u",
+  "wait_text No ignored devices or folder offers 15", "key esc"]
+wire = ["PUT /rest/config"]
+changes = ["~remoteIgnoredDevices"]
+
+[[stage]]
+name = "add-offered-device"
+steps = ["wait_text New device 60", "select ! New device", "key a", "select Add device", "key enter", "wait_text Device ID",
+  "key ctrl+s", "wait_text Configuration saved", "shot device-added"]
+wire = ["POST /rest/config/devices"]
+changes = ["+device {b}"]
+
+[[stage]]
+name = "restart-prepare"
+steps = ["world option auditEnabled true", "wait_text Restart needed 60"]
+
+[[stage]]
+name = "restart-from-notice"
+steps = ["select ! Restart needed", "key a", "select Restart", "key enter", "wait_text Restart Syncthing\\?", "key y",
+  "wait_text Syncthing restart completed 60", "world expect_restart", "world expect a /rest/config/restart-required requiresRestart false"]
+wire = ["POST /rest/system/restart"]
+changes = []

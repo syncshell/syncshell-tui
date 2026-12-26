@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,6 +35,7 @@ type instance struct {
 	home, deviceID string
 	cmd            *exec.Cmd
 	done           chan struct{} // closed when it is not started again
+	starts, seen   int           // how often it was started, and up to where somebody looked
 }
 
 // exitRestart is how Syncthing asks for a restart when it runs on its own, as
@@ -44,12 +46,14 @@ const exitRestart = 3
 type world struct {
 	root   string
 	direct bool
+	cold   bool // no instance runs
 	a, b   *instance
 	mu     sync.Mutex
 	wire   []string
 	proxy  *http.Server
 	// stopping: an instance that ends now is not started again.
 	stopping bool
+	refuse   string         // the next write that starts like this fails
 	last     map[string]any // A's configuration, as read last
 }
 
@@ -69,6 +73,9 @@ func (w *world) env() []string {
 		return strings.HasPrefix(kv, "XDG_") || strings.HasPrefix(kv, "OMARCHY") || strings.HasPrefix(kv, "ST") ||
 			strings.HasPrefix(kv, "HOME=") || strings.HasPrefix(kv, "USERPROFILE=") || strings.HasPrefix(kv, "LOCALAPPDATA=")
 	})
+	if w.cold {
+		env = append(env, "PATH="+filepath.Join(w.root, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
 	home := filepath.Join(w.root, "home")
 	return append(env, "HOME="+home, "USERPROFILE="+home, "STNOUPGRADE=1", "STNODEFAULTFOLDER=1")
 }
@@ -95,6 +102,7 @@ func (w *world) lockConfig(st *instance) error {
 		{"localAnnounceEnabled", "false"}, {"relaysEnabled", "false"}, {"natEnabled", "false"},
 		{"urAccepted", "-1"}, {"startBrowser", "false"}, {"autoUpgradeIntervalH", "0"},
 		{"crashReportingEnabled", "false"}, {"reconnectionIntervalS", "3"},
+		{"urURL", "http://127.0.0.1:1"}, {"crashReportingURL", "http://127.0.0.1:1"},
 	} {
 		text = regexp.MustCompile(`<`+kv[0]+`>[^<]*</`+kv[0]+`>\s*`).ReplaceAllString(text, "")
 		options += "<" + kv[0] + ">" + kv[1] + "</" + kv[0] + ">"
@@ -124,6 +132,7 @@ func (w *world) start(folder string) error {
 		if err := w.launch(st, log); err != nil {
 			return err
 		}
+		st.seen = st.starts
 		st.done = make(chan struct{})
 		go w.supervise(st, log)
 	}
@@ -144,6 +153,30 @@ func (w *world) start(folder string) error {
 	return w.startProxy()
 }
 
+// startCold leaves an empty home. The Syncthing that the TUI starts there has
+// default settings and announces itself, so this runs only without a network;
+// it also keeps launch away from the user's own service.
+func (w *world) startCold() error {
+	addresses, err := net.InterfaceAddrs()
+	if err != nil {
+		return err
+	}
+	for _, address := range addresses {
+		if network, ok := address.(*net.IPNet); !ok || !network.IP.IsLoopback() {
+			return errors.New("a cold phase needs a sandbox without a network, such as bwrap --unshare-net")
+		}
+	}
+	w.cold = true
+	home := filepath.Join(w.root, "home")
+	reap(home)
+	bin := filepath.Join(w.root, "bin")
+	if err := errors.Join(os.RemoveAll(w.root), os.MkdirAll(home, 0o755), os.MkdirAll(bin, 0o755)); err != nil {
+		return err
+	}
+	// No service here, so the TUI starts Syncthing itself.
+	return os.WriteFile(filepath.Join(bin, "systemctl"), []byte("#!/bin/sh\nexit 1\n"), 0o755)
+}
+
 func (w *world) launch(st *instance, log *os.File) error {
 	cmd := exec.Command("syncthing", "serve", "--home="+st.home, "--no-browser", "--no-restart",
 		"--no-upgrade", "--no-port-probing", fmt.Sprintf("--gui-address=http://127.0.0.1:%d", st.gui))
@@ -152,6 +185,7 @@ func (w *world) launch(st *instance, log *os.File) error {
 		return err
 	}
 	st.cmd = cmd
+	st.starts++
 	return nil
 }
 
@@ -179,9 +213,19 @@ func (w *world) startProxy() error {
 	w.proxy = &http.Server{Addr: fmt.Sprintf("127.0.0.1:%d", proxyPort),
 		Handler: http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodGet {
+				write := r.Method + " " + r.URL.Path
 				w.mu.Lock()
-				w.wire = append(w.wire, r.Method+" "+r.URL.Path)
+				refused := w.refuse != "" && strings.HasPrefix(write, w.refuse)
+				if refused {
+					w.refuse = ""
+					write += " refused"
+				}
+				w.wire = append(w.wire, write)
 				w.mu.Unlock()
+				if refused {
+					http.Error(rw, "refused by the test", http.StatusInternalServerError)
+					return
+				}
 			}
 			rp.ServeHTTP(rw, r)
 		})}
@@ -253,6 +297,9 @@ func (w *world) shareFolder(id string) error {
 // config is A's full configuration, read around the proxy; the last one when A
 // was shut down.
 func (w *world) config() (map[string]any, error) {
+	if w.cold {
+		return nil, nil
+	}
 	select {
 	case <-w.a.done:
 		return w.last, nil
@@ -310,37 +357,64 @@ func reap(home string) {
 // do runs a world step straight against an instance, so the proxy does not
 // record it:
 //
-//	files COUNT KB     COUNT files of KB each in A's folder (a slow scan)
+//	files a|b COUNT KB COUNT files of KB each in that instance's folder
+//	scan a|b           that instance scans the folder
+//	pause a|b BOOL     that instance pauses the folder or resumes it
+//	remove a|b NAME    deletes NAME in that instance's folder and rescans there
 //	offer ID           B shares a new folder ID with A
 //	folder_type TYPE   A's folder becomes TYPE (sendonly, receiveonly, ...)
 //	versioning         A keeps simple versions of its folder
-//	write a|b NAME     writes NAME in that instance's folder and rescans there
+//	write a|b NAME [TEXT]  writes NAME in that instance's folder and rescans there
+//	put a|b NAME [TEXT]    writes it, but nobody is told
 //	error TEXT         A reports TEXT as a system error
 //	forget_b           A drops device b, which keeps asking to connect
 //	local_folder ID    A gets folder ID shared with nobody
-//	ended              waits until A has ended by itself, without an error
+//	option NAME JSON   A gets that option
+//	folder FIELD JSON  A's folder gets that field
+//	refuse METHOD PATH the next write of the TUI that starts like this fails
+//
+// and the checks of expect.
 func (w *world) do(folder, action string) error {
 	verb, arg, _ := strings.Cut(action, " ")
+	if strings.HasPrefix(verb, "expect") {
+		return w.expect(folder, verb, arg)
+	}
+	name, rest, _ := strings.Cut(arg, " ")
+	st := map[string]*instance{"a": w.a, "b": w.b}[name]
+	if st == nil && slices.Contains([]string{"files", "scan", "pause", "remove", "write", "put"}, verb) {
+		return fmt.Errorf("no instance %q", name)
+	}
+	scan := func() error { return w.api(st, "POST", "/rest/db/scan?folder="+folder, nil, nil) }
 	switch verb {
-	case "ended":
-		select {
-		case <-w.a.done:
-		case <-time.After(20 * time.Second):
-			return errors.New("instance a still runs")
+	case "scan":
+		return scan()
+	case "pause":
+		return w.api(st, "PATCH", "/rest/config/folders/"+folder, map[string]any{"paused": rest == "true"}, nil)
+	case "remove":
+		if err := os.RemoveAll(filepath.Join(w.root, "fx", name, folder, rest)); err != nil {
+			return err
 		}
-		if code := w.a.cmd.ProcessState.ExitCode(); code != 0 {
-			return fmt.Errorf("instance a ended with code %d", code)
-		}
+		return scan()
+	case "folder":
+		field, value, _ := strings.Cut(arg, " ")
+		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{field: json.RawMessage(value)}, nil)
+	case "option":
+		name, value, _ := strings.Cut(arg, " ")
+		return w.api(w.a, "PATCH", "/rest/config/options", map[string]any{name: json.RawMessage(value)}, nil)
+	case "refuse":
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		w.refuse = arg
 		return nil
 	case "files":
 		var count, kb int
-		if _, err := fmt.Sscanf(arg, "%d %d", &count, &kb); err != nil {
+		if _, err := fmt.Sscanf(rest, "%d %d", &count, &kb); err != nil {
 			return err
 		}
 		chunk := bytes.Repeat([]byte{0}, max(kb<<10, 2))
 		for i := range count {
 			chunk[0], chunk[1] = byte(i), byte(i>>8) // distinct blocks, so each file is hashed
-			if err := os.WriteFile(filepath.Join(w.root, "fx", "a", folder, fmt.Sprintf("part-%05d.bin", i)), chunk, 0o644); err != nil {
+			if err := os.WriteFile(filepath.Join(w.root, "fx", name, folder, fmt.Sprintf("part-%05d.bin", i)), chunk, 0o644); err != nil {
 				return err
 			}
 		}
@@ -367,16 +441,19 @@ func (w *world) do(folder, action string) error {
 			return err
 		}
 		return w.api(w.a, "POST", "/rest/config/folders", map[string]any{"id": arg, "label": arg, "path": path}, nil)
-	case "write":
-		name, file, _ := strings.Cut(arg, " ")
-		st := map[string]*instance{"a": w.a, "b": w.b}[name]
-		if st == nil {
-			return fmt.Errorf("no instance %q", name)
-		}
-		if err := os.WriteFile(filepath.Join(w.root, "fx", name, folder, file), []byte(action+" "+time.Now().String()), 0o644); err != nil {
+	case "write", "put":
+		file, text, _ := strings.Cut(rest, " ")
+		path := filepath.Join(w.root, "fx", name, folder, file)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
-		return w.api(st, "POST", "/rest/db/scan?folder="+folder, nil, nil)
+		if err := os.WriteFile(path, []byte(cmp.Or(text, action+" "+time.Now().String())), 0o644); err != nil {
+			return err
+		}
+		if verb == "put" {
+			return nil
+		}
+		return scan()
 	}
 	return fmt.Errorf("unknown world step %q", action)
 }

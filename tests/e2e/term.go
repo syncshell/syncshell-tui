@@ -138,7 +138,11 @@ func (t *term) selectEntry(pattern string) error {
 	// Down first, then back up past the start, for a target above the cursor.
 	for i := range 80 {
 		if re.MatchString(t.text()) {
-			return nil
+			// Under load the screen can lag behind the keys and move on.
+			time.Sleep(150 * time.Millisecond)
+			if re.MatchString(t.text()) {
+				return nil
+			}
 		}
 		if err := t.key(map[bool]string{true: "down", false: "up"}[i < 40]); err != nil {
 			return err

@@ -21,7 +21,7 @@ name = "ignore-offer"
 steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select ! New folder", "key a",
   "select Ignore", "key enter", "wait_text NOTIFICATIONS \\(1\\) 15", "shot offer-ignored"]
 wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
-changes = ["~device {b}"]
+changes = ["~device {b} ignoredFolders"]
 
 # A send-only folder that B changed: A is out of sync until it overrides.
 # The TUI reads a type changed elsewhere at most every 2 s, but the state at
@@ -33,7 +33,7 @@ steps = ["key 1", "world folder_type sendonly", "pause 3", "world write b from-b
 [[stage]]
 name = "override"
 steps = ["select ▣ alpha", "key a", "select Override remote changes", "key enter", "shot override-confirm",
-  "key y", "wait_text UP TO DATE 60"]
+  "key y", "wait_text UP TO DATE 60", "world expect_no_file b from-b.txt"]
 wire = ["POST /rest/db/override"]
 changes = []
 
@@ -53,14 +53,14 @@ disk_absent = ["{root}/fx/a/alpha/local-only.txt"]
 # B changes a file twice; A keeps the old copy as a version.
 [[stage]]
 name = "versions-prepare"
-steps = ["world folder_type sendreceive", "world versioning", "world write b doc.txt", "pause 3",
-  "world write b doc.txt", "wait_text UP TO DATE 60", "pause 3"]
+steps = ["world folder_type sendreceive", "world versioning", "world write b doc.txt first", "world expect_file a doc.txt first",
+  "world write b doc.txt second", "world expect_file a doc.txt second", "wait_text UP TO DATE 60"]
 
 [[stage]]
 name = "restore-version"
 steps = ["select ▣ alpha", "key a", "select Restore versions", "key enter", "wait_text doc.txt",
   "wait_text From: YYYY-MM-DD +To: YYYY-MM-DD",
   "key l", "shot version-picked", "key enter", "wait_text Restore 1 selected", "key y",
-  "wait_text (?i)restored", "shot version-restored"]
+  "wait_text (?i)restored", "world expect_file a doc.txt first", "shot version-restored"]
 wire = ["POST /rest/folder/versions"]
 changes = []
