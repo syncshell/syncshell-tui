@@ -15,7 +15,8 @@ changes = ["~options"]
 [[stage]]
 name = "settings-device-name"
 steps = ["key ctrl+p", "select Settings", "key enter", "wait_text Device Name", "select Device Name", "key enter",
-  "key ctrl+u", "type renamed-a", "key enter", "key ctrl+s", "wait_text renamed-a"]
+  "key ctrl+u", "type renamed-a", "key enter", "key ctrl+s", "wait_text Configuration saved",
+  "wait_text renamed-a"]
 wire = ["PATCH /rest/config/devices/{a}"]
 changes = ["~device {a}"]
 
