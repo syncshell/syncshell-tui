@@ -212,7 +212,7 @@ func (m Model) scanSelected() (Model, tea.Cmd) {
 // startScan scans one folder, or all with an empty folderID.
 func (m Model) startScan(success, folderID string) (Model, tea.Cmd) {
 	return m.startWrite(operationMsg{name: "folder scan", success: success}, func(ctx context.Context) error {
-		return requestScan(ctx, m.client, folderID)
+		return requestScan(ctx, m.client, folderID, "")
 	})
 }
 
@@ -223,13 +223,13 @@ const scanAnswerWait = 3 * time.Second
 
 // requestScan returns early errors, such as an unknown folder, and otherwise
 // leaves the request running so the scan never holds the operation slot.
-// An empty folderID scans all folders.
-func requestScan(ctx context.Context, client Client, folderID string) error {
+// An empty folderID scans all folders, an empty subdirectory all of a folder.
+func requestScan(ctx context.Context, client Client, folderID, subdirectory string) error {
 	done := make(chan error, 1)
 	go func() {
 		requestCtx, cancel := context.WithTimeout(ctx, longOperation)
 		defer cancel()
-		done <- client.Scan(requestCtx, folderID, "")
+		done <- client.Scan(requestCtx, folderID, subdirectory)
 	}()
 	select {
 	case err := <-done:

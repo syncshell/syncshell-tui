@@ -94,10 +94,7 @@ func (m Model) helpView() string {
 }
 
 func (m *Model) beginViewContext() {
-	if m.conflicts.loading {
-		m.conflicts.loading = false
-		m.conflicts.requestID++
-	}
+	m.stopConflictSearch()
 	m.closeViewContext()
 	m.viewCtx, m.viewCancel = context.WithCancel(m.ctx)
 }

@@ -77,15 +77,20 @@ func (m Model) updateConflicts(msg conflictsMsg) (Model, tea.Cmd) {
 		m.err = msg.err
 		return m, nil
 	}
-	m.setConflicts(msg.result)
+	m.conflicts.groups = msg.result.Groups
+	m.conflicts.errors = msg.result.Errors
+	m.conflicts.loaded = true
+	m.keepConflictSelection()
 	return m, nil
 }
 
-func (m *Model) setConflicts(result conflictdomain.Result) {
-	m.conflicts.groups = result.Groups
-	m.conflicts.errors = result.Errors
-	m.conflicts.loaded = true
-	m.keepConflictSelection()
+// stopConflictSearch ends a search that still runs; its result is dropped.
+func (m *Model) stopConflictSearch() {
+	if m.conflicts.loading {
+		m.closeViewContext()
+		m.conflicts.loading = false
+		m.conflicts.requestID++
+	}
 }
 
 func (m Model) updateConflictKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool) {

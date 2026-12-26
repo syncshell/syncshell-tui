@@ -106,7 +106,9 @@ func (m Model) conflictCopy(groupID, path string) (conflictdomain.Group, int, bo
 
 type conflictRestoredMsg struct {
 	generation int64
-	result     conflictdomain.Result
+	groupID    string
+	path       string
+	restored   bool // even with an error, which then came after it
 	err        error
 }
 
@@ -122,16 +124,19 @@ func (m Model) restoreConflictAction(groupID, path string) (Model, tea.Cmd) {
 		return m, nil
 	}
 	file := group.Copies[index]
-	folders := slices.Clone(m.snapshot.Config.Folders)
 	m.operation = "conflict restore"
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
+		result := conflictRestoredMsg{generation: m.generation, groupID: groupID, path: path}
+		ctx, cancel := context.WithTimeout(m.ctx, localActionTimeout)
 		defer cancel()
-		if err := m.restoreConflictCopy(ctx, group, file); err != nil {
-			return conflictRestoredMsg{generation: m.generation, err: err}
+		if result.err = m.restoreConflictCopy(ctx, group, file); result.err != nil {
+			return result
 		}
-		// Of all folders, as this replaces the whole list.
-		return conflictRestoredMsg{generation: m.generation, result: conflictdomain.List(ctx, m.client, folders)}
+		result.restored = true
+		if err := requestScan(m.ctx, m.client, group.FolderID, conflictdomain.Parent(group.Path)); err != nil {
+			result.err = &savedPartly{done: "conflict copy restored, but Syncthing did not scan it", err: err}
+		}
+		return result
 	}
 }
 
@@ -149,10 +154,7 @@ func (m Model) restoreConflictCopy(ctx context.Context, group conflictdomain.Gro
 	if err := json.Unmarshal(current, &config); err != nil || config.Path != group.Root {
 		return errors.New("folder path changed; recheck the conflict list")
 	}
-	if err := localfiles.Restore(group.Root, m.snapshot.System.Tilde, group, file); err != nil {
-		return err
-	}
-	return m.client.Scan(ctx, group.FolderID, conflictdomain.Parent(group.Path))
+	return localfiles.Restore(group.Root, m.snapshot.System.Tilde, group, file)
 }
 
 func (m Model) updateConflictRestored(msg conflictRestoredMsg) (Model, tea.Cmd) {
@@ -160,13 +162,37 @@ func (m Model) updateConflictRestored(msg conflictRestoredMsg) (Model, tea.Cmd) 
 		return m, nil
 	}
 	m.operation = ""
+	if msg.restored {
+		m.moveRestoredCopy(msg.groupID, msg.path)
+	}
 	if msg.err != nil {
 		m.err = msg.err
 		return m, nil
 	}
-	m.setConflicts(msg.result)
 	m.feedback = footerNote{text: "Conflict copy restored", role: roleSuccess}
 	return m, nil
+}
+
+// moveRestoredCopy makes a copy the current file of its conflict, as a restore
+// did on disk. Another search would take as long as the scan before it.
+func (m *Model) moveRestoredCopy(groupID, path string) {
+	m.stopConflictSearch() // it may have seen the copy under its old name
+	group, index, ok := m.conflictCopy(groupID, path)
+	if !ok {
+		return
+	}
+	restored := group.Copies[index]
+	restored.Path = group.Path
+	group.Current = &restored
+	group.Copies = slices.Delete(slices.Clone(group.Copies), index, index+1)
+	groups := slices.Clone(m.conflicts.groups)
+	at := slices.IndexFunc(groups, func(other conflictdomain.Group) bool { return other.ID == groupID })
+	groups[at] = group
+	if len(group.Copies) == 0 {
+		groups = slices.Delete(groups, at, at+1)
+	}
+	m.conflicts.groups = groups
+	m.keepConflictSelection()
 }
 
 // confirmConflictRestore asks before restoring the copy at path.

@@ -109,35 +109,44 @@ func TestConfirmedRestoreKeepsItsCopyAfterARefresh(t *testing.T) {
 }
 
 // A restore answers wherever the user is by then: its failure was lost after a
-// change of tabs and later reported as "Conflict copy restored".
+// change of tabs and later reported as "Conflict copy restored". It leaves all
+// other conflicts in the list.
 func TestConflictRestoreReportsItsOwnResult(t *testing.T) {
 	t.Parallel()
-	group := conflictdomain.Group{ID: "docs/a", FolderID: "docs", Path: "a.txt",
-		Copies: []conflictdomain.File{{Path: "a.copy.txt", Available: true}}}
-	other := conflictdomain.Group{ID: "other/b", FolderID: "other", Path: "b.txt"}
-	start := slotModel()
-	start.activeTab, start.host.Restore = conflictsTab, true
-	start.setConflicts(conflictdomain.Result{Groups: []conflictdomain.Group{group, other}})
-	start, command := start.restoreConflictAction(group.ID, "a.copy.txt")
-	if command == nil || start.operation == "" {
+	one := conflictdomain.Group{ID: "one", Path: "one.txt", Copies: []conflictdomain.File{conflictCopy("one.copy.txt")}}
+	two := conflictdomain.Group{ID: "two", Path: "two.txt",
+		Copies: []conflictdomain.File{conflictCopy("two.a.txt"), conflictCopy("two.b.txt")}}
+	start := conflictModel(one, two)
+	running, command := start.restoreConflictAction("one", "one.copy.txt")
+	if command == nil || running.operation == "" {
 		t.Fatal("the restore does not hold the write slot")
 	}
-	if second, again := start.restoreConflictAction(group.ID, "a.copy.txt"); again != nil || !strings.Contains(second.feedback.text, "still running") {
+	if second, again := running.restoreConflictAction("two", "two.a.txt"); again != nil || !strings.Contains(second.feedback.text, "still running") {
 		t.Fatal("a second restore started beside the first")
 	}
-	left, _ := start.selectTab(overviewTab)
+	running, _ = running.loadConflicts("") // it may see the state before the restore
+	stale := conflictsMsg{generation: running.generation, requestID: running.conflicts.requestID,
+		result: conflictdomain.Result{Groups: running.conflicts.groups}}
 
-	failed := sendAll(left, conflictRestoredMsg{generation: left.generation, err: errors.New("folder path changed")})
-	if failed.err == nil || failed.operation != "" {
-		t.Fatalf("the failure was lost: err %v, operation %q", failed.err, failed.operation)
+	answer := func(m Model, group, path string, restored bool, err error) Model {
+		return sendAll(m, conflictRestoredMsg{generation: m.generation, groupID: group, path: path, restored: restored, err: err})
 	}
-	failed = sendAll(failed, conflictsMsg{generation: failed.generation, requestID: failed.conflicts.requestID})
-	if strings.Contains(failed.feedback.text, "restored") {
-		t.Fatalf("a failed restore is reported as %q", failed.feedback.text)
+	failed := sendAll(answer(running, "one", "one.copy.txt", false, errors.New("folder path changed")), stale)
+	if failed.err == nil || failed.operation != "" || failed.feedback.text != "" || len(failed.conflicts.groups) != 2 {
+		t.Errorf("after a failure: err %v, operation %q, note %q, %d conflicts",
+			failed.err, failed.operation, failed.feedback.text, len(failed.conflicts.groups))
 	}
-
-	done := sendAll(left, conflictRestoredMsg{generation: left.generation, result: conflictdomain.Result{Groups: []conflictdomain.Group{other}}})
-	if done.feedback.text != "Conflict copy restored" || len(done.conflicts.groups) != 1 || done.operation != "" {
-		t.Fatalf("after the restore: %q, %d conflicts, operation %q", done.feedback.text, len(done.conflicts.groups), done.operation)
+	done := sendAll(answer(running, "one", "one.copy.txt", true, nil), stale)
+	if done.feedback.text != "Conflict copy restored" || done.operation != "" || done.conflicts.loading ||
+		len(done.conflicts.groups) != 1 || done.conflicts.selected != "two" {
+		t.Errorf("after the restore: note %q, operation %q, searching %t, %+v",
+			done.feedback.text, done.operation, done.conflicts.loading, done.conflicts.groups)
+	}
+	partly := answer(done, "two", "two.b.txt", true, errors.New("scan refused"))
+	if group := partly.conflicts.groups[0]; partly.err == nil || group.Current == nil || len(group.Copies) != 1 || group.Copies[0].Path != "two.a.txt" {
+		t.Errorf("after a restore without a scan: err %v, %+v", partly.err, group)
+	}
+	if len(two.Copies) != 2 || start.conflicts.groups[1].Current != nil {
+		t.Error("the restore changed the list of an older model")
 	}
 }
