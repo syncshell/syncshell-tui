@@ -78,7 +78,7 @@ func (m Model) updateEditorMouse(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	if m.editor().err != nil {
 		formY -= 2
 	}
-	return m, m.editor().form.click(message.X, formY)
+	return m, m.editor().form.click(message.X, formY, m.formHeight())
 }
 
 func (m Model) tabAt(x int) (int, bool) {

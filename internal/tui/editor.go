@@ -369,9 +369,12 @@ func (e *editorState) dirty() bool {
 
 func (m *Model) resizeEditor() {
 	if editor := m.editor(); editor != nil && editor.form != nil {
-		editor.form.resize(max(24, m.width-4), max(5, m.height-9))
+		editor.form.resize(max(24, m.width-4), m.formHeight())
 	}
 }
+
+// formHeight is what the title, the secrets note and the frame leave.
+func (m Model) formHeight() int { return max(5, m.height-9) }
 
 func (m Model) editorView() string {
 	lines := []string{m.styles.selected.Render(sanitize(m.editor().title)), ""}
@@ -393,7 +396,7 @@ func (m Model) editorView() string {
 		return strings.Join(lines, "\n")
 	}
 	lines = append(lines, m.editor().form.view(m.styles,
-		max(24, m.width-2), max(5, m.height-9)))
+		max(24, m.width-2), m.formHeight()))
 	lines = append(lines, "", "Secret values shown as "+secretPlaceholder+
 		" remain unchanged.")
 	if len(m.editor().hints) > 0 {

@@ -110,12 +110,21 @@ func newDocumentForm(
 }
 
 func (f *formState) view(styles styleSet, width, height int) string {
-	lines := []string{f.tabView(styles, width), ""}
 	fields := f.activeFields()
+	visible, start := f.visibleFields(height)
+	above, below := "", ""
+	if start > 0 {
+		above = styles.muted.Render("  ...")
+	}
+	if start+len(visible) < len(fields) {
+		below = styles.muted.Render("  ...")
+	}
+	lines := []string{f.tabView(styles, width), above}
 	if len(fields) == 0 {
 		lines = append(lines, styles.muted.Render(" No editable fields"))
 	}
-	for index, field := range fields {
+	for index, field := range visible {
+		index += start
 		if index == f.selected && f.editing && field.spec.kind == fieldMultiline {
 			lines = append(lines,
 				" "+styles.accent.Render("▸")+" "+field.spec.label,
@@ -136,11 +145,26 @@ func (f *formState) view(styles styleSet, width, height int) string {
 		}
 		lines = append(lines, line)
 	}
+	lines = append(lines, below)
 	if len(fields) > 0 && fields[f.selected].spec.help != "" {
-		lines = append(lines, "", styles.muted.Render(
+		lines = append(lines, styles.muted.Render(
 			fitCell(" "+fields[f.selected].spec.help, width)))
 	}
 	return fillBlock(strings.Join(lines, "\n"), width, height)
+}
+
+// visibleFields are the fields that fit into height, around the selected one,
+// and the index of the first. The tabs, a line above and one below take three
+// rows, the help of the selected field one more.
+func (f *formState) visibleFields(height int) ([]*formField, int) {
+	fields := f.activeFields()
+	rows := height - 3
+	if f.selected < len(fields) && fields[f.selected].spec.help != "" {
+		rows--
+	} else if len(fields) == rows+1 {
+		rows++ // all fit, so the line below is not needed
+	}
+	return visibleSlice(fields, f.selected, max(1, rows))
 }
 
 func (f *formState) tabView(styles styleSet, width int) string {

@@ -8,7 +8,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-func (f *formState) click(x, y int) tea.Cmd {
+// click acts on a cell of the form as view draws it into height rows.
+func (f *formState) click(x, y, height int) tea.Cmd {
 	if y == 0 {
 		if tab, ok := f.tabAt(x); ok {
 			f.tab = tab
@@ -20,11 +21,11 @@ func (f *formState) click(x, y int) tea.Cmd {
 	if y < 2 {
 		return nil
 	}
-	fields := f.activeFields()
-	index := y - 2
-	if index < 0 || index >= len(fields) {
+	visible, start := f.visibleFields(height)
+	if y-2 >= len(visible) {
 		return nil
 	}
+	fields, index := f.activeFields(), start+y-2
 	if f.editing && f.selected < len(fields) {
 		// Otherwise a checkbox would be "edited", which takes all keys.
 		fields[f.selected].input.Blur()
