@@ -39,7 +39,7 @@ func TestFolderStatusRolesFollowOmarchy(t *testing.T) {
 	}
 }
 
-// A-27 and T11 (from the GUI): when the peer paused a shared folder, the
+// When the peer paused a shared folder, the
 // device stayed "Syncing 91%" for ever.
 func TestFolderPausedOnThePeerDoesNotKeepItSyncing(t *testing.T) {
 	t.Parallel()

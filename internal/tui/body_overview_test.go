@@ -63,7 +63,7 @@ func TestDeviceGroupsHaveBlankSeparator(t *testing.T) {
 	}
 }
 
-// A-09, B-07: a filter that matched nothing said "No configured folders".
+// A filter that matched nothing said "No configured folders".
 func TestFilterWithoutMatchSaysSo(t *testing.T) {
 	t.Parallel()
 	m := slotModel()

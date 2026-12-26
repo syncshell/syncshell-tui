@@ -103,7 +103,7 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	assertFrameGeometry(t, model.View().Content, 120, 40)
 }
 
-// T6: clicks edited a form while it was saving.
+// Clicks edited a form while it was saving.
 func TestClicksDoNotEditAFormWhileItSaves(t *testing.T) {
 	t.Parallel()
 	m := New(context.Background(), &fakeClient{configDocument: json.RawMessage(`{

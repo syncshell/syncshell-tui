@@ -49,7 +49,7 @@ func TestTypingReplacesAHiddenSecret(t *testing.T) {
 }
 
 // A password typed for the first time showed as "[unchanged]" before it was
-// ever saved (B-10).
+// ever saved.
 func TestNewSecretIsShownAsChanged(t *testing.T) {
 	t.Parallel()
 	for _, kind := range []fieldKind{fieldPassword, fieldMembership} {
@@ -64,7 +64,7 @@ func TestNewSecretIsShownAsChanged(t *testing.T) {
 	}
 }
 
-// A-18: the ignore editor opened at line 1 with the cursor behind line 14,
+// The ignore editor opened at line 1 with the cursor behind line 14,
 // so typing went where nobody looked; in a small terminal lines beyond the
 // shown ones were typed blind.
 func TestTextAreaShowsWhereTypingGoes(t *testing.T) {

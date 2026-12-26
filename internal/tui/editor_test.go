@@ -34,7 +34,7 @@ func loadedEditor(t *testing.T, m Model, command tea.Cmd) Model {
 	return m
 }
 
-// B-11: "Edit folder sharing: ..." opened the folder form on "General".
+// "Edit folder sharing: ..." opened the folder form on "General".
 func TestEditFolderSharingOpensTheSharingTab(t *testing.T) {
 	t.Parallel()
 	m := clientModel(&fakeClient{
@@ -70,7 +70,7 @@ func TestOfferedFolderKeepsTheOfferAndItsDevices(t *testing.T) {
 	}
 }
 
-// B-30: an accepted offer was put on the default folder path itself, so every
+// An accepted offer was put on the default folder path itself, so every
 // other folder in that directory, or the whole home, was shared.
 func TestOfferedFolderGetsItsOwnDirectory(t *testing.T) {
 	t.Parallel()
@@ -91,7 +91,7 @@ func TestOfferedFolderGetsItsOwnDirectory(t *testing.T) {
 	}
 }
 
-// B-26: an offered folder saved under another ID was a new folder unrelated
+// An offered folder saved under another ID was a new folder unrelated
 // to the offer, and the peer got an offer for it in turn.
 func TestOfferedFolderKeepsItsID(t *testing.T) {
 	t.Parallel()
@@ -116,7 +116,7 @@ func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 	}
 }
 
-// T1: ctrl+c and y during a save cancelled it halfway; one change landed and
+// Ctrl+c and y during a save cancelled it halfway; one change landed and
 // the user was told nothing.
 func TestDiscardIsRefusedWhileTheSaveRuns(t *testing.T) {
 	t.Parallel()

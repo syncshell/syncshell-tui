@@ -53,7 +53,7 @@ func TestDestructiveActionsAskFirst(t *testing.T) {
 	}
 }
 
-// O4: a pause result closed a restart confirm the user had not answered.
+// A pause result closed a restart confirm the user had not answered.
 func TestUnrelatedResultKeepsAnOpenConfirm(t *testing.T) {
 	t.Parallel()
 	m := sendAll(slotModel(), keyPress('p'))
@@ -84,7 +84,7 @@ func TestConfirmClosesOnItsOwnResult(t *testing.T) {
 	}
 }
 
-// O1: a second restart while the first is awaited left a busy confirm that
+// A second restart while the first is awaited left a busy confirm that
 // no result could close.
 func TestSecondRestartIsRefusedWhileTheFirstIsAwaited(t *testing.T) {
 	t.Parallel()

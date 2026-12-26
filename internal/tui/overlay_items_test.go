@@ -34,7 +34,7 @@ func TestItemsTotalAndPagingFollowTheFolder(t *testing.T) {
 	}
 }
 
-// A-22: a deleted file was listed as "0 B", like an empty one, right before
+// A deleted file was listed as "0 B", like an empty one, right before
 // "Revert local changes" or "Override remote changes".
 func TestDeletedItemsSayDeleted(t *testing.T) {
 	t.Parallel()

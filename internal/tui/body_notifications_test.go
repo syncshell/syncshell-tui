@@ -12,7 +12,7 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-// B-16, A-30: a folder offer named a known device by a piece of its ID.
+// A folder offer named a known device by a piece of its ID.
 func TestFolderOfferNamesTheKnownDevice(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
@@ -32,7 +32,7 @@ func TestFolderOfferNamesTheKnownDevice(t *testing.T) {
 	}
 }
 
-// B-25: at 80x24 Enter on a notice opened its menu, and no screen named the
+// At 80x24 Enter on a notice opened its menu, and no screen named the
 // device or folder that Ignore or Dismiss would act on.
 func TestNarrowNoticeEnterShowsDetails(t *testing.T) {
 	t.Parallel()

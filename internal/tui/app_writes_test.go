@@ -45,7 +45,7 @@ func TestKeysWriteToTheSelectedItem(t *testing.T) {
 	}
 }
 
-// A-06: s on a paused folder did nothing and did not say why.
+// The s key on a paused folder did nothing and did not say why.
 func TestScanOfAPausedFolderSaysWhy(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
@@ -111,7 +111,7 @@ func TestSecondWriteWaitsForTheFirst(t *testing.T) {
 	}
 }
 
-// C5: a failed change's error was wiped by the next background refresh,
+// A failed change's error was wiped by the next background refresh,
 // which now comes within seconds of any event.
 func TestChangeErrorSurvivesARefreshUntilTheNextKey(t *testing.T) {
 	t.Parallel()

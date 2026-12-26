@@ -70,7 +70,7 @@ func TestInputClearsFeedbackSoHintsReturn(t *testing.T) {
 	}
 }
 
-// A-04: behind "Terminal too small" keys still paused and moved folders.
+// Behind "Terminal too small" keys still paused and moved folders.
 func TestKeysWaitWhileTheTerminalIsTooSmall(t *testing.T) {
 	t.Parallel()
 	m := slotModel()

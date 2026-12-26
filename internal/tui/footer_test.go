@@ -94,7 +94,7 @@ func TestFeedbackFooterUsesItsRole(t *testing.T) {
 	}
 }
 
-// B-21: the notifications tab offered "[/] filter", which does not exist there.
+// The notifications tab offered "[/] filter", which does not exist there.
 func TestNotificationsOfferNoFilter(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
@@ -106,7 +106,7 @@ func TestNotificationsOfferNoFilter(t *testing.T) {
 	}
 }
 
-// B-05: "Discard unsaved changes?" showed the form's keys, which do nothing there.
+// "Discard unsaved changes?" showed the form's keys, which do nothing there.
 func TestDiscardQuestionShowsItsOwnKeys(t *testing.T) {
 	t.Parallel()
 	m := savingEditorModel(true)

@@ -76,7 +76,7 @@ func TestEditorRefusesConcurrentExternalChange(t *testing.T) {
 	}
 }
 
-// B-14: a device added elsewhere while the add form was open was replaced
+// A device added elsewhere while the add form was open was replaced
 // by the form's defaults; Syncthing's add overwrites one of the same ID.
 func TestAddDoesNotReplaceOneAddedMeanwhile(t *testing.T) {
 	t.Parallel()
@@ -146,7 +146,7 @@ func TestDeviceIDIsSavedInSyncthingsForm(t *testing.T) {
 	}
 }
 
-// O5: a save that ends the connection dropped a running pause's result, and
+// A save that ends the connection dropped a running pause's result, and
 // its spinner, now also the write slot, stayed for good.
 func TestConnectionSaveFreesTheSlotOfAWriteItOrphans(t *testing.T) {
 	t.Parallel()

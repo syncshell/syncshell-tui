@@ -66,7 +66,7 @@ func TestVersionDateFilterAppliesWithoutPathFilter(t *testing.T) {
 	}
 }
 
-// C-08: a reload that shortened the list left the cursor behind its end, and
+// A reload that shortened the list left the cursor behind its end, and
 // the next pick crashed the TUI.
 func TestShorterVersionListKeepsTheCursorInside(t *testing.T) {
 	t.Parallel()
@@ -81,7 +81,7 @@ func TestShorterVersionListKeepsTheCursorInside(t *testing.T) {
 	m.cycleVersion(1) // crashed before
 }
 
-// C-07: a pick hidden by the filter was restored, while the question said
+// A pick hidden by the filter was restored, while the question said
 // only "Restore 1 selected files?".
 func TestRestoreQuestionNamesHiddenPicks(t *testing.T) {
 	t.Parallel()
@@ -100,7 +100,7 @@ func TestRestoreQuestionNamesHiddenPicks(t *testing.T) {
 	}
 }
 
-// C-10: a pick from a stale list was sent, and Syncthing deleted the file.
+// A pick from a stale list was sent, and Syncthing deleted the file.
 func TestRestoreOfAGoneVersionSendsNothing(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{versions: syncthing.Versions{"other.txt": {{VersionTime: time.Unix(30, 0)}}}}
