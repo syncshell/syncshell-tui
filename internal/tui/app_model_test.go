@@ -44,6 +44,7 @@ type fakeClient struct {
 	events         []syncthing.Event
 	eventTypes     []string
 	eventErr       error
+	detailsErr     error
 }
 
 func (f *fakeClient) Endpoint() string { return "http://127.0.0.1:8384" }
@@ -57,9 +58,17 @@ func (f *fakeClient) Hydrate(context.Context, []string) (syncthing.Snapshot, err
 }
 
 func (f *fakeClient) HydrateBase(context.Context, []string) (syncthing.Snapshot, error) {
-	base := f.snapshot
-	base.FolderStatus, base.Completion = nil, nil
-	return base, nil
+	return syncthing.Snapshot{Config: f.snapshot.Config, System: f.snapshot.System}, nil
+}
+
+func (f *fakeClient) HydrateDetails(_ context.Context, snapshot *syncthing.Snapshot) error {
+	if f.detailsErr != nil {
+		return f.detailsErr
+	}
+	folders, devices := snapshot.FolderStatus, snapshot.Completion
+	*snapshot = f.snapshot
+	snapshot.FolderStatus, snapshot.Completion = folders, devices
+	return nil
 }
 
 func (f *fakeClient) HydrateFolders(_ context.Context, snapshot *syncthing.Snapshot) {

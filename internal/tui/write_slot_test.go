@@ -530,6 +530,7 @@ func TestNeverSeenDeviceSaysNever(t *testing.T) {
 	m := slotModel()
 	device := syncthing.Device{DeviceID: "NEW"}
 	m.snapshot.DeviceStats = map[string]syncthing.DeviceStats{"NEW": {LastSeen: time.Unix(0, 0)}}
+	m.snapshot.Connections.Connections = map[string]syncthing.Connection{}
 	if rows := ansi.Strip(strings.Join(m.remoteConnectivityRows(device, 60), "\n")); !strings.Contains(rows, "never") {
 		t.Errorf("rows:\n%s", rows)
 	}

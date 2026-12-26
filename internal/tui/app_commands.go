@@ -70,21 +70,27 @@ func hydrateCmd(ctx context.Context, client Client, generation, id int64) tea.Cm
 // firstHydrationCmd delivers the state in parts, so that the names show before
 // hundreds of states are read. Later reloads replace everything at once.
 func firstHydrationCmd(ctx context.Context, client Client, generation, id int64) tea.Cmd {
-	return func() tea.Msg {
-		snapshot, err := client.HydrateBase(ctx, eventTypes)
-		if err != nil {
-			return hydrationMsg{generation: generation, id: id, err: err}
-		}
-		devices := func() tea.Msg {
-			client.HydrateDevices(ctx, &snapshot)
-			return hydrationMsg{generation: generation, id: id, snapshot: snapshot}
-		}
-		folders := func() tea.Msg {
-			client.HydrateFolders(ctx, &snapshot)
-			return hydrationMsg{generation: generation, id: id, snapshot: snapshot, rest: devices}
-		}
-		return hydrationMsg{generation: generation, id: id, snapshot: snapshot, rest: folders}
+	var snapshot syncthing.Snapshot
+	parts := []func() error{
+		func() (err error) { snapshot, err = client.HydrateBase(ctx, eventTypes); return err },
+		func() error { return client.HydrateDetails(ctx, &snapshot) },
+		func() error { client.HydrateFolders(ctx, &snapshot); return nil },
+		func() error { client.HydrateDevices(ctx, &snapshot); return nil },
 	}
+	var read func(part int) tea.Cmd
+	read = func(part int) tea.Cmd {
+		return func() tea.Msg {
+			if err := parts[part](); err != nil {
+				return hydrationMsg{generation: generation, id: id, err: err}
+			}
+			msg := hydrationMsg{generation: generation, id: id, snapshot: snapshot}
+			if part+1 < len(parts) {
+				msg.rest = read(part + 1)
+			}
+			return msg
+		}
+	}
+	return read(0)
 }
 
 func pollEventsCmd(

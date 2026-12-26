@@ -20,6 +20,7 @@ type Client interface {
 	conflicts.Client
 	Hydrate(context.Context, []string) (syncthing.Snapshot, error)
 	HydrateBase(context.Context, []string) (syncthing.Snapshot, error)
+	HydrateDetails(context.Context, *syncthing.Snapshot) error
 	HydrateFolders(context.Context, *syncthing.Snapshot)
 	HydrateDevices(context.Context, *syncthing.Snapshot)
 	Events(context.Context, int64, int, int, []string) ([]syncthing.Event, error)

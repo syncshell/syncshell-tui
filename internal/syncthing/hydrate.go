@@ -5,7 +5,6 @@ package syncthing
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/url"
 	"slices"
@@ -19,13 +18,17 @@ func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, er
 	if err != nil {
 		return Snapshot{}, err
 	}
+	if err := c.HydrateDetails(ctx, &snapshot); err != nil {
+		return Snapshot{}, err
+	}
 	c.HydrateFolders(ctx, &snapshot)
 	c.HydrateDevices(ctx, &snapshot)
 	return snapshot, nil
 }
 
-// HydrateBase reads all but the states of folders and devices, whose maps stay
-// nil: with many folders they take most of the time.
+// HydrateBase reads just enough to show every folder and device by name and to
+// know that this is the expected Syncthing. The maps of all other parts stay
+// nil until their own method has read them.
 func (c *Client) HydrateBase(ctx context.Context, eventTypes []string) (Snapshot, error) {
 	var snapshot Snapshot
 	cursor, err := c.EventCursor(ctx, eventTypes)
@@ -33,15 +36,24 @@ func (c *Client) HydrateBase(ctx context.Context, eventTypes []string) (Snapshot
 		return Snapshot{}, err
 	}
 	snapshot.Cursor = cursor
-	if err := c.hydrateBase(ctx, &snapshot); err != nil {
+	if err := c.get(ctx, "config", nil, &snapshot.Config); err != nil {
 		return Snapshot{}, err
 	}
-	slices.Sort(snapshot.Warnings)
+	if err := c.get(ctx, "system/status", nil, &snapshot.System); err != nil {
+		return Snapshot{}, err
+	}
+	if strings.TrimSpace(snapshot.System.MyID) == "" {
+		return Snapshot{}, failure("hydrate", "Syncthing identity is missing", nil)
+	}
+	if expected := c.target.ExpectedDeviceID; expected != "" && snapshot.System.MyID != expected {
+		return Snapshot{}, failure("hydrate",
+			"Syncthing identity does not match the selected target", nil)
+	}
 	return snapshot, nil
 }
 
-func (c *Client) hydrateBase(ctx context.Context, snapshot *Snapshot) error {
-	var configRaw json.RawMessage
+// HydrateDetails adds versions, connections, statistics, offers and errors.
+func (c *Client) HydrateDetails(ctx context.Context, snapshot *Snapshot) error {
 	var systemErrors struct {
 		Errors []SystemError `json:"errors"`
 	}
@@ -53,8 +65,6 @@ func (c *Client) hydrateBase(ctx context.Context, snapshot *Snapshot) error {
 		destination any
 		warning     string
 	}{
-		{"config", &configRaw, ""},
-		{"system/status", &snapshot.System, ""},
 		{"system/version", &snapshot.Version, ""},
 		{"system/connections", &snapshot.Connections, ""},
 		{"stats/folder", &snapshot.FolderStats, "folder statistics"},
@@ -72,17 +82,10 @@ func (c *Client) hydrateBase(ctx context.Context, snapshot *Snapshot) error {
 			snapshot.Warnings = append(snapshot.Warnings, read.warning+": "+err.Error())
 		}
 	}
-	if err := json.Unmarshal(configRaw, &snapshot.Config); err != nil {
-		return failure("hydrate",
-			"Syncthing configuration response is invalid", err)
+	if snapshot.Connections.Connections == nil {
+		snapshot.Connections.Connections = map[string]Connection{} // read, but none
 	}
-	if strings.TrimSpace(snapshot.System.MyID) == "" {
-		return failure("hydrate", "Syncthing identity is missing", nil)
-	}
-	if expected := c.target.ExpectedDeviceID; expected != "" && snapshot.System.MyID != expected {
-		return failure("hydrate",
-			"Syncthing identity does not match the selected target", nil)
-	}
+	slices.Sort(snapshot.Warnings)
 	snapshot.Errors = systemErrors.Errors
 	snapshot.RestartRequired = restartStatus.RequiresRestart
 	sanitizeDiscovery(snapshot.Discovery)

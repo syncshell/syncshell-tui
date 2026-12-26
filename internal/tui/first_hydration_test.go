@@ -5,6 +5,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -71,7 +72,13 @@ func TestNamesShowBeforeTheStates(t *testing.T) {
 		t.Fatal("events must wait until every part is there")
 	}
 
-	folders, _ := step(base.rest)
+	details, _ := step(base.rest)
+	shows("loading", "up to date", "0 files", "unknown")
+	if got := model.deviceStatus(laptop); got != loadingStatus {
+		t.Fatalf("device shows %v before its state is read", got)
+	}
+
+	folders, _ := step(details.rest)
 	shows("out of sync (3)", "loading")
 	if got := model.deviceStatus(laptop); got != loadingStatus {
 		t.Fatalf("device shows %v before its state is read", got)
@@ -96,10 +103,28 @@ func TestReloadWaitsForTheLastPart(t *testing.T) {
 	if !model.dirty {
 		t.Fatal("the reload was dropped")
 	}
-	folders := base.rest().(hydrationMsg)
+	details := base.rest().(hydrationMsg)
+	folders := details.rest().(hydrationMsg)
 	before := model.hydrationID
-	model = sendAll(model, folders, folders.rest())
+	model = sendAll(model, details, folders, folders.rest())
 	if model.dirty || !model.loading || model.hydrationID == before {
 		t.Fatal("no reload after the last part")
+	}
+}
+
+// Syncthing may go away after the names: they stay, marked as stale, and the
+// next try reads everything again.
+func TestStartInterruptedAfterTheNames(t *testing.T) {
+	t.Parallel()
+	model, client := hydratingModel(t)
+	client.detailsErr = errors.New("gone")
+	base := firstHydrationCmd(model.ctx, client, model.generation, model.hydrationID)().(hydrationMsg)
+	model = sendAll(model, base, base.rest())
+	if model.link != linkDown || model.loading || model.programStatus().state != "error" {
+		t.Fatalf("link %v, loading %v, tab %v", model.link, model.loading, model.programStatus())
+	}
+	screen := strings.ToLower(ansi.Strip(model.View().Content))
+	if !strings.Contains(screen, "photos") || strings.Contains(screen, "up to date") {
+		t.Fatalf("screen after the interruption:\n%s", screen)
 	}
 }

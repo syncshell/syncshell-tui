@@ -294,6 +294,9 @@ func (m Model) deviceStatus(device syncthing.Device) resourceStatus {
 	if device.Paused {
 		return resourceStatus{"Paused", roleWarning}
 	}
+	if m.snapshot.Connections.Connections == nil {
+		return loadingStatus
+	}
 	connection := m.snapshot.Connections.Connections[device.DeviceID]
 	if !connection.Connected {
 		if deviceInactive(m.snapshot.DeviceStats[device.DeviceID].LastSeen) {
