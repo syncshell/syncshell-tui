@@ -3,10 +3,7 @@
 
 package syncthing
 
-import (
-	"encoding/json"
-	"time"
-)
+import "time"
 
 // ResourceKind identifies a configurable Syncthing resource.
 type ResourceKind string
@@ -45,14 +42,12 @@ const (
 
 // FileItem is one indexed, queued, failed, or changed path.
 type FileItem struct {
-	Name     string    `json:"name"`
-	Path     string    `json:"path"`
-	Type     any       `json:"type"`
-	Size     int64     `json:"size"`
-	Modified time.Time `json:"modified"`
-	Error    string    `json:"error"`
-	Deleted  bool      `json:"deleted"`
-	Category string    `json:"-"`
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Size     int64  `json:"size"`
+	Error    string `json:"error"`
+	Deleted  bool   `json:"deleted"`
+	Category string `json:"-"`
 }
 
 // ItemPage is one page of folder items.
@@ -101,7 +96,6 @@ type Completion struct {
 // FileVersion is one archived revision of a path.
 type FileVersion struct {
 	VersionTime time.Time `json:"versionTime"`
-	Size        int64     `json:"size"`
 }
 
 // Versions groups archived revisions by relative path.
@@ -128,11 +122,9 @@ type FileInfo struct {
 
 // IndexFile is the subset needed by conflict and item workflows.
 type IndexFile struct {
-	Name       string    `json:"name"`
 	Type       string    `json:"type"`
 	Size       int64     `json:"size"`
 	Modified   time.Time `json:"modified"`
-	BlocksHash string    `json:"blocksHash"`
 	Deleted    bool      `json:"deleted"`
 	Ignored    bool      `json:"ignored"`
 	Invalid    bool      `json:"invalid"`
@@ -146,10 +138,9 @@ type LogResponse struct {
 
 // LogEntry is one daemon log line.
 type LogEntry struct {
-	When    time.Time       `json:"when"`
-	Level   string          `json:"level"`
-	Message string          `json:"message"`
-	Data    json.RawMessage `json:"data"`
+	When    time.Time `json:"when"`
+	Level   string    `json:"level"`
+	Message string    `json:"message"`
 }
 
 // RestartStatus reports whether saved configuration needs a restart.
@@ -162,19 +153,17 @@ type BulkFailures map[string]string
 
 // IgnoredDevice is one persistently ignored pending peer.
 type IgnoredDevice struct {
-	DeviceID string    `json:"deviceID"`
-	Name     string    `json:"name"`
-	Address  string    `json:"address"`
-	Time     time.Time `json:"time"`
+	DeviceID string `json:"deviceID"`
+	Name     string `json:"name"`
+	Address  string `json:"address"`
 }
 
 // IgnoredFolder is one persistently ignored offer from a configured peer.
 type IgnoredFolder struct {
 	DeviceID   string
 	DeviceName string
-	ID         string    `json:"id"`
-	Label      string    `json:"label"`
-	Time       time.Time `json:"time"`
+	ID         string `json:"id"`
+	Label      string `json:"label"`
 }
 
 // IgnoredEntries contains all persisted ignored offers.

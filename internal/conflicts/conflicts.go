@@ -37,7 +37,6 @@ type File struct {
 	Bytes     int64
 	Modified  time.Time
 	Available bool
-	Digest    string
 }
 
 // Group collects conflict copies for one original relative path.
@@ -47,7 +46,6 @@ type Group struct {
 	FolderName string
 	Root       string
 	Path       string
-	Name       string
 	Copies     []File
 	Current    *File
 }
@@ -129,17 +127,12 @@ func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]
 		original := OriginalPath(conflictPath)
 		group := groups[original]
 		if group == nil {
-			name := folder.Label
-			if name == "" {
-				name = folder.ID
-			}
 			group = &Group{
 				ID:         fmt.Sprintf("%q", []string{folder.ID, original}),
 				FolderID:   folder.ID,
-				FolderName: name,
+				FolderName: cmp.Or(folder.Label, folder.ID),
 				Root:       folder.Path,
 				Path:       original,
-				Name:       path.Base(original),
 			}
 			groups[original] = group
 		}
@@ -198,7 +191,6 @@ func record(ctx context.Context, client Client, folderID, name string) (*File, e
 		Bytes:     file.Size,
 		Modified:  file.Modified,
 		Available: available,
-		Digest:    file.BlocksHash,
 	}, nil
 }
 

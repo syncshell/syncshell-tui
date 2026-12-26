@@ -164,9 +164,8 @@ type SystemError struct {
 
 // PendingDevice is an unaccepted device offer.
 type PendingDevice struct {
-	Name    string    `json:"name"`
-	Address string    `json:"address"`
-	Time    time.Time `json:"time"`
+	Name    string `json:"name"`
+	Address string `json:"address"`
 }
 
 // PendingFolder contains offers grouped by remote device.
@@ -176,10 +175,9 @@ type PendingFolder struct {
 
 // FolderOffer is one unaccepted folder offer.
 type FolderOffer struct {
-	Label            string    `json:"label"`
-	ReceiveEncrypted bool      `json:"receiveEncrypted"`
-	RemoteEncrypted  bool      `json:"remoteEncrypted"`
-	Time             time.Time `json:"time"`
+	Label            string `json:"label"`
+	ReceiveEncrypted bool   `json:"receiveEncrypted"`
+	RemoteEncrypted  bool   `json:"remoteEncrypted"`
 }
 
 // Event is one bounded event stream record.
