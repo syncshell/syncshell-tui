@@ -42,7 +42,8 @@ func TestResolveColorPolicy(t *testing.T) {
 
 func TestColorsWithoutAnEnvironment(t *testing.T) {
 	t.Parallel()
-	if got := preferredColorProfile(nil); got != colorprofile.ANSI {
-		t.Errorf("profile %v, want the 16 colors", got)
+	// Windows says by its version that it can show more.
+	if got := preferredColorProfile(nil); got < colorprofile.ANSI {
+		t.Errorf("profile %v, want at least the 16 colors", got)
 	}
 }
