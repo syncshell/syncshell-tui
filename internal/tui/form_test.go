@@ -290,3 +290,21 @@ func setFormField(t *testing.T, form *formState, path, value string) {
 	}
 	t.Fatalf("form field %q not found", path)
 }
+
+// A configuration without a theme showed "[<nil>]" as the chosen one.
+func TestSettingsWithoutAThemeShowNoNil(t *testing.T) {
+	t.Parallel()
+	for _, themes := range [][]string{nil, {"default", "dark"}} {
+		form := newForm(t, editorState{settings: true}, `{"devices":[],"options":{},"gui":{"address":"127.0.0.1:8384"}}`, formContext{themes: themes})
+		for _, tab := range form.tabs {
+			for _, field := range tab.fields {
+				if shown := field.displayValue(); strings.Contains(shown, "nil") {
+					t.Errorf("themes %q: %s shows %q", themes, field.spec.label, shown)
+				}
+			}
+		}
+		if form.dirty() {
+			t.Errorf("themes %q: untouched settings count as changed", themes)
+		}
+	}
+}

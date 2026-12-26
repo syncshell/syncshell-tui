@@ -130,7 +130,8 @@ func settingsFormSpecs(document map[string]any, formCtx formContext) []formTabSp
 	themeOptions := make([]fieldOption, 0, len(formCtx.themes)+1)
 	seenThemes := make(map[string]bool)
 	currentTheme, _ := valueAtPath(document, "gui.theme")
-	for _, theme := range append(formCtx.themes, fmt.Sprint(currentTheme)) {
+	chosen, _ := currentTheme.(string)
+	for _, theme := range append(formCtx.themes, chosen) {
 		if theme != "" && !seenThemes[theme] {
 			seenThemes[theme] = true
 			themeOptions = append(themeOptions, fieldOption{value: theme, label: theme})
