@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -32,7 +33,12 @@ type instance struct {
 	gui, listen    int
 	home, deviceID string
 	cmd            *exec.Cmd
+	done           chan struct{} // closed when it is not started again
 }
+
+// exitRestart is how Syncthing asks for a restart when it runs on its own, as
+// it does here and under systemd.
+const exitRestart = 3
 
 // world is two disposable Syncthing instances that only reach localhost.
 type world struct {
@@ -42,6 +48,9 @@ type world struct {
 	mu     sync.Mutex
 	wire   []string
 	proxy  *http.Server
+	// stopping: an instance that ends now is not started again.
+	stopping bool
+	last     map[string]any // A's configuration, as read last
 }
 
 func newWorld(root string) *world {
@@ -112,12 +121,11 @@ func (w *world) start(folder string) error {
 		if err != nil {
 			return err
 		}
-		st.cmd = exec.Command("syncthing", "serve", "--home="+st.home, "--no-browser", "--no-restart",
-			"--no-upgrade", "--no-port-probing", fmt.Sprintf("--gui-address=http://127.0.0.1:%d", st.gui))
-		st.cmd.Env, st.cmd.Stdout, st.cmd.Stderr = w.env(), log, log
-		if err := st.cmd.Start(); err != nil {
+		if err := w.launch(st, log); err != nil {
 			return err
 		}
+		st.done = make(chan struct{})
+		go w.supervise(st, log)
 	}
 	for _, st := range []*instance{w.a, w.b} {
 		var status struct{ MyID string }
@@ -134,6 +142,32 @@ func (w *world) start(folder string) error {
 		return err
 	}
 	return w.startProxy()
+}
+
+func (w *world) launch(st *instance, log *os.File) error {
+	cmd := exec.Command("syncthing", "serve", "--home="+st.home, "--no-browser", "--no-restart",
+		"--no-upgrade", "--no-port-probing", fmt.Sprintf("--gui-address=http://127.0.0.1:%d", st.gui))
+	cmd.Env, cmd.Stdout, cmd.Stderr = w.env(), log, log
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	st.cmd = cmd
+	return nil
+}
+
+// supervise starts an instance again when it asks for that, like systemd.
+func (w *world) supervise(st *instance, log *os.File) {
+	defer close(st.done)
+	defer log.Close()
+	for {
+		_ = st.cmd.Wait()
+		w.mu.Lock()
+		again := !w.stopping && st.cmd.ProcessState.ExitCode() == exitRestart && w.launch(st, log) == nil
+		w.mu.Unlock()
+		if !again {
+			return
+		}
+	}
 }
 
 // startProxy records every write A receives; streaming stays intact for the
@@ -216,10 +250,20 @@ func (w *world) shareFolder(id string) error {
 	return nil
 }
 
-// config is A's full configuration, read around the proxy.
+// config is A's full configuration, read around the proxy; the last one when A
+// was shut down.
 func (w *world) config() (map[string]any, error) {
+	select {
+	case <-w.a.done:
+		return w.last, nil
+	default:
+	}
 	var cfg map[string]any
-	return cfg, w.api(w.a, "GET", "/rest/config", nil, &cfg)
+	err := w.api(w.a, "GET", "/rest/config", nil, &cfg)
+	if err == nil {
+		w.last = cfg
+	}
+	return cfg, err
 }
 
 // stop kills the instances outright: their state is thrown away anyway.
@@ -227,10 +271,17 @@ func (w *world) stop() {
 	if w.proxy != nil {
 		w.proxy.Close()
 	}
+	w.mu.Lock()
+	w.stopping = true
 	for _, st := range []*instance{w.a, w.b} {
-		if st.cmd != nil && st.cmd.Process != nil {
+		if st.done != nil {
 			_ = st.cmd.Process.Kill()
-			_ = st.cmd.Wait()
+		}
+	}
+	w.mu.Unlock()
+	for _, st := range []*instance{w.a, w.b} {
+		if st.done != nil {
+			<-st.done
 		}
 	}
 	reap(filepath.Join(w.root, "home"))
@@ -267,9 +318,20 @@ func reap(home string) {
 //	error TEXT         A reports TEXT as a system error
 //	forget_b           A drops device b, which keeps asking to connect
 //	local_folder ID    A gets folder ID shared with nobody
+//	ended              waits until A has ended by itself, without an error
 func (w *world) do(folder, action string) error {
 	verb, arg, _ := strings.Cut(action, " ")
 	switch verb {
+	case "ended":
+		select {
+		case <-w.a.done:
+		case <-time.After(20 * time.Second):
+			return errors.New("instance a still runs")
+		}
+		if code := w.a.cmd.ProcessState.ExitCode(); code != 0 {
+			return fmt.Errorf("instance a ended with code %d", code)
+		}
+		return nil
 	case "files":
 		var count, kb int
 		if _, err := fmt.Sscanf(arg, "%d %d", &count, &kb); err != nil {

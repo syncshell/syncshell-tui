@@ -1,0 +1,34 @@
+# Phase VIII: Restart and Shut down reach Syncthing, and the TUI waits for the
+# new start instead of taking the request for the result.
+id = 8
+title = "restart and shut down Syncthing"
+folder = "alpha"
+size = [120, 36]
+
+[[stage]]
+name = "restart-asks-first"
+steps = ["wait_text alpha 20", "key ctrl+p", "select Restart Syncthing", "key enter", "wait_text Restart Syncthing\\?", "key n", "pause 1"]
+wire = []
+changes = []
+ui = [{ text = "CONNECTED" }]
+
+[[stage]]
+name = "restart"
+steps = ["key ctrl+p", "select Restart Syncthing", "key enter", "wait_text Press y to confirm", "key y",
+  "wait_text Syncthing restart completed 60", "wait_text CONNECTED 20", "wait_text UP TO DATE 60", "shot restarted"]
+wire = ["POST /rest/system/restart"]
+changes = []
+
+# The connection after the restart is a working one.
+[[stage]]
+name = "pause-after-restart"
+steps = ["key p", "wait_text PAUSED 20"]
+wire = ["PATCH /rest/config/folders/alpha"]
+changes = ["~folder alpha"]
+
+[[stage]]
+name = "shut-down"
+steps = ["key ctrl+p", "select Shut down Syncthing", "key enter", "wait_text Press y to confirm", "key y",
+  "wait_text Syncthing shutdown completed 30", "wait_text SHUTDOWN", "world ended", "shot shut-down"]
+wire = ["POST /rest/system/shutdown"]
+changes = []
