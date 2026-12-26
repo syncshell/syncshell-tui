@@ -90,20 +90,6 @@ func TestAutoThemeReportsOmarchyNameWithoutOSDetection(t *testing.T) {
 	}
 }
 
-func TestCanonicalThemeSelectionHasOneAutomaticPath(t *testing.T) {
-	t.Parallel()
-	for _, value := range []string{"", "auto"} {
-		if got := canonicalThemeID(value); got != ThemeAuto {
-			t.Errorf("canonicalThemeID(%q) = %q", value, got)
-		}
-	}
-	for _, value := range []string{"system", "omarchy", "terminal"} {
-		if got := canonicalThemeID(value); got != value {
-			t.Errorf("canonicalThemeID(%q) = %q", value, got)
-		}
-	}
-}
-
 func TestThemeCatalogRejectsPathTraversal(t *testing.T) {
 	t.Parallel()
 	catalog := &ThemeCatalog{themeDirs: []string{t.TempDir()}}

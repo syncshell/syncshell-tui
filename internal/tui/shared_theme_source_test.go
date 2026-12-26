@@ -64,8 +64,8 @@ func TestEveryRoleCanBeRead(t *testing.T) {
 			side = ThemeLight
 		}
 		other := map[string]string{ThemeDark: ThemeLight, ThemeLight: ThemeDark}[side]
-		silent := (&ThemeCatalog{selection: side}).source(themeSource{}, colorprofile.TrueColor)
-		against := (&ThemeCatalog{selection: other}).source(terminal, colorprofile.TrueColor)
+		silent := (&ThemeCatalog{active: resolvedTheme{id: side}}).source(themeSource{}, colorprofile.TrueColor)
+		against := (&ThemeCatalog{active: resolvedTheme{id: other}}).source(terminal, colorprofile.TrueColor)
 		for kind, source := range map[string]themeSource{
 			"terminal": terminal, "file": file, "only background": onlyBackground, "silent " + side: silent, other + " on " + side: against,
 		} {
@@ -221,7 +221,7 @@ func TestTerminalAnswersRestyleTheTUI(t *testing.T) {
 func TestDarkAndLight(t *testing.T) {
 	t.Parallel()
 	white, black := rgb("#ffffff"), rgb("#000000")
-	catalog := &ThemeCatalog{selection: ThemeLight}
+	catalog := &ThemeCatalog{active: resolvedTheme{id: ThemeLight}}
 	for answered, want := range map[color.Color]color.Color{
 		nil: ownScreens[ThemeLight].background, black: ownScreens[ThemeLight].background, white: white,
 	} {

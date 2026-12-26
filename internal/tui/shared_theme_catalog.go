@@ -47,7 +47,6 @@ type resolvedTheme struct {
 
 // ThemeCatalog resolves terminal-owned and file-owned palettes.
 type ThemeCatalog struct {
-	selection  string
 	active     resolvedTheme
 	currentDir string
 	themeDirs  []string
@@ -81,15 +80,9 @@ func NewThemeCatalog(selection string) (*ThemeCatalog, error) {
 		},
 	}
 	catalog.choices = catalog.discoverChoices()
-	if strings.TrimSpace(selection) == "" {
-		selection = ThemeAuto
-	}
-	definition, err := catalog.load(selection)
-	if err != nil {
+	if err := catalog.selectTheme(selection); err != nil {
 		return nil, err
 	}
-	catalog.selection = canonicalThemeID(selection)
-	catalog.active = definition
 	return catalog, nil
 }
 
@@ -98,7 +91,7 @@ func (c *ThemeCatalog) Selection() string {
 	if c == nil {
 		return ThemeAuto
 	}
-	return c.selection
+	return c.active.id
 }
 
 // ActiveLabel returns the palette currently applied to the TUI.
@@ -106,7 +99,7 @@ func (c *ThemeCatalog) ActiveLabel() string {
 	if c == nil {
 		return "Follow terminal"
 	}
-	if c.selection == ThemeAuto {
+	if c.active.id == ThemeAuto {
 		return c.automaticTheme().label // the desktop theme may have changed
 	}
 	return c.active.label
@@ -125,7 +118,6 @@ func (c *ThemeCatalog) selectTheme(selection string) error {
 	if err != nil {
 		return err
 	}
-	c.selection = canonicalThemeID(selection)
 	c.active = definition
 	return nil
 }
@@ -140,7 +132,7 @@ func (c *ThemeCatalog) source(terminal themeSource, profile colorprofile.Profile
 	if c.active.file != nil {
 		return *c.active.file
 	}
-	screen, wanted := ownScreens[c.selection]
+	screen, wanted := ownScreens[c.active.id]
 	if !wanted || terminal.background != nil &&
 		opposite(terminal.background) == opposite(screen.background) {
 		return terminal
@@ -276,20 +268,7 @@ func normalizeThemeID(value string) string {
 	return strings.Trim(strings.ToLower(strings.ReplaceAll(strings.TrimSpace(value), " ", "-")), "-")
 }
 
-func canonicalThemeID(value string) string {
-	id := normalizeThemeID(value)
-	switch id {
-	case "", ThemeAuto:
-		return ThemeAuto
-	default:
-		return id
-	}
-}
-
 func themeLabel(value string) string {
-	if value == "" {
-		return "Omarchy"
-	}
 	return titleCase(strings.ReplaceAll(value, "-", " "))
 }
 
