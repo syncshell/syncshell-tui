@@ -15,6 +15,8 @@ const refreshingFeedback = "Refreshing"
 // savingFeedback refuses to leave an editor whose save is still running.
 var savingFeedback = footerNote{text: "Saving: wait for the result before leaving", role: roleWarning}
 
+var restoringFeedback = footerNote{text: "Restoring: wait for the result before leaving", role: roleWarning}
+
 func (m Model) updateKey(key tea.KeyPressMsg) (Model, tea.Cmd) {
 	value := key.String()
 	if value == "ctrl+c" || (value == "q" && !m.textInputFocused()) {
@@ -26,7 +28,11 @@ func (m Model) updateKey(key tea.KeyPressMsg) (Model, tea.Cmd) {
 		if m.versions() != nil && m.versions().restoring {
 			// The restore goes on in Syncthing; the user would never learn
 			// which files were replaced.
-			m.feedback = footerNote{text: "Restoring: wait for the result before leaving", role: roleWarning}
+			m.feedback = restoringFeedback
+			return m, nil
+		}
+		if m.operation == conflictRestore {
+			m.feedback = restoringFeedback
 			return m, nil
 		}
 		if m.editor() != nil && m.editor().dirty() {

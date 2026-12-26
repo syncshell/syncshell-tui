@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -183,5 +184,18 @@ func TestPasteGoesIntoTheFocusedInput(t *testing.T) {
 	m.task = &versionsState{folderID: "docs", filter: textinput.New()}
 	if m = paste(sendAll(m, keyPress('/')), "report\n"); m.versions().filter.Value() != "report" {
 		t.Errorf("versions filter %q", m.versions().filter.Value())
+	}
+}
+
+// Quitting cancels every request, so a conflict restore was cut off between
+// the file and the scan, without a word about the file.
+func TestQuitWaitsForAConflictRestore(t *testing.T) {
+	t.Parallel()
+	m := conflictModel(conflictdomain.Group{ID: "one", Path: "one.txt", Copies: []conflictdomain.File{conflictCopy("one.copy.txt")}})
+	m, _ = m.restoreConflictAction("one", "one.copy.txt")
+	for _, key := range []tea.KeyPressMsg{keyPress('q'), {Code: 'c', Mod: tea.ModCtrl}} {
+		if next, _ := m.updateKey(key); next.quitting || next.ctx.Err() != nil || next.feedback.text == "" {
+			t.Errorf("%s: quitting %t, requests stopped: %v, says %q", key, next.quitting, next.ctx.Err(), next.feedback.text)
+		}
 	}
 }

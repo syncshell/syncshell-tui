@@ -112,6 +112,9 @@ type conflictRestoredMsg struct {
 	err        error
 }
 
+// conflictRestore names the restore while it runs; quitting waits for it.
+const conflictRestore = "conflict restore"
+
 // restoreConflictAction restores a copy as a tracked write, so that its result
 // arrives wherever the user is by then.
 func (m Model) restoreConflictAction(groupID, path string) (Model, tea.Cmd) {
@@ -124,7 +127,7 @@ func (m Model) restoreConflictAction(groupID, path string) (Model, tea.Cmd) {
 		return m, nil
 	}
 	file := group.Copies[index]
-	m.operation = "conflict restore"
+	m.operation = conflictRestore
 	return m, func() tea.Msg {
 		result := conflictRestoredMsg{generation: m.generation, groupID: groupID, path: path}
 		ctx, cancel := context.WithTimeout(m.ctx, localActionTimeout)
