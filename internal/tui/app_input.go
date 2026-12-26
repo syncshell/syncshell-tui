@@ -101,7 +101,7 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 			m.detailSection = wrapIndex(m.detailSection+1, sectionCount)
 		}
 	case "enter":
-		if m.region == focusMaster || m.region == focusSelector {
+		if m.region == focusMaster {
 			m.region = focusDetail
 		} else if m.region == focusDetail && m.activeTab == overviewTab {
 			m.toggleSection()
@@ -168,11 +168,7 @@ func (m Model) textInputFocused() bool {
 }
 
 func (m Model) moveHorizontal(delta int) (Model, tea.Cmd) {
-	if m.region == focusTabs {
-		return m.selectTab(wrapIndex(m.activeTab+delta, 3))
-	}
-	if m.activeTab == overviewTab &&
-		(m.region == focusSelector || m.region == focusMaster) {
+	if m.activeTab == overviewTab && m.region == focusMaster {
 		m.focus = wrapIndex(m.focus+delta, 2)
 		m.detailSection = 0
 		m.keepSelections()
@@ -218,9 +214,6 @@ func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 		m.stopConflictSearch()
 	}
 	m.activeTab = tab
-	if m.region == focusSelector && tab != overviewTab {
-		m.region = focusMaster
-	}
 	if tab == conflictsTab && !m.conflicts.loaded {
 		return m.loadConflicts("")
 	}

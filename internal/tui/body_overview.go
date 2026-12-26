@@ -17,9 +17,7 @@ import (
 type focusRegion uint8
 
 const (
-	focusTabs focusRegion = iota
-	focusSelector
-	focusMaster
+	focusMaster focusRegion = iota
 	focusDetail
 )
 
@@ -36,7 +34,7 @@ func (m Model) overviewView(layout screenLayout) string {
 
 func (m Model) overviewMasterView(width, height int) string {
 	selector := segmented(m.styles, "View", []string{"Folders", "Devices"},
-		m.overviewCountLabels(), m.focus, m.region == focusSelector)
+		m.overviewCountLabels(), m.focus)
 	filter := ""
 	if m.overviewFilter.Focused() || m.overviewFilter.Value() != "" {
 		filter = m.styles.muted.Render("Filter: ") + m.overviewFilter.View()

@@ -52,7 +52,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 		X: 22, Y: 4, Button: tea.MouseLeft,
 	})
 	model = updated
-	if model.focus != devicesFocus || model.region != focusSelector {
+	if model.focus != devicesFocus || model.region != focusMaster {
 		t.Fatalf("selector click state = focus %d, region %d", model.focus, model.region)
 	}
 
@@ -69,7 +69,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 		X: 14, Y: 2, Button: tea.MouseLeft,
 	})
 	model = updated
-	if model.activeTab != conflictsTab || model.region != focusTabs {
+	if model.activeTab != conflictsTab || model.region != focusMaster {
 		t.Fatalf("tab click state = tab %d, region %d", model.activeTab, model.region)
 	}
 }
@@ -153,5 +153,21 @@ func TestClickOnNarrowDetailsStaysInTheDetails(t *testing.T) {
 		if clicked := sendAll(m, click(y)); clicked.folderID != "music" || clicked.focus != foldersFocus || clicked.region != focusDetail {
 			t.Fatalf("a click on row %d of the details: folder %q, list %d, region %d", y, clicked.folderID, clicked.focus, clicked.region)
 		}
+	}
+}
+
+// After a click on a tab or on "Devices", j and k did nothing.
+func TestKeysMoveInTheListAfterAClick(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}, {ID: "music"}}
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}}
+	m.deviceID = "LOCAL"
+	click := func(x, y int) tea.Msg { return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft} }
+	if tab := sendAll(m, click(14, 2), click(2, 2), keyPress('j')); tab.activeTab != overviewTab || tab.folderID != "music" {
+		t.Errorf("after a click on a tab: tab %d, folder %q", tab.activeTab, tab.folderID)
+	}
+	if devices := sendAll(m, click(22, 4), keyPress('j')); devices.focus != devicesFocus || devices.deviceID != "REMOTE" {
+		t.Errorf("after a click on Devices: list %d, device %q", devices.focus, devices.deviceID)
 	}
 }

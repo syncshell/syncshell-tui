@@ -122,12 +122,6 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 		t.Fatalf("selected folder = %q", model.folderID)
 	}
 
-	model.overviewFilter.Blur()
-	model.region = focusTabs
-	updated, _ = model.updateKey(keyPress('l'))
-	if updated.activeTab != conflictsTab {
-		t.Fatal("horizontal tab navigation did not select conflicts")
-	}
 }
 
 func TestTabCyclesMainWorkspaces(t *testing.T) {

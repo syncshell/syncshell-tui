@@ -82,18 +82,11 @@ func segmented(
 	label string,
 	options, counts []string,
 	selected int,
-	focused bool,
 ) string {
 	parts := make([]string, len(options))
 	for index, option := range options {
 		if index == selected {
-			value := option
-			if focused {
-				value = styles.accent.Render(value)
-			} else {
-				value = styles.text.Bold(true).Render(value)
-			}
-			parts[index] = styles.warning.Render("[") + value +
+			parts[index] = styles.warning.Render("[") + styles.text.Bold(true).Render(option) +
 				styles.warning.Render("]")
 		} else {
 			parts[index] = styles.strong(styles.muted).Render(option)

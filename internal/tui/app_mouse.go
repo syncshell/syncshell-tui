@@ -20,7 +20,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	}
 	if message.Y == 2 {
 		if tab, ok := m.tabAt(message.X); ok {
-			m.region = focusTabs
+			m.region = focusMaster
 			return m.selectTab(tab)
 		}
 	}
@@ -102,7 +102,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 	}
 	if x >= prefixWidth && x < prefixWidth+folderWidth {
 		m.focus = foldersFocus
-		m.region = focusSelector
+		m.region = focusMaster
 		m.keepSelections()
 		return m, nil
 	}
@@ -113,7 +113,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 	}
 	if x >= deviceStart && x < deviceStart+deviceWidth {
 		m.focus = devicesFocus
-		m.region = focusSelector
+		m.region = focusMaster
 		m.keepSelections()
 	}
 	return m, nil
