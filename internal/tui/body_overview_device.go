@@ -13,7 +13,7 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-func (m Model) deviceDetailView(width, height int) string {
+func (m Model) deviceDetailView(width int) string {
 	device, ok := m.selectedDevice()
 	if !ok {
 		return m.styles.muted.Render(" Select a device to see details")
@@ -24,24 +24,26 @@ func (m Model) deviceDetailView(width, height int) string {
 	if local {
 		nameStyle = m.styles.success
 	}
+	rows := m.deviceSections(device, width)
 	lines := []string{" " + m.styles.strong(nameStyle).Render(
 		sanitize(deviceName(device, local)))}
-	activity := m.remoteActivityRows(device, width)
-	if local {
-		activity = m.localActivityRows(width)
+	lines = m.appendDetailSection(lines, key, 0, "Current activity", rows[0])
+	lines = m.appendDetailSection(lines, key, 1, "Connectivity", rows[1])
+	lines = m.appendDetailSection(lines, key, 2, "Device information", rows[2])
+	return strings.Join(lines, "\n")
+}
+
+func (m Model) deviceSections(device syncthing.Device, width int) [sectionCount][]string {
+	if device.DeviceID == m.snapshot.System.MyID {
+		return [sectionCount][]string{
+			m.localActivityRows(width), m.localConnectivityRows(width), m.localInformationRows(width),
+		}
 	}
-	lines = m.appendDetailSection(lines, key, 0, "Current activity", activity)
-	connectivity := m.remoteConnectivityRows(device, width)
-	if local {
-		connectivity = m.localConnectivityRows(width)
+	return [sectionCount][]string{
+		m.remoteActivityRows(device, width),
+		m.remoteConnectivityRows(device, width),
+		m.remoteInformationRows(device, width),
 	}
-	lines = m.appendDetailSection(lines, key, 1, "Connectivity", connectivity)
-	information := m.remoteInformationRows(device, width)
-	if local {
-		information = m.localInformationRows(width)
-	}
-	lines = m.appendDetailSection(lines, key, 2, "Device information", information)
-	return fillBlock(strings.Join(lines, "\n"), width, height)
 }
 
 func (m Model) localActivityRows(width int) []string {

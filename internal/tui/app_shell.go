@@ -65,6 +65,18 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 	return strings.Join(rows, "\n")
 }
 
+// masterDetail shows a list beside its details, or only the focused of the two
+// where both do not fit.
+func (m Model) masterDetail(layout screenLayout, master, detail string) string {
+	if layout.mode == layoutWide {
+		return joinPanes(m.styles, master, detail, layout)
+	}
+	if m.region == focusDetail {
+		return detail
+	}
+	return master
+}
+
 func (m Model) workspaceBody(layout screenLayout) string {
 	switch m.activeTab {
 	case conflictsTab:

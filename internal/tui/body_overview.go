@@ -23,21 +23,14 @@ const (
 )
 
 type masterRow struct {
-	id    string
-	text  string
-	plain string
+	id   string
+	text string
 }
 
 func (m Model) overviewView(layout screenLayout) string {
-	master := m.overviewMasterView(layout.masterWidth, layout.bodyHeight)
-	detail := m.overviewDetailView(layout.detailWidth, layout.bodyHeight)
-	if layout.mode == layoutWide {
-		return joinPanes(m.styles, master, detail, layout)
-	}
-	if m.region == focusDetail {
-		return fillBlock(detail, layout.width, layout.bodyHeight)
-	}
-	return fillBlock(master, layout.width, layout.bodyHeight)
+	return m.masterDetail(layout,
+		m.overviewMasterView(layout.masterWidth, layout.bodyHeight),
+		m.overviewDetailView(layout.detailWidth))
 }
 
 func (m Model) overviewMasterView(width, height int) string {
@@ -56,13 +49,9 @@ func (m Model) overviewMasterView(width, height int) string {
 	visible := visibleMasterRows(rows, selected, max(1, height-2))
 	lines := []string{fitCell(" "+selector, width), fitCell(" "+filter, width)}
 	for _, row := range visible {
-		line := row.text
+		line := fitCell(row.text, width)
 		if row.id != "" && row.id == selected {
-			selectedLine := " " + m.icons.glyph("selected") + " " +
-				strings.TrimLeft(row.plain, " ")
-			line = m.styles.selected.Render(fitCell(selectedLine, width))
-		} else {
-			line = fitCell(line, width)
+			line = m.selectedRow(row.text, width)
 		}
 		lines = append(lines, line)
 	}
@@ -114,11 +103,9 @@ func (m Model) folderMasterRows(width int) []masterRow {
 		name := folderName(folder)
 		state := m.folderStatus(folder)
 		left := "   " + m.icon("folder") + " " + sanitize(name)
-		plainLeft := "   " + m.icons.glyph("folder") + " " + sanitize(name)
 		rows = append(rows, masterRow{
-			id:    folder.ID,
-			text:  masterStatusCell(left, m.styleResourceState(state), width),
-			plain: masterStatusCell(plainLeft, strings.ToUpper(state.label), width),
+			id:   folder.ID,
+			text: masterStatusCell(left, m.styleResourceState(state), width),
 		})
 	}
 	if len(folders) == 0 {
@@ -156,12 +143,9 @@ func (m Model) deviceMasterRows(width int) []masterRow {
 		iconName := m.deviceIconName(device)
 		left := "   " + m.icon(iconName) + " " +
 			sanitize(deviceName(device, local))
-		plainLeft := "   " + m.icons.glyph(iconName) + " " +
-			sanitize(deviceName(device, local))
 		rows = append(rows, masterRow{
-			id:    device.DeviceID,
-			text:  masterStatusCell(left, m.styleResourceState(state), width),
-			plain: masterStatusCell(plainLeft, strings.ToUpper(state.label), width),
+			id:   device.DeviceID,
+			text: masterStatusCell(left, m.styleResourceState(state), width),
 		})
 	}
 	if len(devices) == 0 {
@@ -174,11 +158,11 @@ func masterStatusCell(left, right string, width int) string {
 	return edgeCell(left, right+"  ", width)
 }
 
-func (m Model) overviewDetailView(width, height int) string {
+func (m Model) overviewDetailView(width int) string {
 	if m.focus == devicesFocus {
-		return m.deviceDetailView(width, height)
+		return m.deviceDetailView(width)
 	}
-	return m.folderDetailView(width, height)
+	return m.folderDetailView(width)
 }
 
 func orderedFolders(items []syncthing.Folder) []syncthing.Folder {

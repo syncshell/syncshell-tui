@@ -81,35 +81,16 @@ func (m Model) detailSectionAt(y, width int) (int, bool) {
 		return 0, false
 	}
 	key := m.detailKey()
+	if key == "" {
+		return 0, false
+	}
 	var rows [sectionCount][]string
 	if m.focus == foldersFocus {
-		folder, ok := m.selectedFolder()
-		if !ok {
-			return 0, false
-		}
-		status := m.snapshot.FolderStatus[folder.ID]
-		rows = [sectionCount][]string{
-			m.folderActivityRows(folder, status, width),
-			m.folderConfigurationRows(folder, width),
-			m.folderInformationRows(folder, width),
-		}
+		folder, _ := m.selectedFolder()
+		rows = m.folderSections(folder, width)
 	} else {
-		device, ok := m.selectedDevice()
-		if !ok {
-			return 0, false
-		}
-		rows = [sectionCount][]string{
-			m.remoteActivityRows(device, width),
-			m.remoteConnectivityRows(device, width),
-			m.remoteInformationRows(device, width),
-		}
-		if device.DeviceID == m.snapshot.System.MyID {
-			rows = [sectionCount][]string{
-				m.localActivityRows(width),
-				m.localConnectivityRows(width),
-				m.localInformationRows(width),
-			}
-		}
+		device, _ := m.selectedDevice()
+		rows = m.deviceSections(device, width)
 	}
 	line := 1
 	for section := range sectionCount {

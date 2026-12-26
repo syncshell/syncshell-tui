@@ -9,15 +9,9 @@ import (
 )
 
 func (m Model) conflictWorkspaceView(layout screenLayout) string {
-	master := m.conflictMasterView(layout.masterWidth, layout.bodyHeight)
-	detail := m.conflictDetailView(layout.detailWidth, layout.bodyHeight)
-	if layout.mode == layoutWide {
-		return joinPanes(m.styles, master, detail, layout)
-	}
-	if m.region == focusDetail {
-		return fillBlock(detail, layout.width, layout.bodyHeight)
-	}
-	return fillBlock(master, layout.width, layout.bodyHeight)
+	return m.masterDetail(layout,
+		m.conflictMasterView(layout.masterWidth, layout.bodyHeight),
+		m.conflictDetailView(layout.detailWidth))
 }
 
 func (m Model) conflictMasterView(width, height int) string {
@@ -71,24 +65,19 @@ func (m Model) conflictMasterView(width, height int) string {
 		line := edgeCell(left,
 			fmt.Sprintf("%s · %d ", current, len(group.Copies)), width)
 		if group.ID == m.conflicts.selected {
-			plainLeft := "   " + m.icons.glyph(iconName) + " " +
-				sanitize(group.FolderName) + " / " + sanitize(group.Path)
-			line = edgeCell(plainLeft,
-				fmt.Sprintf("%s · %d ", current, len(group.Copies)), width)
-			line = m.styles.selected.Render(fitCell(
-				" "+m.icons.glyph("selected")+" "+strings.TrimLeft(line, " "), width))
+			line = m.selectedRow(line, width)
 		}
 		lines = append(lines, line)
 	}
 	return strings.Join(lines, "\n")
 }
 
-func (m Model) conflictDetailView(width, height int) string {
+func (m Model) conflictDetailView(width int) string {
 	lines := []string{" " + m.styles.accent.Render("Conflict details")}
 	group, ok := m.selectedConflict()
 	if !ok {
 		lines = append(lines, m.styles.muted.Render(" Select a conflict"))
-		return fillBlock(strings.Join(lines, "\n"), width, height)
+		return strings.Join(lines, "\n")
 	}
 	lines = append(lines,
 		" "+m.styles.accent.Render(sanitize(group.FolderName)),
@@ -111,7 +100,7 @@ func (m Model) conflictDetailView(width, height int) string {
 	}
 	lines = append(lines, "", m.styles.muted.Render(
 		" Local actions: "+m.localConflictCapability()))
-	return fillBlock(strings.Join(lines, "\n"), width, height)
+	return strings.Join(lines, "\n")
 }
 
 func (m Model) localConflictCapability() string {

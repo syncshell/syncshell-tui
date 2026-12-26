@@ -69,6 +69,13 @@ func joinPanes(styles styleSet, left, right string, layout screenLayout) string 
 	return strings.Join(lines, "\n")
 }
 
+// selectedRow marks a list row; the colors in it would not be readable on the
+// selection.
+func (m Model) selectedRow(row string, width int) string {
+	return m.styles.selected.Render(fitCell(
+		" "+m.icons.glyph("selected")+" "+strings.TrimLeft(ansi.Strip(row), " "), width))
+}
+
 func segmented(
 	styles styleSet,
 	label string,

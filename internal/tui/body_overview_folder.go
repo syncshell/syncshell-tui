@@ -11,22 +11,27 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-func (m Model) folderDetailView(width, height int) string {
+func (m Model) folderDetailView(width int) string {
 	folder, ok := m.selectedFolder()
 	if !ok {
 		return m.styles.muted.Render(" Select a folder to see details")
 	}
-	status := m.snapshot.FolderStatus[folder.ID]
 	key := "folder:" + folder.ID
+	rows := m.folderSections(folder, width)
 	lines := []string{" " + m.styles.strong(m.styles.warning).Render(
 		sanitize(folderName(folder)))}
-	lines = m.appendDetailSection(lines, key, 0, "Current activity",
-		m.folderActivityRows(folder, status, width))
-	lines = m.appendDetailSection(lines, key, 1, "Configuration",
-		m.folderConfigurationRows(folder, width))
-	lines = m.appendDetailSection(lines, key, 2, "Folder information",
-		m.folderInformationRows(folder, width))
-	return fillBlock(strings.Join(lines, "\n"), width, height)
+	lines = m.appendDetailSection(lines, key, 0, "Current activity", rows[0])
+	lines = m.appendDetailSection(lines, key, 1, "Configuration", rows[1])
+	lines = m.appendDetailSection(lines, key, 2, "Folder information", rows[2])
+	return strings.Join(lines, "\n")
+}
+
+func (m Model) folderSections(folder syncthing.Folder, width int) [sectionCount][]string {
+	return [sectionCount][]string{
+		m.folderActivityRows(folder, m.snapshot.FolderStatus[folder.ID], width),
+		m.folderConfigurationRows(folder, width),
+		m.folderInformationRows(folder, width),
+	}
 }
 
 func (m Model) folderActivityRows(
