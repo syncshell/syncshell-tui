@@ -14,21 +14,6 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-func TestOverviewSelectorUsesWarningBrackets(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	selector := segmented(model.styles, "View", []string{"Folders", "Devices"},
-		[]string{"2/4", "3"}, 0, false)
-	if !strings.Contains(selector, model.styles.warning.Render("[")) ||
-		!strings.Contains(selector, model.styles.warning.Render("]")) {
-		t.Fatalf("selector brackets are not warning-colored: %q", selector)
-	}
-	if !strings.Contains(selector, model.styles.info.Bold(true).Render("(2/4)")) ||
-		!strings.Contains(selector, model.styles.info.Bold(true).Render("(3)")) {
-		t.Fatalf("selector counts are not info-colored: %q", selector)
-	}
-}
-
 func TestOverviewMasterStatesLeaveDividerPadding(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})

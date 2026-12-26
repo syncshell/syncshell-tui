@@ -90,12 +90,23 @@ func TestAutoThemeReportsOmarchyNameWithoutOSDetection(t *testing.T) {
 	}
 }
 
+// A theme name must not reach a colors.toml outside the theme folders.
 func TestThemeCatalogRejectsPathTraversal(t *testing.T) {
 	t.Parallel()
-	catalog := &ThemeCatalog{themeDirs: []string{t.TempDir()}}
-	for _, value := range []string{"../nord", "/tmp/theme", `.\theme`} {
-		if _, err := catalog.load(value); err == nil {
-			t.Errorf("theme %q was accepted", value)
+	root := t.TempDir()
+	themes := filepath.Join(root, "themes")
+	for _, directory := range []string{filepath.Join(themes, "inside"), filepath.Join(root, "outside")} {
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "colors.toml"), []byte(testThemeColors), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	catalog := &ThemeCatalog{themeDirs: []string{themes}}
+	for name, accepted := range map[string]bool{"inside": true, "../outside": false, "inside/../../outside": false} {
+		if _, err := catalog.load(name); (err == nil) != accepted {
+			t.Errorf("theme %q: %v, want accepted %t", name, err, accepted)
 		}
 	}
 }

@@ -9,14 +9,12 @@ import (
 	"testing"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 )
 
 func TestFooterHighlightsBracketedKeys(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
+	model := coloredModel()
 	plain := ansi.Strip(model.footerView(120))
 	for _, wanted := range []string{
 		"[tab/S-tab] tabs", "[hjkl] moves",
@@ -81,8 +79,7 @@ func TestFooterIsOneLine(t *testing.T) {
 
 func TestFeedbackFooterUsesItsRole(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model, _ = model.update(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
+	model := coloredModel()
 	for _, role := range []statusRole{roleSuccess, roleWarning, roleDanger} {
 		model.feedback = footerNote{text: "message", role: role}
 		if footer := model.footerView(80); !strings.Contains(footer, model.roleStyle(role).Render("message")) {

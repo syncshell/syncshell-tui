@@ -96,10 +96,10 @@ func TestConflictMenuRestoresTheCopyItNamedAfterAReorder(t *testing.T) {
 	// A rescan lists the copies in another order while the menu is open.
 	group := &model.conflicts.groups[0]
 	group.Copies[0], group.Copies[1] = group.Copies[1], group.Copies[0]
-	model, _ = chooseEntry(t, model, "Restore notes.one.txt")
+	model, _ = chooseEntry(t, model, "Restore notes.two.txt")
 	confirm := model.confirm()
-	if confirm == nil || confirm.path != "notes.one.txt" ||
-		!strings.Contains(confirm.detail, "/data/notes.one.txt") {
+	if confirm == nil || confirm.path != "notes.two.txt" ||
+		!strings.Contains(confirm.detail, "/data/notes.two.txt") {
 		t.Fatalf("confirmation = %#v", confirm)
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -220,6 +221,13 @@ func (f *fakeClient) RestoreVersions(_ context.Context, id string, _ syncthing.R
 func clientModel(client *fakeClient) Model {
 	m := New(context.Background(), client, Options{})
 	m.loading, m.link = false, linkOnline
+	return m
+}
+
+// coloredModel draws with colors. Without them all roles look the same, and a
+// test that compares two of them cannot fail.
+func coloredModel() Model {
+	m, _ := clientModel(&fakeClient{}).update(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 	return m
 }
 

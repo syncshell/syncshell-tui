@@ -45,7 +45,7 @@ func TestHeaderReportsLinkState(t *testing.T) {
 
 func TestNotificationCountUsesHighestSemanticSeverity(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
+	model := coloredModel()
 	tests := []struct {
 		name    string
 		notices []notice
@@ -53,7 +53,7 @@ func TestNotificationCountUsesHighestSemanticSeverity(t *testing.T) {
 	}{
 		{"success", []notice{{severity: severityInfo}}, model.styles.success.Render("(1)")},
 		{"warning", []notice{{severity: severityInfo}, {severity: severityWarning}},
-			model.styles.warning.Bold(true).Render("(2)")},
+			model.styles.strong(model.styles.warning).Render("(2)")},
 		{"danger", []notice{{severity: severityWarning}, {severity: severityDanger}},
 			model.styles.danger.Render("(2)")},
 	}
