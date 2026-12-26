@@ -1,0 +1,35 @@
+# Phase VII: ignore patterns, views that only read, and a form that is longer
+# than the terminal.
+id = 7
+title = "ignore patterns, read-only views and a long form"
+folder = "alpha"
+size = [80, 24]
+
+[[stage]]
+name = "ignore-patterns"
+steps = ["wait_text alpha 20", "key a", "select Ignore patterns", "key enter", "wait_text 0 patterns", "key enter",
+  "type *.tmp", "key esc", "wait_text 1 patterns", "shot ignore-patterns", "key ctrl+s", "wait_text Configuration saved"]
+wire = ["POST /rest/db/ignores"]
+disk_exists = ["{root}/fx/a/alpha/.stignore"]
+
+[[stage]]
+name = "needed-items"
+steps = ["key a", "select Needed items", "key enter", "wait_text Out of sync items", "wait_text No items", "key esc"]
+changes = []
+
+[[stage]]
+name = "recent-changes"
+steps = ["world write a seen.txt", "pause 3", "key ctrl+p", "select Recent changes", "key enter", "wait_text seen.txt 20", "shot recent-changes", "key esc"]
+changes = []
+
+[[stage]]
+name = "logs"
+steps = ["key ctrl+p", "select Logs", "key enter", "wait_text \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d ", "shot logs", "key esc"]
+changes = []
+
+[[stage]]
+name = "long-form"
+steps = ["key a", "select Edit folder", "key enter", "wait_text Folder Label", "key h", "wait_text Folder Type",
+  "select Maximum Total Size", "shot long-form-end", "key enter", "key ctrl+u", "type 5000", "key enter", "key ctrl+s", "wait_text Configuration saved"]
+wire = ["PUT /rest/config/folders/alpha"]
+changes = ["~folder alpha"]
