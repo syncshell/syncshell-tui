@@ -113,16 +113,13 @@ omarchy launch or focus tui --app-id=org.omarchy.syncshell-tui \
 Using an arbitrary terminal app-id bypasses Omarchy's `TUI.*` and
 `org.omarchy.*` window matching and can produce inconsistent tiling behavior.
 
-The real-daemon checks reuse the two-peer disposable Web UI fixture. After it
-creates its marked runtime, run:
+The end-to-end tests drive the TUI by keyboard against two disposable Syncthing
+instances. They need `syncthing` 2.x and touch neither your own Syncthing nor
+your files:
 
 ```sh
-SYNCSHELL_TUI_TEST_CONFIG=/tmp/fixture/primary/home/config.xml \
-  scripts/test-live.sh
+go run -tags e2e ./tests/e2e
 ```
-
-The script rejects configurations without the fixture marker before any live
-mutation or local-file test.
 
 ## Workflows
 
