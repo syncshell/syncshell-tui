@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -97,6 +98,51 @@ func TestHydrateReadsSnapshotAndPreservesTargetIdentity(t *testing.T) {
 	}
 	if paths["/proxy/rest/config"] != 1 || paths["/proxy/rest/db/status"] != 1 {
 		t.Fatalf("request counts = %#v", paths)
+	}
+}
+
+// The names of folders and devices show as soon as the base is read, so it must
+// stay small, however many of them there are.
+func TestHydrateBaseTakesThreeRequests(t *testing.T) {
+	t.Parallel()
+	var mu sync.Mutex
+	var asked []string
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		mu.Lock()
+		asked = append(asked, request.URL.Path)
+		mu.Unlock()
+		switch request.URL.Path {
+		case "/rest/events":
+			io.WriteString(response, `[]`)
+		case "/rest/config":
+			io.WriteString(response, `{"folders":[{"id":"a","devices":[{"deviceID":"B"}]},{"id":"b"}],"devices":[{"deviceID":"B"}]}`)
+		case "/rest/system/status":
+			io.WriteString(response, `{"myID":"LOCAL"}`)
+		default:
+			http.NotFound(response, request)
+		}
+	}))
+	t.Cleanup(server.Close)
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(client.Close)
+	snapshot, err := client.HydrateBase(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The cursor comes first: every later part is then newer than it.
+	want := []string{"/rest/events", "/rest/config", "/rest/system/status"}
+	if mu.Lock(); !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+	mu.Unlock()
+	if len(snapshot.Config.Folders) != 2 {
+		t.Errorf("folders = %+v", snapshot.Config.Folders)
+	}
+	if snapshot.FolderStatus != nil || snapshot.Completion != nil || snapshot.Connections.Connections != nil {
+		t.Error("a part not read yet must stay nil, so that it shows as loading")
 	}
 }
 
