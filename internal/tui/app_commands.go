@@ -36,6 +36,7 @@ type hydrationMsg struct {
 	id         int64
 	snapshot   syncthing.Snapshot
 	err        error
+	rest       tea.Cmd // reads what the snapshot still lacks; nil: complete
 }
 
 type eventsMsg struct {
@@ -63,6 +64,26 @@ func hydrateCmd(ctx context.Context, client Client, generation, id int64) tea.Cm
 	return func() tea.Msg {
 		snapshot, err := client.Hydrate(ctx, eventTypes)
 		return hydrationMsg{generation: generation, id: id, snapshot: snapshot, err: err}
+	}
+}
+
+// firstHydrationCmd delivers the state in parts, so that the names show before
+// hundreds of states are read. Later reloads replace everything at once.
+func firstHydrationCmd(ctx context.Context, client Client, generation, id int64) tea.Cmd {
+	return func() tea.Msg {
+		snapshot, err := client.HydrateBase(ctx, eventTypes)
+		if err != nil {
+			return hydrationMsg{generation: generation, id: id, err: err}
+		}
+		devices := func() tea.Msg {
+			client.HydrateDevices(ctx, &snapshot)
+			return hydrationMsg{generation: generation, id: id, snapshot: snapshot}
+		}
+		folders := func() tea.Msg {
+			client.HydrateFolders(ctx, &snapshot)
+			return hydrationMsg{generation: generation, id: id, snapshot: snapshot, rest: devices}
+		}
+		return hydrationMsg{generation: generation, id: id, snapshot: snapshot, rest: folders}
 	}
 }
 

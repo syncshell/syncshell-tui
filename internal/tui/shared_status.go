@@ -34,6 +34,17 @@ type resourceStatus struct {
 	role  statusRole
 }
 
+// loadingStatus stands for a state not read yet. Never show a healthy one
+// instead: on a slow connection it would stay for seconds.
+var loadingStatus = resourceStatus{"Loading", roleMuted}
+
+func (m Model) folderStatus(folder syncthing.Folder) resourceStatus {
+	if m.snapshot.FolderStatus == nil && !folder.Paused {
+		return loadingStatus
+	}
+	return folderStatus(folder, m.snapshot.FolderStatus[folder.ID])
+}
+
 func folderStatus(folder syncthing.Folder, status syncthing.FolderStatus) resourceStatus {
 	role := roleMuted
 	switch folderStateCode(folder, status) {

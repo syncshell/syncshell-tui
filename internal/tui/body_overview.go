@@ -112,7 +112,7 @@ func (m Model) folderMasterRows(width int) []masterRow {
 			}
 		}
 		name := folderName(folder)
-		state := folderStatus(folder, m.snapshot.FolderStatus[folder.ID])
+		state := m.folderStatus(folder)
 		left := "   " + m.icon("folder") + " " + sanitize(name)
 		plainLeft := "   " + m.icons.glyph("folder") + " " + sanitize(name)
 		rows = append(rows, masterRow{
@@ -300,6 +300,9 @@ func (m Model) deviceStatus(device syncthing.Device) resourceStatus {
 			return resourceStatus{"Disconnected (Inactive)", roleMuted}
 		}
 		return resourceStatus{"Disconnected", roleMuted}
+	}
+	if m.snapshot.Completion == nil {
+		return loadingStatus
 	}
 	completion, _, _ := deviceCompletion(m.snapshot.Completion[device.DeviceID])
 	if completion < 100 {

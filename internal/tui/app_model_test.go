@@ -56,6 +56,20 @@ func (f *fakeClient) Hydrate(context.Context, []string) (syncthing.Snapshot, err
 	return f.snapshot, nil
 }
 
+func (f *fakeClient) HydrateBase(context.Context, []string) (syncthing.Snapshot, error) {
+	base := f.snapshot
+	base.FolderStatus, base.Completion = nil, nil
+	return base, nil
+}
+
+func (f *fakeClient) HydrateFolders(_ context.Context, snapshot *syncthing.Snapshot) {
+	snapshot.FolderStatus = f.snapshot.FolderStatus
+}
+
+func (f *fakeClient) HydrateDevices(_ context.Context, snapshot *syncthing.Snapshot) {
+	snapshot.Completion = f.snapshot.Completion
+}
+
 func (f *fakeClient) Events(
 	ctx context.Context,
 	_ int64,

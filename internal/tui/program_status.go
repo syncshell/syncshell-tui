@@ -59,6 +59,9 @@ func (m Model) programStatus() programStatus {
 	case m.link != linkOnline:
 		return programStatus{"working", "Connecting to Syncthing"}
 	}
+	if m.snapshot.FolderStatus == nil && len(m.snapshot.Config.Folders) > 0 {
+		return programStatus{"working", "Loading folder states"}
+	}
 	counts := map[string]int{}
 	for _, folder := range m.snapshot.Config.Folders {
 		counts[folderStateCode(folder, m.snapshot.FolderStatus[folder.ID])]++

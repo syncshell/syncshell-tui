@@ -116,8 +116,10 @@ func (m Model) folderInformationRows(folder syncthing.Folder, width int) []strin
 }
 
 func (m Model) folderStateRow(status syncthing.FolderStatus, folder syncthing.Folder, width int) string {
-	state := folderState(folder, status)
-	value := stateCounts(status.GlobalFiles, status.GlobalBytes) + " · " + state
+	value := m.folderStatus(folder).label
+	if m.snapshot.FolderStatus != nil {
+		value = stateCounts(status.GlobalFiles, status.GlobalBytes) + " · " + value
+	}
 	return m.fieldRow(m.icon("dot"), "Global/local State", value, width)
 }
 

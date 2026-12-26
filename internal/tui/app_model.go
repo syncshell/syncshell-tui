@@ -157,7 +157,7 @@ func (m Model) Init() tea.Cmd {
 		return requestTerminalColors() // never start Syncthing by itself
 	}
 	return tea.Batch(
-		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
+		firstHydrationCmd(m.ctx, m.client, m.generation, m.hydrationID),
 		m.loadingSpinner.Tick,
 		requestTerminalColors(),
 	)
@@ -288,6 +288,15 @@ type restartWait struct {
 func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	if msg.generation != m.generation || msg.id != m.hydrationID {
 		return m, nil
+	}
+	if msg.rest != nil {
+		// Still loading, so a reload waits. So do the events: none is lost, as
+		// the cursor is older than every part.
+		m.snapshot = msg.snapshot
+		m.link, m.linkErr, m.updatedAt = linkOnline, nil, time.Now()
+		m.keepSelections()
+		m.keepNoticeSelection()
+		return m, msg.rest
 	}
 	m.loading = false
 	if m.feedback.text == refreshingFeedback {
@@ -438,13 +447,15 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 	}
 	// Before the first connection the failure stays on screen during retries,
 	// so the start screen does not flicker between loading and failed.
+	hydrate := firstHydrationCmd
 	if !m.updatedAt.IsZero() {
 		m.linkErr = nil
+		hydrate = hydrateCmd
 	}
 	m.loading = true
 	m.hydrationID++
 	return m, tea.Batch(
-		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
+		hydrate(m.ctx, m.client, m.generation, m.hydrationID),
 		m.loadingSpinner.Tick,
 	)
 }

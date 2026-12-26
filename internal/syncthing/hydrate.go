@@ -15,6 +15,18 @@ import (
 // Hydrate reads the complete state needed for the overview and notices. The
 // snapshot's cursor belongs to the event filter eventTypes.
 func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, error) {
+	snapshot, err := c.HydrateBase(ctx, eventTypes)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	c.HydrateFolders(ctx, &snapshot)
+	c.HydrateDevices(ctx, &snapshot)
+	return snapshot, nil
+}
+
+// HydrateBase reads all but the states of folders and devices, whose maps stay
+// nil: with many folders they take most of the time.
+func (c *Client) HydrateBase(ctx context.Context, eventTypes []string) (Snapshot, error) {
 	var snapshot Snapshot
 	cursor, err := c.EventCursor(ctx, eventTypes)
 	if err != nil {
@@ -24,8 +36,6 @@ func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, er
 	if err := c.hydrateBase(ctx, &snapshot); err != nil {
 		return Snapshot{}, err
 	}
-	c.hydrateFolderStatus(ctx, &snapshot)
-	c.hydrateCompletions(ctx, &snapshot)
 	slices.Sort(snapshot.Warnings)
 	return snapshot, nil
 }
@@ -90,7 +100,11 @@ func sanitizeDiscovery(discovery map[string]DiscoveryEntry) {
 	}
 }
 
-func (c *Client) hydrateFolderStatus(ctx context.Context, snapshot *Snapshot) {
+// HydrateFolders adds the state of every folder. An unreadable one is missing.
+func (c *Client) HydrateFolders(ctx context.Context, snapshot *Snapshot) {
+	// The caller may show the snapshot read so far: leave its warnings alone.
+	snapshot.Warnings = slices.Clone(snapshot.Warnings)
+	defer func() { slices.Sort(snapshot.Warnings) }()
 	snapshot.FolderStatus = make(map[string]FolderStatus)
 	for _, folder := range snapshot.Config.Folders {
 		if folder.Paused {
@@ -106,7 +120,10 @@ func (c *Client) hydrateFolderStatus(ctx context.Context, snapshot *Snapshot) {
 	}
 }
 
-func (c *Client) hydrateCompletions(ctx context.Context, snapshot *Snapshot) {
+// HydrateDevices adds how complete every device is, per folder.
+func (c *Client) HydrateDevices(ctx context.Context, snapshot *Snapshot) {
+	snapshot.Warnings = slices.Clone(snapshot.Warnings)
+	defer func() { slices.Sort(snapshot.Warnings) }()
 	snapshot.Completion = make(map[string]map[string]Completion)
 	for _, folder := range snapshot.Config.Folders {
 		for _, member := range folder.Devices {

@@ -50,21 +50,28 @@ func (m Model) localActivityRows(width int) []string {
 		files += status.LocalFiles
 		bytes += status.LocalBytes
 	}
+	total := loadingStatus.label
+	if m.snapshot.FolderStatus != nil {
+		total = stateCounts(files, bytes)
+	}
 	return []string{
 		m.fieldRow(m.icon("download"), "Download Rate",
 			formatBytes(m.rates.Download)+"/s", width),
 		m.fieldRow(m.icon("upload"), "Upload Rate",
 			formatBytes(m.rates.Upload)+"/s", width),
 		m.fieldRow(m.icon("house"), "Local State (Total)",
-			stateCounts(files, bytes), width),
+			total, width),
 	}
 }
 
 func (m Model) remoteActivityRows(device syncthing.Device, width int) []string {
 	connection := m.snapshot.Connections.Connections[device.DeviceID]
 	completion, needItems, needBytes := deviceCompletion(m.snapshot.Completion[device.DeviceID])
-	rows := []string{m.fieldRow(m.icon(m.deviceIconName(device)), "Sync Status",
-		fmt.Sprintf("%s · %.0f%%", m.deviceStatus(device).label, completion), width)}
+	status := m.deviceStatus(device).label
+	if m.snapshot.Completion != nil {
+		status += fmt.Sprintf(" · %.0f%%", completion)
+	}
+	rows := []string{m.fieldRow(m.icon(m.deviceIconName(device)), "Sync Status", status, width)}
 	if connection.Connected {
 		rates := m.connectionRates[device.DeviceID]
 		rows = append(rows,
