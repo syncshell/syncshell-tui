@@ -162,3 +162,25 @@ func TestConfirmedRestoreKeepsItsCopyAfterARefresh(t *testing.T) {
 		t.Fatal("a restore went ahead although its conflict is gone")
 	}
 }
+
+// What removes or overwrites something asks first and sends nothing by itself.
+func TestDestructiveActionsAskFirst(t *testing.T) {
+	t.Parallel()
+	for _, kind := range []actionKind{
+		actionRemoveFolder, actionRemoveDevice, actionOverride, actionRevert, actionRestart, actionShutdown,
+	} {
+		model := slotModel()
+		model.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "REMOTE", Name: "laptop"}}
+		model.deviceID = "REMOTE"
+		asked, command := model.dispatchAction(actionEntry{kind: kind})
+		if command != nil {
+			t.Errorf("%s was sent without a question", confirmVerbs[kind])
+		}
+		if confirm := asked.confirm(); confirm == nil || confirm.kind != kind || confirm.busy {
+			t.Errorf("%s does not ask: %+v", confirmVerbs[kind], confirm)
+		}
+		if refused := sendAll(asked, keyPress('n')); refused.task != nil || refused.operation != "" {
+			t.Errorf("%s goes on after n", confirmVerbs[kind])
+		}
+	}
+}

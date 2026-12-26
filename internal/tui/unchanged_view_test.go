@@ -45,6 +45,12 @@ func TestUnchangedScreenIsCurrent(t *testing.T) {
 			}
 			if model.unchanged && model.screen.current {
 				saved++
+				drawn := model.screen.view
+				model.screen.view.Content = "kept"
+				if model.View().Content != "kept" {
+					t.Fatalf("%T changed nothing, but the screen was drawn again", message)
+				}
+				model.screen.view = drawn
 			}
 			fresh := model
 			fresh.unchanged, fresh.screen = false, &drawnScreen{}

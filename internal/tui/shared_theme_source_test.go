@@ -84,19 +84,22 @@ func TestEveryRoleCanBeRead(t *testing.T) {
 				if p.background != nil {
 					behind = p.background
 				}
-				want := textContrast
+				// The WCAG minimums in numbers: the constants of the code would
+				// move along with a mistake in them.
+				const text, symbols = 4.5, 3
+				want := text
 				if profile == colorprofile.ANSI {
-					want = basicContrast
+					want = symbols
 				}
 				pairs := []shownPair{
 					{"accent", p.accent, behind, want}, {"info", p.info, behind, want},
 					{"success", p.success, behind, want}, {"warning", p.warning, behind, want},
 					{"danger", p.danger, behind, want}, {"magenta", p.magenta, behind, want},
 					{"muted", p.muted, behind, min(want, contrast(terminal.text, behind))},
-					{"tab", p.onAccent, p.accent, textContrast}, {"selected", p.selectedText, p.selected, textContrast},
+					{"tab", p.onAccent, p.accent, text}, {"selected", p.selectedText, p.selected, text},
 				}
 				if p.background != nil {
-					pairs = append(pairs, shownPair{"text", p.text, behind, textContrast})
+					pairs = append(pairs, shownPair{"text", p.text, behind, text})
 				}
 				for _, pair := range pairs {
 					if pair.text == nil || pair.surface == nil {
