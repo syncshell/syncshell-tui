@@ -5,6 +5,7 @@ package tui
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -34,12 +35,6 @@ type ignoredMsg struct {
 	generation int64
 	requestID  int64
 	entries    syncthing.IgnoredEntries
-	err        error
-}
-
-type unignoredMsg struct {
-	generation int64
-	requestID  int64
 	err        error
 }
 
@@ -107,42 +102,30 @@ func (m Model) updateIgnoredKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 	case "r":
 		if !m.ignored().loading {
-			m.ignored().loading = true
-			m.ignored().requestID++
-			return m, m.loadIgnoredCmd()
+			return m.reloadIgnored()
 		}
 	}
 	return m, nil
 }
 
-func (m Model) unignoreSelected() (Model, tea.Cmd) {
-	item := m.ignored().items[m.ignored().selected]
+func (m Model) reloadIgnored() (Model, tea.Cmd) {
 	m.ignored().loading = true
 	m.ignored().requestID++
-	requestID := m.ignored().requestID
-	ctx := m.currentViewContext()
-	return m, func() tea.Msg {
-		var err error
-		if item.kind == "device" {
-			err = m.client.UnignoreDevice(ctx, item.deviceID)
-		} else {
-			err = m.client.UnignoreFolder(ctx, item.deviceID, item.folderID)
-		}
-		return unignoredMsg{m.generation, requestID, err}
-	}
+	return m, m.loadIgnoredCmd()
 }
 
-func (m Model) updateUnignored(msg unignoredMsg) (Model, tea.Cmd) {
-	if m.ignored() == nil || msg.generation != m.generation ||
-		msg.requestID != m.ignored().requestID {
-		return m, nil
-	}
-	if msg.err != nil {
-		m.ignored().loading = false
-		m.ignored().err = msg.err
-		return m, nil
-	}
-	return m, m.loadIgnoredCmd()
+// unignoreSelected is a tracked change, so its result shows also after the view
+// was left.
+func (m Model) unignoreSelected() (Model, tea.Cmd) {
+	item := m.ignored().items[m.ignored().selected]
+	return m.startWrite(operationMsg{
+		name: "stop ignoring " + item.label, success: "No longer ignored: " + item.label, kind: actionIgnoredEntries,
+	}, func(ctx context.Context) error {
+		if item.kind == "device" {
+			return m.client.UnignoreDevice(ctx, item.deviceID)
+		}
+		return m.client.UnignoreFolder(ctx, item.deviceID, item.folderID)
+	})
 }
 
 func (m Model) ignoredView() string {

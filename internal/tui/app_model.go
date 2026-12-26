@@ -275,8 +275,6 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateBulk(msg)
 	case ignoredMsg:
 		return m.updateIgnored(msg)
-	case unignoredMsg:
-		return m.updateUnignored(msg)
 	case reconcileMsg:
 		if msg.generation == m.generation && msg.id == m.reconcileID {
 			return m.startHydration()

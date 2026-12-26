@@ -34,6 +34,7 @@ type fakeClient struct {
 	defaultIgnores json.RawMessage
 	ignores        []string // of every folder
 	versions       syncthing.Versions
+	ignored        syncthing.IgnoredEntries
 	failures       syncthing.RestoreFailures // of a restore of versions
 
 	writes []string // "what where with what", in order
@@ -190,6 +191,18 @@ func (f *fakeClient) IgnorePatterns(context.Context, string) (syncthing.IgnorePa
 }
 
 func (f *fakeClient) Themes(context.Context) ([]string, error) { return nil, nil }
+
+func (f *fakeClient) IgnoredEntries(context.Context) (syncthing.IgnoredEntries, error) {
+	return f.ignored, nil
+}
+
+// UnignoreDevice stops with the request, like the real client.
+func (f *fakeClient) UnignoreDevice(ctx context.Context, id string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return f.write("unignore device/"+id, nil)
+}
 
 func (f *fakeClient) Versions(context.Context, string) (syncthing.Versions, error) {
 	return f.versions, nil
