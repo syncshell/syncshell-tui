@@ -1,0 +1,46 @@
+# What the TUI promises
+
+These rules hold for every order of keys, answers and failures. Tests name them
+where it helps.
+
+| #   | Rule                                                               |
+| --- | ------------------------------------------------------------------ |
+| R1  | One tracked change at a time; a second is refused with a reason    |
+| R2  | Every change ends with a result that the user sees                 |
+| R3  | A partly saved form says what was saved, blames nobody else, and   |
+|     | the user can go on from there                                      |
+| R4  | A question stays until it is answered; only its own result ends it |
+| R5  | Nothing is removed or overwritten without a yes, and the yes hits  |
+|     | exactly what the question named                                    |
+| R6  | A running save or restore cannot be left or cut off by accident    |
+| R7  | No state looks better than what is known: "Loading", "Stale"       |
+| R8  | Every view can be left with esc, and a lost connection is retried  |
+| R9  | Waiting for a restart ends, with success or with a message         |
+| R10 | A newer change made elsewhere is never overwritten                 |
+
+## State machine models
+
+| Model        | Covers                                            | Rules     |
+| ------------ | ------------------------------------------------- | --------- |
+| `writes`     | changes, questions, forms, restoring, quitting    | R1-R6, R9 |
+| `link`       | connecting, reloading, events, retries            | R7, R8    |
+| `firststart` | starting a Syncthing that never ran               | R4 R5 R9  |
+
+```sh
+go test -tags models ./verification
+```
+
+This needs Java 11 or later, takes about ten seconds and fetches TLC once. It
+also plants a mistake for every rule and expects the rule to break.
+`go test ./...` checks that the described functions did not change since somebody
+last compared them with the models; `.agents/skills/state-models` says what to do
+then.
+
+Left out:
+
+- Which item a yes hits (R5), other views, and R10: tests check them.
+- What still runs when the user ends the link by changing the access data. The
+  TUI says then that it has to be started again.
+- Prioritizing a file. It only changes the order of a queue, and leaving the list
+  cancels it silently.
+- A form may be saved while a pause still runs. R10 protects it.
