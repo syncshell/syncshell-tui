@@ -17,6 +17,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -802,6 +803,7 @@ func TestDeviceStatusRolesFollowOmarchy(t *testing.T) {
 func TestFeedbackFooterUsesItsRole(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
+	model, _ = model.update(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 	for _, role := range []statusRole{roleSuccess, roleWarning, roleDanger} {
 		model.feedback = footerNote{text: "message", role: role}
 		if footer := model.footerView(80); !strings.Contains(footer, model.roleStyle(role).Render("message")) {

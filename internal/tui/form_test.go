@@ -444,7 +444,7 @@ func TestPasswordEditingShowsTheRowAndHowToFinish(t *testing.T) {
 	if !form.editing || !hasHint(form.footerHints(), "enter/esc") || hasHint(form.footerHints(), "e") {
 		t.Fatalf("editing = %t, hints = %#v", form.editing, form.footerHints())
 	}
-	if view := ansi.Strip(form.view(newStyleSet(palette{}, false), 80, 10)); !strings.Contains(view, "password") {
+	if view := ansi.Strip(form.view(newStyleSet(palette{}), 80, 10)); !strings.Contains(view, "password") {
 		t.Fatalf("editing row hides the password prompt:\n%s", view)
 	}
 	form.update(tea.KeyPressMsg{Code: 's', Text: "s"})
@@ -481,7 +481,7 @@ func TestTextAreaShowsWhereTypingGoes(t *testing.T) {
 		form := &formState{tabs: []formTab{{name: "Ignore Patterns", fields: []*formField{field}}}, editing: true}
 		form.resize(max(24, size[0]-4), max(5, size[1]-9))
 		field.focusArea()
-		view := ansi.Strip(form.view(newStyleSet(palette{}, false), size[0]-2, max(5, size[1]-9)))
+		view := ansi.Strip(form.view(newStyleSet(palette{}), size[0]-2, max(5, size[1]-9)))
 		if !strings.Contains(view, "pattern-14") {
 			t.Errorf("%dx%d: the line with the cursor is not shown:\n%s", size[0], size[1], view)
 		}

@@ -4,19 +4,22 @@
 package tui
 
 import (
-	"cmp"
 	"image/color"
 	"strings"
 
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
 )
 
+// palette holds the color of each role. A nil color is the terminal's own.
 type palette struct {
-	background   color.Color
+	background   color.Color // set only if the TUI paints it
 	text         color.Color
 	muted        color.Color
 	separator    color.Color
 	accent       color.Color
+	onAccent     color.Color
 	info         color.Color
 	success      color.Color
 	warning      color.Color
@@ -24,84 +27,110 @@ type palette struct {
 	magenta      color.Color
 	selected     color.Color
 	selectedText color.Color
+	// basic says that these are the terminal's own colors by number. Many
+	// terminals turn them into their bright ones when the text is bold.
+	basic bool
 }
 
 type styleSet struct {
-	screen     lipgloss.Style
-	text       lipgloss.Style
-	muted      lipgloss.Style
-	separator  lipgloss.Style
-	accent     lipgloss.Style
-	info       lipgloss.Style
-	success    lipgloss.Style
-	warning    lipgloss.Style
-	danger     lipgloss.Style
-	magenta    lipgloss.Style
-	activeTab  lipgloss.Style
-	primaryKey lipgloss.Style
-	selected   lipgloss.Style
-	background string
+	screen    lipgloss.Style
+	text      lipgloss.Style
+	muted     lipgloss.Style
+	separator lipgloss.Style
+	accent    lipgloss.Style
+	info      lipgloss.Style
+	success   lipgloss.Style
+	warning   lipgloss.Style
+	danger    lipgloss.Style
+	magenta   lipgloss.Style
+	activeTab lipgloss.Style
+	selected  lipgloss.Style
+	painted   string // starts the painted text and background colors
+	basic     bool
 }
 
-func newStyleSet(colors palette, paintBackground bool) styleSet {
-	screen := lipgloss.NewStyle()
-	background := ""
-	if paintBackground && colors.background != nil {
-		screen = screen.Background(colors.background)
-		background = strings.SplitN(screen.Render(" "), " ", 2)[0]
+func newStyleSet(colors palette) styleSet {
+	styles := styleSet{basic: colors.basic, screen: lipgloss.NewStyle()}
+	if colors.background != nil {
+		styles.screen = styles.screen.Foreground(colors.text).Background(colors.background)
+		styles.painted = strings.SplitN(styles.screen.Render(" "), " ", 2)[0]
 	}
-	return styleSet{
-		screen:    screen,
-		text:      lipgloss.NewStyle().Foreground(colors.text),
-		muted:     lipgloss.NewStyle().Foreground(colors.muted),
-		separator: lipgloss.NewStyle().Foreground(colors.separator),
-		accent:    lipgloss.NewStyle().Foreground(colors.accent).Bold(true),
-		info:      lipgloss.NewStyle().Foreground(colors.info),
-		success:   lipgloss.NewStyle().Foreground(colors.success).Bold(true),
-		warning:   lipgloss.NewStyle().Foreground(colors.warning),
-		danger:    lipgloss.NewStyle().Foreground(colors.danger).Bold(true),
-		magenta:   lipgloss.NewStyle().Foreground(colors.magenta),
-		activeTab: lipgloss.NewStyle().
-			Foreground(colors.selectedText).
-			Background(colors.accent).
-			Bold(true),
-		// Dark text on the accent, readable on light accents too.
-		primaryKey: lipgloss.NewStyle().
-			Foreground(cmp.Or[color.Color](colors.background, lipgloss.Color("0"))).
-			Background(colors.accent).
-			Bold(true),
-		selected: lipgloss.NewStyle().
-			Foreground(colors.selectedText).
-			Background(colors.selected).
-			Bold(true),
-		background: background,
+	plain := func(role color.Color) lipgloss.Style {
+		if role == nil {
+			return lipgloss.NewStyle()
+		}
+		return lipgloss.NewStyle().Foreground(role)
 	}
+	filled := func(role, surface color.Color) lipgloss.Style {
+		if surface == nil {
+			return lipgloss.NewStyle().Reverse(true).Bold(true)
+		}
+		return plain(role).Background(surface).Bold(true)
+	}
+	styles.text = plain(colors.text)
+	// Without a color secondary text stays plain: how faint a terminal shows
+	// faint text is not known. Lines may be faint.
+	styles.muted = plain(colors.muted)
+	styles.separator = plain(colors.separator).Faint(colors.separator == nil)
+	styles.accent = styles.strong(plain(colors.accent))
+	styles.info = plain(colors.info)
+	styles.success = styles.strong(plain(colors.success))
+	styles.warning = plain(colors.warning)
+	styles.danger = styles.strong(plain(colors.danger))
+	styles.magenta = plain(colors.magenta)
+	accent := colors.accent
+	if colors.onAccent == nil {
+		accent = nil // no color is known to be readable on it
+	}
+	styles.activeTab = filled(colors.onAccent, accent)
+	styles.selected = filled(colors.selectedText, colors.selected)
+	return styles
+}
+
+// strong makes a style bold where that keeps its color.
+func (s styleSet) strong(style lipgloss.Style) lipgloss.Style {
+	return style.Bold(!s.basic)
 }
 
 func (s styleSet) render(content string) string {
 	content = s.screen.Render(content)
-	if s.background == "" {
+	if s.painted == "" {
 		return content
 	}
-	// Nested styles reset the outer background before the terminal sees it.
-	for _, reset := range []string{"\x1b[0m", "\x1b[m", "\x1b[49m"} {
-		content = strings.ReplaceAll(content, reset, reset+s.background)
+	// Nested styles reset the outer colors before the terminal sees them.
+	for _, reset := range []string{"\x1b[0m", "\x1b[m", "\x1b[39m", "\x1b[49m"} {
+		content = strings.ReplaceAll(content, reset, reset+s.painted)
 	}
 	return content + "\x1b[m"
 }
 
-func nativePalette() palette {
-	return palette{
-		text:         lipgloss.NoColor{}, // the terminal's own, also on white
-		muted:        lipgloss.Color("8"),
-		separator:    lipgloss.Color("8"),
-		accent:       lipgloss.Color("6"),
-		info:         lipgloss.Color("6"),
-		success:      lipgloss.Color("10"),
-		warning:      lipgloss.Color("11"),
-		danger:       lipgloss.Color("9"),
-		magenta:      lipgloss.Color("13"),
-		selected:     lipgloss.Color("4"),
-		selectedText: lipgloss.Color("15"),
+// newInput, setInputStyle and newArea drop the components' own colors, which are made for a
+// dark background: on a white terminal the line being typed was black on
+// black. Plain text follows the terminal or the painted screen by itself.
+func newInput(placeholder lipgloss.Style) textinput.Model {
+	input := textinput.New()
+	input.Prompt = ""
+	setInputStyle(&input, placeholder)
+	return input
+}
+
+func setInputStyle(input *textinput.Model, placeholder lipgloss.Style) {
+	styles := input.Styles()
+	plain := textinput.StyleState{Placeholder: placeholder}
+	styles.Focused, styles.Blurred, styles.Cursor.Color = plain, plain, lipgloss.NoColor{}
+	input.SetStyles(styles)
+}
+
+func newArea() textarea.Model {
+	area := textarea.New()
+	area.Prompt = ""
+	area.ShowLineNumbers = true
+	faint := lipgloss.NewStyle().Faint(true)
+	styles := area.Styles()
+	plain := textarea.StyleState{
+		LineNumber: faint, Placeholder: faint, Selection: lipgloss.NewStyle().Reverse(true),
 	}
+	styles.Focused, styles.Blurred, styles.Cursor.Color = plain, plain, lipgloss.NoColor{}
+	area.SetStyles(styles)
+	return area
 }

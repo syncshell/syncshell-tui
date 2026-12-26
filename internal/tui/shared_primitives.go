@@ -88,10 +88,10 @@ func segmented(
 			parts[index] = styles.warning.Render("[") + value +
 				styles.warning.Render("]")
 		} else {
-			parts[index] = styles.muted.Bold(true).Render(option)
+			parts[index] = styles.strong(styles.muted).Render(option)
 		}
 		if index < len(counts) && counts[index] != "" {
-			parts[index] += " " + styles.info.Bold(true).Render(
+			parts[index] += " " + styles.strong(styles.info).Render(
 				"("+counts[index]+")",
 			)
 		}

@@ -12,7 +12,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
@@ -177,16 +177,14 @@ func TestVisualPrimitivesKeepCellGeometry(t *testing.T) {
 
 func TestFileThemeRestoresBackgroundAfterNestedStyles(t *testing.T) {
 	t.Parallel()
-	colors := nativePalette()
-	colors.background = lipgloss.Color("#fafafa")
-	styles := newStyleSet(colors, true)
+	styles := newStyleSet(palette{background: rgb("#fafafa"), text: rgb("#202020")})
 	content := styles.render(styles.info.Render("status") + " padding")
 	reset := "\x1b[m"
-	if styles.background == "" {
+	if styles.painted == "" {
 		t.Fatal("file theme has no background sequence")
 	}
 	if resets, restored := strings.Count(content, reset),
-		strings.Count(content, reset+styles.background); restored != resets-1 {
+		strings.Count(content, reset+styles.painted); restored != resets-1 {
 		t.Fatalf("background restored %d times after %d resets: %q",
 			restored, resets, content)
 	}
@@ -207,18 +205,16 @@ func TestFileThemesPaintCompleteFrames(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			colors := nativePalette()
-			colors.background = lipgloss.Color(test.background)
-			colors.text = lipgloss.Color(test.foreground)
 			model := New(context.Background(), &fakeClient{}, Options{
-				Themes: &ThemeCatalog{active: resolvedTheme{
-					palette: colors, paintBackground: true,
-				}},
+				Themes: &ThemeCatalog{active: resolvedTheme{file: &themeSource{
+					background: rgb(test.background), text: rgb(test.foreground), paint: true,
+				}}},
 			})
+			model, _ = model.update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
 			model.width, model.height = 120, 40
 			content := model.View().Content
 			assertFrameGeometry(t, content, 120, 40)
-			assertBackgroundContinuity(t, content, model.styles.background)
+			assertBackgroundContinuity(t, content, model.styles.painted)
 		})
 	}
 }
@@ -245,26 +241,26 @@ func assertBackgroundContinuity(t *testing.T, content, background string) {
 
 func TestAutomaticThemeLeavesBackgroundToTerminal(t *testing.T) {
 	t.Parallel()
-	styles := newStyleSet(nativePalette(), false)
+	source := themeSource{background: rgb("#101010")}
+	styles := newStyleSet(source.palette(colorprofile.TrueColor))
 	content := styles.render(styles.info.Render("status") + " padding")
-	if styles.background != "" || strings.Contains(content, "\x1b[48;") {
+	if styles.painted != "" || strings.Contains(content, "\x1b[48;") {
 		t.Fatalf("automatic theme paints a background: %q", content)
 	}
 }
 
 func TestModelsOwnIndependentThemeStyles(t *testing.T) {
 	t.Parallel()
-	firstPalette := nativePalette()
-	firstPalette.accent = lipgloss.Color("#112233")
-	secondPalette := nativePalette()
-	secondPalette.accent = lipgloss.Color("#abcdef")
-	first := New(context.Background(), &fakeClient{}, Options{Themes: &ThemeCatalog{
-		active: resolvedTheme{palette: firstPalette},
-	}})
+	themed := func(accent string) Model {
+		model := New(context.Background(), &fakeClient{}, Options{Themes: &ThemeCatalog{
+			active: resolvedTheme{file: &themeSource{background: rgb("#000000"), accent: rgb(accent), paint: true}},
+		}})
+		model, _ = model.update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
+		return model
+	}
+	first := themed("#88aaff")
 	before := first.styles.accent.Render("accent")
-	second := New(context.Background(), &fakeClient{}, Options{Themes: &ThemeCatalog{
-		active: resolvedTheme{palette: secondPalette},
-	}})
+	second := themed("#abcdef")
 	if before != first.styles.accent.Render("accent") {
 		t.Fatal("creating a model changed another model's styles")
 	}

@@ -120,7 +120,7 @@ func (m Model) updateFirstStart(message tea.Msg) (Model, tea.Cmd, bool) {
 
 func (m Model) firstStartView(layout screenLayout) string {
 	lines := m.logoLines(layout)
-	headline, headlineStyle := firstStartNeverRan, m.styles.warning.Bold(true)
+	headline, headlineStyle := firstStartNeverRan, m.styles.strong(m.styles.warning)
 	// The explainer is read, not a hint, so it takes the normal text color.
 	detail, detailStyle := firstStartExplainer, m.styles.text
 	button := true
@@ -140,7 +140,7 @@ func (m Model) firstStartView(layout screenLayout) string {
 	}
 	keys := m.styles.muted.Render("q quit")
 	if button {
-		keys = m.styles.primaryKey.Render(" s  "+firstStartButton+" ") + m.styles.muted.Render("   q quit")
+		keys = m.styles.activeTab.Render(" s  "+firstStartButton+" ") + m.styles.muted.Render("   q quit")
 	}
 	lines = append(lines, "", centerCell(keys, layout.width))
 	return centeredBlock(lines, layout.width, layout.height)

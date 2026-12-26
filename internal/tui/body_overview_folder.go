@@ -18,7 +18,7 @@ func (m Model) folderDetailView(width, height int) string {
 	}
 	status := m.snapshot.FolderStatus[folder.ID]
 	key := "folder:" + folder.ID
-	lines := []string{" " + m.styles.warning.Bold(true).Render(
+	lines := []string{" " + m.styles.strong(m.styles.warning).Render(
 		sanitize(folderName(folder)))}
 	lines = m.appendDetailSection(lines, key, 0, "Current activity",
 		m.folderActivityRows(folder, status, width))
@@ -140,7 +140,7 @@ func (m Model) sectionTitle(title string, open, selected bool) string {
 	case "Current activity":
 		return m.styles.success.Render(line)
 	case "Configuration", "Connectivity":
-		return m.styles.warning.Bold(true).Render(line)
+		return m.styles.strong(m.styles.warning).Render(line)
 	default:
 		return m.styles.info.Render(line)
 	}

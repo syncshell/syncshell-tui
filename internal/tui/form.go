@@ -152,7 +152,7 @@ func (f *formState) tabView(styles styleSet, width int) string {
 		if index == f.tab {
 			parts = append(parts, styles.activeTab.Render(label))
 		} else {
-			parts = append(parts, styles.muted.Bold(true).Render(label))
+			parts = append(parts, styles.strong(styles.muted).Render(label))
 		}
 	}
 	if len(f.tabs) > 5 {

@@ -72,7 +72,7 @@ func TestFirstStartStartsOnlyOnTheKey(t *testing.T) {
 	t.Parallel()
 	fake := &firstStartFake{}
 	m := firstStartModel(fake, true)
-	if m.Init() != nil || fake.starts.Load() != 0 {
+	if _, asks := m.Init()().(tea.RawMsg); !asks || fake.starts.Load() != 0 {
 		t.Fatal("Syncthing was started without the key")
 	}
 	for _, want := range []string{firstStartNeverRan, firstStartExplainer, "s  Start Syncthing", "q quit"} {

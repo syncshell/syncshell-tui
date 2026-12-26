@@ -6,8 +6,6 @@ package tui
 import (
 	"fmt"
 	"strings"
-
-	"github.com/charmbracelet/colorprofile"
 )
 
 func (m Model) tabsView(width int) string {
@@ -28,14 +26,9 @@ func (m Model) tabsView(width int) string {
 
 func (m Model) tabLabel(label string, active bool) string {
 	if active {
-		// Without colors every tab is just bold; reverse video keeps the
-		// active one visible.
-		if m.outputProfile == colorprofile.ASCII || m.outputProfile == colorprofile.NoTTY {
-			return m.styles.activeTab.Reverse(true).Render(label)
-		}
 		return m.styles.activeTab.Render(label)
 	}
-	return m.styles.muted.Bold(true).Render(label)
+	return m.styles.strong(m.styles.muted).Render(label)
 }
 
 func (m Model) mainTabLabels() []string {
@@ -64,7 +57,7 @@ func (m Model) noticeCountBadge(notices []notice) string {
 		}
 	}
 	if warning {
-		return m.styles.warning.Bold(true).Render(value)
+		return m.styles.strong(m.styles.warning).Render(value)
 	}
 	return m.styles.success.Render(value)
 }
@@ -81,16 +74,16 @@ func (m Model) headerView(width int) string {
 		m.styles.separator.Render(" / ") +
 		m.styles.text.Bold(true).Render(instance)
 	marker := m.icons.glyph("status-small")
-	state := m.styles.muted.Bold(true).Render(marker + " CONNECTING")
+	state := m.styles.strong(m.styles.muted).Render(marker + " CONNECTING")
 	switch {
 	case m.link == linkShutdown:
-		state = m.styles.warning.Bold(true).Render(marker + " SHUTDOWN")
+		state = m.styles.strong(m.styles.warning).Render(marker + " SHUTDOWN")
 	case m.link == linkReconnect:
-		state = m.styles.warning.Bold(true).Render(marker + " RECONNECT")
+		state = m.styles.strong(m.styles.warning).Render(marker + " RECONNECT")
 	case m.link == linkOnline:
 		state = m.styles.success.Render(marker + " CONNECTED")
 	case !m.updatedAt.IsZero():
-		state = m.styles.warning.Bold(true).Render(marker + " STALE")
+		state = m.styles.strong(m.styles.warning).Render(marker + " STALE")
 	case m.linkErr != nil:
 		state = m.styles.danger.Render(marker + " OFFLINE")
 	}

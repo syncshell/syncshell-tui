@@ -54,7 +54,7 @@ func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	flags.BoolVar(&discovery.InsecureTLS, "insecure-tls", false, "disable TLS verification for this target")
 	flags.StringVar(&parsed.icons, "icons", "unicode", "icon profile: unicode, nerd, or ascii")
 	flags.StringVar(&parsed.color, "color", "auto", "color mode: auto, always, or never")
-	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto or a discovered theme name")
+	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto, dark, light, or a discovered theme name")
 	flags.BoolVar(&parsed.showVersion, "version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
@@ -141,6 +141,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 	program := tea.NewProgram(model, programOptions...)
 	surviveThemeSignal()
 	final, err := program.Run()
+	fmt.Fprint(output, tui.StopColorReports)
 	if err != nil {
 		return fmt.Errorf("run terminal interface: %w", err)
 	}

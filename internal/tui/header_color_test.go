@@ -25,10 +25,11 @@ func TestActiveTabStaysVisibleWithoutColors(t *testing.T) {
 	}{
 		{colorprofile.ASCII, true},
 		{colorprofile.NoTTY, true},
-		{colorprofile.ANSI, false},
+		{colorprofile.ANSI, true},
 		{colorprofile.TrueColor, false},
 	} {
 		model := New(context.Background(), &fakeClient{}, Options{})
+		model.terminal.background = rgb("#202020")
 		next, _ := model.Update(tea.ColorProfileMsg{Profile: test.profile})
 		model = next.(Model)
 		active := model.tabLabel(" OVERVIEW ", true)
@@ -39,14 +40,6 @@ func TestActiveTabStaysVisibleWithoutColors(t *testing.T) {
 		if !strings.Contains(active, "OVERVIEW") {
 			t.Errorf("%v: label lost: %q", test.profile, active)
 		}
-	}
-}
-
-// Text in fixed white was invisible on a white terminal.
-func TestTerminalThemeKeepsTheTerminalsTextColor(t *testing.T) {
-	t.Parallel()
-	if got := newStyleSet(nativePalette(), false).text.Render("Folders"); got != "Folders" {
-		t.Errorf("text is colored: %q", got)
 	}
 }
 

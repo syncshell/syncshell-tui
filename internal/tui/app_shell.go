@@ -20,6 +20,7 @@ func (m Model) View() tea.View {
 	view := tea.NewView(content)
 	view.AltScreen = true
 	view.WindowTitle = "Syncshell"
+	view.ReportFocus = true // to ask for the terminal's colors again
 	view.MouseMode = tea.MouseModeCellMotion
 	return view
 }

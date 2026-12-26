@@ -24,7 +24,7 @@ func (m Model) deviceDetailView(width, height int) string {
 	if local {
 		nameStyle = m.styles.success
 	}
-	lines := []string{" " + nameStyle.Bold(true).Render(
+	lines := []string{" " + m.styles.strong(nameStyle).Render(
 		sanitize(deviceName(device, local)))}
 	activity := m.remoteActivityRows(device, width)
 	if local {

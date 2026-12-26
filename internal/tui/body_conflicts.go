@@ -9,6 +9,7 @@ import (
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 
 	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -33,8 +34,7 @@ type conflictsMsg struct {
 }
 
 func newConflictState() conflictState {
-	filter := textinput.New()
-	filter.Prompt = ""
+	filter := newInput(lipgloss.Style{})
 	filter.Placeholder = "name or folder"
 	return conflictState{filter: filter}
 }

@@ -6,17 +6,34 @@ package tui
 import (
 	"bufio"
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
-	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
+// The themes that follow the terminal. Dark and light tell the TUI what the
+// background is, for a terminal that does not say it or says it wrong.
 const (
-	ThemeAuto = "auto"
+	ThemeAuto  = "auto"
+	ThemeDark  = "dark"
+	ThemeLight = "light"
 )
+
+// The backgrounds assumed for them. They are the hardest cases, a light dark
+// one and a dark light one, so the colors can be read on all others as well.
+var assumedBackgrounds = map[string]color.Color{
+	ThemeDark: rgb("#333a48"), ThemeLight: rgb("#e4e6ea"),
+}
+
+func terminalThemes() []ThemeChoice {
+	return []ThemeChoice{
+		{ThemeAuto, "Follow terminal"}, {ThemeDark, "Dark background"}, {ThemeLight, "Light background"},
+	}
+}
 
 // ThemeChoice is one selectable TUI palette.
 type ThemeChoice struct {
@@ -25,10 +42,9 @@ type ThemeChoice struct {
 }
 
 type resolvedTheme struct {
-	id              string
-	label           string
-	palette         palette
-	paintBackground bool
+	id    string
+	label string
+	file  *themeSource // nil for the themes that follow the terminal
 }
 
 // ThemeCatalog resolves terminal-owned and file-owned palettes.
@@ -101,19 +117,37 @@ func (c *ThemeCatalog) ActiveLabel() string {
 // Choices returns automatic mode and every discovered file theme.
 func (c *ThemeCatalog) Choices() []ThemeChoice {
 	if c == nil {
-		return []ThemeChoice{{ID: ThemeAuto, Label: "Follow terminal"}}
+		return terminalThemes()
 	}
 	return append([]ThemeChoice(nil), c.choices...)
 }
 
-func (c *ThemeCatalog) selectTheme(selection string) (resolvedTheme, error) {
+func (c *ThemeCatalog) selectTheme(selection string) error {
 	definition, err := c.load(selection)
 	if err != nil {
-		return resolvedTheme{}, err
+		return err
 	}
 	c.selection = canonicalThemeID(selection)
 	c.active = definition
-	return definition, nil
+	return nil
+}
+
+// source is where the colors come from: the file of a named theme, otherwise
+// the terminal. A file needs exact colors; with only the terminal's own 16 it
+// cannot be shown, and the TUI follows the terminal instead.
+func (c *ThemeCatalog) source(terminal themeSource, profile colorprofile.Profile) themeSource {
+	if c == nil {
+		return terminal
+	}
+	if c.active.file != nil && profile > colorprofile.ANSI {
+		return *c.active.file
+	}
+	assumed := assumedBackgrounds[c.selection]
+	if assumed != nil && (terminal.background == nil ||
+		opposite(terminal.background) != opposite(assumed)) {
+		terminal.background, terminal.text = assumed, nil
+	}
+	return terminal
 }
 
 func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
@@ -121,6 +155,10 @@ func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
 	switch id {
 	case "", ThemeAuto:
 		return c.automaticTheme(), nil
+	case ThemeDark:
+		return resolvedTheme{id: id, label: "Dark background"}, nil
+	case ThemeLight:
+		return resolvedTheme{id: id, label: "Light background"}, nil
 	default:
 		if strings.ContainsAny(id, `/\`) || strings.HasPrefix(id, ".") {
 			return resolvedTheme{}, fmt.Errorf("unknown TUI theme %q", selection)
@@ -141,7 +179,7 @@ func (c *ThemeCatalog) load(selection string) (resolvedTheme, error) {
 }
 
 func (c *ThemeCatalog) discoverChoices() []ThemeChoice {
-	choices := []ThemeChoice{{ID: ThemeAuto, Label: "Follow terminal"}}
+	choices := terminalThemes()
 	names := make(map[string]bool)
 	for _, root := range c.themeDirs {
 		entries, _ := os.ReadDir(root)
@@ -164,17 +202,11 @@ func (c *ThemeCatalog) discoverChoices() []ThemeChoice {
 
 func (c *ThemeCatalog) automaticTheme() resolvedTheme {
 	name := readTrimmed(filepath.Join(c.currentDir, "theme.name"))
-	definition := autoTheme()
+	definition := resolvedTheme{id: ThemeAuto, label: "Follow terminal"}
 	if name != "" {
 		definition.label += " (Omarchy: " + themeLabel(name) + ")"
 	}
 	return definition
-}
-
-func autoTheme() resolvedTheme {
-	return resolvedTheme{
-		id: ThemeAuto, label: "Follow terminal", palette: nativePalette(),
-	}
 }
 
 func loadThemeFile(path, name string) (resolvedTheme, error) {
@@ -191,27 +223,17 @@ func loadThemeFile(path, name string) (resolvedTheme, error) {
 			return resolvedTheme{}, fmt.Errorf("theme %s has invalid %s", name, key)
 		}
 	}
-	selectedText := values["bright_foreground"]
-	if !hexColor(selectedText) {
-		selectedText = values["foreground"]
+	source := &themeSource{
+		background: rgb(values["background"]), text: rgb(values["foreground"]),
+		accent: rgb(values["accent"]), selection: rgb(values["selection"]), paint: true,
 	}
-	return resolvedTheme{
-		id: name, label: themeLabel(name), paintBackground: true,
-		palette: palette{
-			background:   lipgloss.Color(values["background"]),
-			text:         lipgloss.Color(values["foreground"]),
-			muted:        lipgloss.Color(values["muted"]),
-			separator:    lipgloss.Color(values["muted"]),
-			accent:       lipgloss.Color(values["accent"]),
-			info:         lipgloss.Color(values["cyan"]),
-			success:      lipgloss.Color(values["green"]),
-			warning:      lipgloss.Color(values["yellow"]),
-			danger:       lipgloss.Color(values["red"]),
-			magenta:      lipgloss.Color(values["magenta"]),
-			selected:     lipgloss.Color(values["selection"]),
-			selectedText: lipgloss.Color(selectedText),
-		},
-	}, nil
+	for slot, key := range map[int]string{
+		slotRed: "red", slotGreen: "green", slotYellow: "yellow", slotMagenta: "magenta",
+		slotCyan: "cyan", slotGray: "muted",
+	} {
+		source.ansi[slot] = rgb(values[key])
+	}
+	return resolvedTheme{id: name, label: themeLabel(name), file: source}, nil
 }
 
 func readColorValues(path string) (map[string]string, error) {

@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 const testThemeColors = `mode = "dark"
@@ -34,9 +37,9 @@ func TestLoadOmarchyThemePalette(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	red, green, blue, _ := definition.palette.warning.RGBA()
+	red, green, blue, _ := definition.file.palette(colorprofile.TrueColor).warning.RGBA()
 	if definition.label != "Test theme" || red>>8 != 0xff ||
-		green>>8 != 0xcc || blue>>8 != 0x33 || !definition.paintBackground {
+		green>>8 != 0xcc || blue>>8 != 0x33 || !definition.file.paint {
 		t.Fatalf("theme = %#v", definition)
 	}
 }
@@ -82,7 +85,7 @@ func TestAutoThemeReportsOmarchyNameWithoutOSDetection(t *testing.T) {
 	}
 	definition := (&ThemeCatalog{currentDir: current}).automaticTheme()
 	if definition.label != "Follow terminal (Omarchy: Catppuccin latte)" ||
-		definition.paintBackground {
+		definition.file != nil {
 		t.Fatalf("automatic theme = %#v", definition)
 	}
 }
@@ -119,7 +122,7 @@ func TestShippedOmarchyThemesParse(t *testing.T) {
 	}
 	catalog := &ThemeCatalog{themeDirs: []string{stock}}
 	for _, choice := range catalog.discoverChoices() {
-		if choice.ID == ThemeAuto {
+		if choice.ID == ThemeAuto || choice.ID == ThemeDark || choice.ID == ThemeLight {
 			continue
 		}
 		choice := choice
@@ -132,10 +135,11 @@ func TestShippedOmarchyThemesParse(t *testing.T) {
 			model := New(t.Context(), &fakeClient{}, Options{Themes: &ThemeCatalog{
 				active: definition,
 			}})
+			model, _ = model.update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
 			model.width, model.height = 120, 40
 			content := model.View().Content
 			assertFrameGeometry(t, content, 120, 40)
-			assertBackgroundContinuity(t, content, model.styles.background)
+			assertBackgroundContinuity(t, content, model.styles.painted)
 		})
 	}
 }
@@ -163,7 +167,7 @@ func TestPortableThemeOverridesOmarchyTheme(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	red, green, blue, _ := definition.palette.warning.RGBA()
+	red, green, blue, _ := definition.file.ansi[slotYellow].RGBA()
 	if red>>8 != 0xab || green>>8 != 0xcd || blue>>8 != 0xef {
 		t.Fatalf("warning color = %02x%02x%02x", red>>8, green>>8, blue>>8)
 	}

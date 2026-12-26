@@ -23,6 +23,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 
 	"github.com/syncshell/syncshell-tui/internal/localfiles"
@@ -90,6 +91,7 @@ type Model struct {
 	preferredColor colorprofile.Profile
 	colorLocked    bool
 	outputProfile  colorprofile.Profile // what the terminal gets, from Bubble Tea
+	terminal       themeSource          // what the terminal says of its colors
 
 	// Current work and user-facing results.
 	task              task
@@ -123,19 +125,9 @@ type Options struct {
 // New creates a root model for one selected Syncthing instance.
 func New(parent context.Context, selected Client, options Options) Model {
 	ctx, cancel := context.WithCancel(parent)
-	theme := autoTheme()
-	if options.Themes != nil {
-		theme = options.Themes.active
-	}
-	styles := newStyleSet(theme.palette, theme.paintBackground)
-	loadingSpinner := spinner.New(
-		spinner.WithSpinner(spinner.Dot),
-		spinner.WithStyle(styles.accent),
-	)
-	overviewFilter := textinput.New()
-	overviewFilter.Prompt = ""
+	overviewFilter := newInput(lipgloss.Style{})
 	overviewFilter.Placeholder = "folder or device"
-	return Model{
+	m := Model{
 		ctx:              ctx,
 		cancel:           cancel,
 		client:           selected,
@@ -148,24 +140,26 @@ func New(parent context.Context, selected Client, options Options) Model {
 		width:            80,
 		height:           24,
 		conflicts:        newConflictState(),
-		loadingSpinner:   loadingSpinner,
-		styles:           styles,
+		loadingSpinner:   spinner.New(spinner.WithSpinner(spinner.Dot)),
 		icons:            newIconSet(options.Icons),
 		themes:           options.Themes,
 		preferredColor:   options.PreferredColorProfile,
 		colorLocked:      options.ColorLocked,
 		downloadProgress: make(map[string]map[string]transferProgress),
 	}
+	m.restyle()
+	return m
 }
 
 // Init begins hydration without blocking terminal input.
 func (m Model) Init() tea.Cmd {
 	if m.first != nil {
-		return nil // never start Syncthing by itself
+		return requestTerminalColors() // never start Syncthing by itself
 	}
 	return tea.Batch(
 		hydrateCmd(m.ctx, m.client, m.generation, m.hydrationID),
 		m.loadingSpinner.Tick,
+		requestTerminalColors(),
 	)
 }
 
@@ -176,6 +170,9 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
+	if updated, command, handled := m.updateTerminalColors(message); handled {
+		return updated, command
+	}
 	if m.first != nil {
 		if updated, command, handled := m.updateFirstStart(message); handled {
 			return updated, command
@@ -209,9 +206,6 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		}
 		m.feedback, m.err = footerNote{}, nil
 		return m.updateMouseClick(msg)
-	case tea.ColorProfileMsg:
-		m.outputProfile = msg.Profile
-		return m, nil
 	case spinner.TickMsg:
 		if m.loading && m.updatedAt.IsZero() {
 			var command tea.Cmd

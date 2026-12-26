@@ -66,16 +66,13 @@ func (m Model) openVersions() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.beginViewContext()
-	filter := textinput.New()
-	filter.Prompt = ""
+	filter := newInput(m.styles.muted)
 	filter.Placeholder = "path"
-	fromInput := textinput.New()
-	fromInput.Prompt = ""
+	fromInput := newInput(m.styles.muted)
 	fromInput.Placeholder = "YYYY-MM-DD"
 	// Without a width the placeholder shows only its first letter.
 	fromInput.SetWidth(len(fromInput.Placeholder))
-	toInput := textinput.New()
-	toInput.Prompt = ""
+	toInput := newInput(m.styles.muted)
 	toInput.Placeholder = "YYYY-MM-DD"
 	toInput.SetWidth(len(toInput.Placeholder))
 	m.task = &versionsState{

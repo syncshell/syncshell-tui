@@ -34,12 +34,11 @@ func (m Model) selectTUITheme(theme string) (Model, tea.Cmd) {
 	if m.themes == nil {
 		return m, nil
 	}
-	definition, err := m.themes.selectTheme(theme)
-	if err != nil {
+	if err := m.themes.selectTheme(theme); err != nil {
 		m.err = err
 		return m, nil
 	}
-	m.applyTheme(definition)
+	m.restyle()
 	if !m.colorLocked && m.preferredColor > colorprofile.ASCII {
 		profile := m.preferredColor
 		return m, func() tea.Msg {
@@ -47,9 +46,4 @@ func (m Model) selectTUITheme(theme string) (Model, tea.Cmd) {
 		}
 	}
 	return m, nil
-}
-
-func (m *Model) applyTheme(theme resolvedTheme) {
-	m.styles = newStyleSet(theme.palette, theme.paintBackground)
-	m.loadingSpinner.Style = m.styles.accent
 }
