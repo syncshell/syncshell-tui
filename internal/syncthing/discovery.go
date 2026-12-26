@@ -209,7 +209,11 @@ func normalizeEndpoint(value string, tlsEnabled bool) (normalizedEndpoint, error
 			"Syncthing GUI address is missing", nil)
 	}
 	if filepath.IsAbs(address) {
-		return normalizedEndpoint{url: "unix://" + address, socket: address, local: true}, nil
+		scheme := "unix"
+		if tlsEnabled {
+			scheme = "unixs"
+		}
+		return normalizedEndpoint{url: scheme + "://" + address, socket: address, local: true}, nil
 	}
 	if strings.Contains(address, "://") {
 		return normalizeURL(address)

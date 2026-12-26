@@ -97,6 +97,8 @@ func TestNormalizeEndpoint(t *testing.T) {
 			"https://example.test:443/syncthing", "", false},
 		{"Unix path", "/run/user/1000/syncthing.sock", false,
 			"unix:///run/user/1000/syncthing.sock", "/run/user/1000/syncthing.sock", true},
+		{"Unix socket with TLS", "/run/user/1000/syncthing.sock", true,
+			"unixs:///run/user/1000/syncthing.sock", "/run/user/1000/syncthing.sock", true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
