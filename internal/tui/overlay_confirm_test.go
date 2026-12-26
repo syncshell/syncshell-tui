@@ -138,3 +138,32 @@ func TestConfirmedActionWritesWhatItAsked(t *testing.T) {
 		}
 	}
 }
+
+// Changed access data end the link, and nothing is read after that. A restart
+// then waited for a new start that nobody could see, and refused every other
+// change with it.
+func TestRestartWithoutALinkDoesNotWait(t *testing.T) {
+	t.Parallel()
+	saved := func(m Model) Model { // the settings are saved, with a new password
+		m.task = &editorState{requestID: 1, saving: true}
+		return sendAll(m, editorSavedMsg{generation: m.generation, requestID: 1, reconnect: true})
+	}
+	restart := func(m Model) Model {
+		m, command := m.askConfirmation(actionRestart).updateKey(keyPress('y'))
+		if command == nil {
+			t.Fatal("the restart was not sent")
+		}
+		return sendAll(m, command())
+	}
+	for name, m := range map[string]Model{
+		"restart after the change":  restart(saved(slotModel())),
+		"restart before the change": saved(restart(slotModel())),
+	} {
+		if m.restart != nil || m.operation != "" || m.programStatus().msg == "Restarting Syncthing" {
+			t.Errorf("%s: waits for %q, tab %+v", name, m.operation, m.programStatus())
+		}
+		if m.err != nil || m.feedback.text == "" {
+			t.Errorf("%s: says %q, error %v", name, m.feedback.text, m.err)
+		}
+	}
+}

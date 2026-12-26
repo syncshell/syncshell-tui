@@ -367,7 +367,7 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	m.feedback = footerNote{text: "Configuration saved", role: roleSuccess}
 	if msg.reconnect {
 		m.feedback = footerNote{text: "Connection settings saved; update any credential file and restart the TUI", role: roleWarning}
-		m.operation = "" // the new generation drops its result
+		m.operation, m.restart = "", nil // nothing is read any more that could end them
 		m.link = linkReconnect
 		m.generation++
 		return m, nil

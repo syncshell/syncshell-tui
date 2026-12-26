@@ -74,6 +74,9 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 		m.generation++
 		return m, nil
 	case actionRestart:
+		if m.link.ended() {
+			break // nothing is read any more, so no new start would be seen
+		}
 		m.restart = &restartWait{
 			start:    m.snapshot.System.StartTime,
 			deadline: time.Now().Add(restartWaitLimit),
