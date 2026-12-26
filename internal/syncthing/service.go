@@ -72,7 +72,7 @@ func (c *Client) patchNotificationOptions(
 		patch = make(map[string]any)
 	}
 	patch["unackedNotificationIDs"] = remaining
-	return c.patch(ctx, "config/options", patch, nil)
+	return c.patch(ctx, "config/options", patch)
 }
 
 // EnableWatchers enables native watching and acknowledges the watcher notice.
@@ -89,7 +89,7 @@ func (c *Client) EnableWatchers(ctx context.Context, folders []Folder) BulkFailu
 			return c.patch(ctx, "config/folders/"+url.PathEscape(folder.ID), map[string]any{
 				"fsWatcherEnabled": true,
 				"rescanIntervalS":  interval,
-			}, nil)
+			})
 		})
 	if len(failures) == 0 {
 		if err := c.AcknowledgeNotification(ctx, "fsWatcherNotification"); err != nil {
@@ -190,5 +190,5 @@ func (c *Client) SetUsageReporting(ctx context.Context, version int, accepted bo
 	return c.patch(ctx, "config/options", map[string]int{
 		"urAccepted": acceptedVersion,
 		"urSeen":     version,
-	}, nil)
+	})
 }

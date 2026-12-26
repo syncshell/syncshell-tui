@@ -81,9 +81,9 @@ func Discover(ctx context.Context, options DiscoveryOptions) (Target, error) {
 		return targetFromExplicit(options)
 	}
 
-	paths := existingConfigPaths(candidateConfigPaths(options))
+	paths := existingConfigPaths(candidateConfigPaths())
 	if len(paths) != 1 {
-		if reported, err := syncthingConfigPath(ctx, options); err == nil && regularFile(reported) {
+		if reported, err := syncthingConfigPath(ctx); err == nil && regularFile(reported) {
 			paths = []string{reported}
 		}
 	}
@@ -306,7 +306,7 @@ func validCredential(value string) bool {
 	return value != "" && !strings.ContainsAny(value, "\r\n\x00")
 }
 
-func candidateConfigPaths(options DiscoveryOptions) []string {
+func candidateConfigPaths() []string {
 	home, _ := os.UserHomeDir()
 	stateHome := os.Getenv("XDG_STATE_HOME")
 	paths := []string{
@@ -376,7 +376,7 @@ func regularFile(filePath string) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-func syncthingConfigPath(ctx context.Context, options DiscoveryOptions) (string, error) {
+func syncthingConfigPath(ctx context.Context) (string, error) {
 	binary, err := exec.LookPath("syncthing")
 	if err != nil {
 		return "", err

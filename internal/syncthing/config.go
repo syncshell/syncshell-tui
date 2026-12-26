@@ -48,7 +48,7 @@ func (c *Client) changeConfig(ctx context.Context, change func(map[string]json.R
 	if err != nil {
 		return err
 	}
-	return c.rawRequest(ctx, http.MethodPut, "config", nil, document, nil)
+	return c.rawRequest(ctx, http.MethodPut, "config", document)
 }
 
 // setIgnoredDevice drops a device from the ignored ones and adds entry, if any.
@@ -78,7 +78,7 @@ func (c *Client) PatchResource(
 	if err != nil {
 		return err
 	}
-	return c.patch(ctx, path, fields, nil)
+	return c.patch(ctx, path, fields)
 }
 
 // Resource reads one complete folder or device configuration document.
@@ -108,7 +108,7 @@ func (c *Client) AddResource(ctx context.Context, kind ResourceKind, document js
 	if err != nil {
 		return err
 	}
-	return c.rawRequest(ctx, http.MethodPost, path, nil, document, nil)
+	return c.rawRequest(ctx, http.MethodPost, path, document)
 }
 
 // ReplaceResource replaces one complete folder or device document.
@@ -122,7 +122,7 @@ func (c *Client) ReplaceResource(
 	if err != nil {
 		return err
 	}
-	return c.rawRequest(ctx, http.MethodPut, path, nil, document, nil)
+	return c.rawRequest(ctx, http.MethodPut, path, document)
 }
 
 // DeleteResource removes one folder or remote device configuration.
@@ -153,7 +153,7 @@ func (c *Client) ReplaceSection(
 	if !validSection(section) {
 		return failure("configuration section is invalid", nil)
 	}
-	return c.rawRequest(ctx, http.MethodPut, "config/"+string(section), nil, document, nil)
+	return c.rawRequest(ctx, http.MethodPut, "config/"+string(section), document)
 }
 
 // PatchSection writes only the given fields of options or gui, so a field
@@ -166,7 +166,7 @@ func (c *Client) PatchSection(
 	if section != SectionOptions && section != SectionGUI {
 		return failure("only options and gui take partial writes", nil)
 	}
-	return c.patch(ctx, "config/"+string(section), fields, nil)
+	return c.patch(ctx, "config/"+string(section), fields)
 }
 
 // IgnorePatterns reads one folder's ignore file.
@@ -311,7 +311,7 @@ func (c *Client) patchField(
 	if err != nil {
 		return err
 	}
-	return c.patch(ctx, path, map[string]any{field: updated}, nil)
+	return c.patch(ctx, path, map[string]any{field: updated})
 }
 
 // withoutEntry removes the JSON objects whose key field equals value.

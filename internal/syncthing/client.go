@@ -228,13 +228,13 @@ func runBounded(count, limit int, work func(index int)) {
 // SetFolderPaused changes only one folder's paused field.
 func (c *Client) SetFolderPaused(ctx context.Context, folderID string, paused bool) error {
 	return c.patch(ctx, "config/folders/"+url.PathEscape(folderID),
-		map[string]bool{"paused": paused}, nil)
+		map[string]bool{"paused": paused})
 }
 
 // SetDevicePaused changes only one peer's paused field.
 func (c *Client) SetDevicePaused(ctx context.Context, deviceID string, paused bool) error {
 	return c.patch(ctx, "config/devices/"+url.PathEscape(deviceID),
-		map[string]bool{"paused": paused}, nil)
+		map[string]bool{"paused": paused})
 }
 
 // Scan requests a folder scan. An empty folderID scans all folders.
@@ -296,8 +296,8 @@ func (c *Client) post(
 	return c.jsonRequest(ctx, http.MethodPost, path, query, value, destination)
 }
 
-func (c *Client) patch(ctx context.Context, path string, value any, destination any) error {
-	return c.jsonRequest(ctx, http.MethodPatch, path, nil, value, destination)
+func (c *Client) patch(ctx context.Context, path string, value any) error {
+	return c.jsonRequest(ctx, http.MethodPatch, path, nil, value, nil)
 }
 
 func (c *Client) jsonRequest(
@@ -395,18 +395,12 @@ func (c *Client) responseError(response *http.Response) error {
 	return &Error{Message: message, Status: response.StatusCode}
 }
 
-func (c *Client) rawRequest(
-	ctx context.Context,
-	method string,
-	path string,
-	query url.Values,
-	body []byte,
-	destination any,
-) error {
+// rawRequest writes a configuration document as it is.
+func (c *Client) rawRequest(ctx context.Context, method, path string, body []byte) error {
 	if !json.Valid(body) {
 		return failure("configuration JSON is invalid", nil)
 	}
-	return c.request(ctx, method, path, query, body, destination)
+	return c.request(ctx, method, path, nil, body, nil)
 }
 
 func (c *Client) newRequest(
