@@ -39,7 +39,7 @@ func (c *Client) changeConfig(ctx context.Context, change func(map[string]json.R
 		return err
 	}
 	if config == nil {
-		return failure("config", "Syncthing configuration is invalid", nil)
+		return failure("Syncthing configuration is invalid", nil)
 	}
 	if err := change(config); err != nil {
 		return err
@@ -95,7 +95,7 @@ func (c *Client) Resource(ctx context.Context, kind ResourceKind, id string) (js
 // DefaultResource reads the daemon-provided default for a folder or device.
 func (c *Client) DefaultResource(ctx context.Context, kind ResourceKind) (json.RawMessage, error) {
 	if kind != ResourceFolder && kind != ResourceDevice {
-		return nil, failure("default", "resource kind is invalid", nil)
+		return nil, failure("resource kind is invalid", nil)
 	}
 	var document json.RawMessage
 	err := c.get(ctx, "config/defaults/"+string(kind), nil, &document)
@@ -137,7 +137,7 @@ func (c *Client) DeleteResource(ctx context.Context, kind ResourceKind, id strin
 // Section reads one independently writable configuration section.
 func (c *Client) Section(ctx context.Context, section ConfigSection) (json.RawMessage, error) {
 	if !validSection(section) {
-		return nil, failure("section", "configuration section is invalid", nil)
+		return nil, failure("configuration section is invalid", nil)
 	}
 	var document json.RawMessage
 	err := c.get(ctx, "config/"+string(section), nil, &document)
@@ -151,7 +151,7 @@ func (c *Client) ReplaceSection(
 	document json.RawMessage,
 ) error {
 	if !validSection(section) {
-		return failure("section", "configuration section is invalid", nil)
+		return failure("configuration section is invalid", nil)
 	}
 	return c.rawRequest(ctx, http.MethodPut, "config/"+string(section), nil, document, nil)
 }
@@ -164,7 +164,7 @@ func (c *Client) PatchSection(
 	fields map[string]json.RawMessage,
 ) error {
 	if section != SectionOptions && section != SectionGUI {
-		return failure("section", "only options and gui take partial writes", nil)
+		return failure("only options and gui take partial writes", nil)
 	}
 	return c.patch(ctx, "config/"+string(section), fields, nil)
 }
@@ -225,13 +225,13 @@ func resourceCollectionPath(kind ResourceKind) (string, error) {
 	case ResourceDevice:
 		return "config/devices", nil
 	default:
-		return "", failure("resource", "resource kind is invalid", nil)
+		return "", failure("resource kind is invalid", nil)
 	}
 }
 
 func resourcePath(kind ResourceKind, id string) (string, error) {
 	if strings.TrimSpace(id) == "" {
-		return "", failure("resource", "resource identity is missing", nil)
+		return "", failure("resource identity is missing", nil)
 	}
 	collection, err := resourceCollectionPath(kind)
 	if err != nil {
@@ -264,7 +264,7 @@ func (c *Client) SetResourcesPaused(
 		case ResourceDevice:
 			return c.SetDevicePaused(ctx, id, paused)
 		default:
-			return failure("pause", "resource kind is invalid", nil)
+			return failure("resource kind is invalid", nil)
 		}
 	})
 }
@@ -291,7 +291,6 @@ func (c *Client) patchField(
 	ctx context.Context,
 	kind ResourceKind,
 	id string,
-	op string,
 	field string,
 	change func(current []any) ([]any, bool),
 ) error {
@@ -301,7 +300,7 @@ func (c *Client) patchField(
 	}
 	var document map[string]any
 	if err := json.Unmarshal(current, &document); err != nil {
-		return failure(op, string(kind)+" response is invalid", err)
+		return failure(string(kind)+" response is invalid", err)
 	}
 	entries, _ := document[field].([]any)
 	updated, ok := change(entries)
@@ -354,7 +353,7 @@ func (c *Client) UnignoreDevice(ctx context.Context, deviceID string) error {
 
 // UnignoreFolder removes one offered folder from a peer's ignore set.
 func (c *Client) UnignoreFolder(ctx context.Context, deviceID, folderID string) error {
-	return c.patchField(ctx, ResourceDevice, deviceID, "unignore folder", "ignoredFolders",
+	return c.patchField(ctx, ResourceDevice, deviceID, "ignoredFolders",
 		func(ignored []any) ([]any, bool) {
 			return withoutEntry(ignored, "id", folderID), true
 		})

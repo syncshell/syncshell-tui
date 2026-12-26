@@ -72,7 +72,7 @@ func NewClient(target Target) (*Client, error) {
 	aloneTransport.MaxConnsPerHost, aloneTransport.DisableKeepAlives = 0, true
 	origin, err := url.Parse(base)
 	if err != nil {
-		return nil, failure("client", "Syncthing endpoint is invalid", err)
+		return nil, failure("Syncthing endpoint is invalid", err)
 	}
 	return &Client{
 		target: target,
@@ -152,15 +152,15 @@ func targetTLSConfig(target Target) (*tls.Config, error) {
 func pinnedTLSConfig(path string) (*tls.Config, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return nil, failure("tls", "could not read TLS certificate", err)
+		return nil, failure("could not read TLS certificate", err)
 	}
 	block, _ := pem.Decode(contents)
 	if block == nil || block.Type != "CERTIFICATE" {
-		return nil, failure("tls", "TLS certificate is invalid", nil)
+		return nil, failure("TLS certificate is invalid", nil)
 	}
 	certificate, err := x509.ParseCertificate(block.Bytes)
 	if err != nil {
-		return nil, failure("tls", "TLS certificate is invalid", err)
+		return nil, failure("TLS certificate is invalid", err)
 	}
 	expected := sha256.Sum256(certificate.Raw)
 	return &tls.Config{
@@ -313,7 +313,7 @@ func (c *Client) jsonRequest(
 	if value != nil {
 		body, err = json.Marshal(value)
 		if err != nil {
-			return failure("request", "could not encode Syncthing request", err)
+			return failure("could not encode Syncthing request", err)
 		}
 	}
 	return c.request(ctx, method, path, query, body, destination)
@@ -346,14 +346,14 @@ func (c *Client) doRequest(request *http.Request, destination any) error {
 	defer cancel()
 	response, err := client.Do(request)
 	if err != nil {
-		return classifyNetwork("request", err)
+		return classifyNetwork(err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
-		return failure("request", "Syncthing authorization failed", nil)
+		return failure("Syncthing authorization failed", nil)
 	}
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return c.responseError("request", response)
+		return c.responseError(response)
 	}
 	if destination == nil || response.StatusCode == http.StatusNoContent {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, maxResponseBytes))
@@ -362,18 +362,18 @@ func (c *Client) doRequest(request *http.Request, destination any) error {
 	limited := io.LimitReader(response.Body, maxResponseBytes+1)
 	contents, err := io.ReadAll(limited)
 	if err != nil {
-		return classifyNetwork("response", err)
+		return classifyNetwork(err)
 	}
 	if len(contents) > maxResponseBytes {
-		return failure("response", "Syncthing response is too large", nil)
+		return failure("Syncthing response is too large", nil)
 	}
 	if err := json.Unmarshal(contents, destination); err != nil {
-		return failure("response", "Syncthing response is invalid", err)
+		return failure("Syncthing response is invalid", err)
 	}
 	return nil
 }
 
-func (c *Client) responseError(op string, response *http.Response) error {
+func (c *Client) responseError(response *http.Response) error {
 	contents, _ := io.ReadAll(io.LimitReader(response.Body, 4097))
 	detail := strings.TrimSpace(string(contents))
 	if len(detail) > 4096 {
@@ -392,7 +392,7 @@ func (c *Client) responseError(op string, response *http.Response) error {
 	if detail != "" {
 		message += ": " + detail
 	}
-	return &Error{Op: op, Message: message, Status: response.StatusCode}
+	return &Error{Message: message, Status: response.StatusCode}
 }
 
 func (c *Client) rawRequest(
@@ -404,7 +404,7 @@ func (c *Client) rawRequest(
 	destination any,
 ) error {
 	if !json.Valid(body) {
-		return failure("request", "configuration JSON is invalid", nil)
+		return failure("configuration JSON is invalid", nil)
 	}
 	return c.request(ctx, method, path, query, body, destination)
 }
@@ -431,7 +431,7 @@ func (c *Client) newRequestURL(
 ) (*http.Request, error) {
 	request, err := http.NewRequestWithContext(ctx, method, requestURL, bytes.NewReader(body))
 	if err != nil {
-		return nil, failure("request", "could not create Syncthing request", err)
+		return nil, failure("could not create Syncthing request", err)
 	}
 	request.Header.Set("Accept", "application/json")
 	if body != nil {

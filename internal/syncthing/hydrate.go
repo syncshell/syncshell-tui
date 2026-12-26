@@ -43,11 +43,10 @@ func (c *Client) HydrateBase(ctx context.Context, eventTypes []string) (Snapshot
 		return Snapshot{}, err
 	}
 	if strings.TrimSpace(snapshot.System.MyID) == "" {
-		return Snapshot{}, failure("hydrate", "Syncthing identity is missing", nil)
+		return Snapshot{}, failure("Syncthing identity is missing", nil)
 	}
 	if expected := c.target.ExpectedDeviceID; expected != "" && snapshot.System.MyID != expected {
-		return Snapshot{}, failure("hydrate",
-			"Syncthing identity does not match the selected target", nil)
+		return Snapshot{}, failure("Syncthing identity does not match the selected target", nil)
 	}
 	return snapshot, nil
 }

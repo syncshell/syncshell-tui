@@ -58,7 +58,7 @@ func (c *Client) patchNotificationOptions(
 	}
 	var options map[string]any
 	if err := json.Unmarshal(document, &options); err != nil {
-		return failure("notification", "options response is invalid", err)
+		return failure("options response is invalid", err)
 	}
 	values, _ := options["unackedNotificationIDs"].([]any)
 	remaining := make([]string, 0, len(values))
@@ -109,7 +109,7 @@ func (c *Client) IgnorePending(
 	label string,
 ) error {
 	if folderID != "" {
-		err := c.patchField(ctx, ResourceDevice, deviceID, "ignore folder", "ignoredFolders",
+		err := c.patchField(ctx, ResourceDevice, deviceID, "ignoredFolders",
 			func(ignored []any) ([]any, bool) {
 				return append(withoutEntry(ignored, "id", folderID),
 					map[string]any{"id": folderID, "label": label, "time": time.Now().UTC()}), true
@@ -136,7 +136,7 @@ func (c *Client) ShareFolder(
 	folderID string,
 	deviceID string,
 ) error {
-	return c.patchField(ctx, ResourceFolder, folderID, "share folder", "devices",
+	return c.patchField(ctx, ResourceFolder, folderID, "devices",
 		func(devices []any) ([]any, bool) {
 			for _, value := range devices {
 				entry, _ := value.(map[string]any)
@@ -179,7 +179,7 @@ func (c *Client) SetUsageReporting(ctx context.Context, version int, accepted bo
 		URAccepted int `json:"urAccepted"`
 	}
 	if err := json.Unmarshal(document, &options); err != nil {
-		return failure("usage reporting", "options response is invalid", err)
+		return failure("options response is invalid", err)
 	}
 	acceptedVersion := options.URAccepted
 	if accepted {

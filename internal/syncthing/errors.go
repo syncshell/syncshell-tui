@@ -16,7 +16,6 @@ var errPinnedCertificate = errors.New("pinned certificate rejected")
 
 // Error is a safe user-facing Syncthing failure.
 type Error struct {
-	Op      string
 	Message string
 	Status  int
 	Err     error
@@ -32,42 +31,39 @@ func (e *Error) Error() string {
 	if e.Message != "" {
 		return e.Message
 	}
-	if e.Op != "" {
-		return e.Op + " failed"
-	}
 	return "Syncthing request failed"
 }
 
 // Unwrap exposes the internal cause to code, not formatted diagnostics.
 func (e *Error) Unwrap() error { return e.Err }
 
-func failure(op, message string, err error) error {
-	return &Error{Op: op, Message: message, Err: err}
+func failure(message string, err error) error {
+	return &Error{Message: message, Err: err}
 }
 
-func classifyNetwork(op string, err error) error {
+func classifyNetwork(err error) error {
 	if errors.Is(err, context.Canceled) {
-		return failure(op, "request canceled", err)
+		return failure("request canceled", err)
 	}
 	if isTLSFailure(err) {
-		return failure(op, "Syncthing TLS verification failed", err)
+		return failure("Syncthing TLS verification failed", err)
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return failure(op, "request timed out", err)
+		return failure("request timed out", err)
 	}
 	var netError net.Error
 	if errors.As(err, &netError) && netError.Timeout() {
-		return failure(op, "request timed out", err)
+		return failure("request timed out", err)
 	}
 	var dnsError *net.DNSError
 	if errors.As(err, &dnsError) {
-		return failure(op, "target name could not be resolved", err)
+		return failure("target name could not be resolved", err)
 	}
 	var urlError *url.Error
 	if errors.As(err, &urlError) {
-		return classifyNetwork(op, urlError.Err)
+		return classifyNetwork(urlError.Err)
 	}
-	return failure(op, "could not connect to Syncthing", err)
+	return failure("could not connect to Syncthing", err)
 }
 
 func isTLSFailure(err error) bool {
