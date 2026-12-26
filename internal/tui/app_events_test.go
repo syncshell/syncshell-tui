@@ -120,3 +120,33 @@ func TestEventGapHydrationConvergesWithoutRedirectingSelection(t *testing.T) {
 		t.Fatalf("reconciled state = link:%d selection:%q", model.link, model.folderID)
 	}
 }
+
+// A folder type changed elsewhere showed up to two seconds late, and the menu
+// offered what belonged to the old type.
+func TestSavedConfigurationShowsAtOnce(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.folderID = "gone"
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Type: "sendreceive"}, {ID: "gone"}}
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE", Name: "old"}}
+	before := m
+	saved := `{"folders":[{"id":"new"},{"id":"docs","type":"receiveonly"}],"devices":[{"deviceID":"REMOTE","name":"laptop"},{"deviceID":"LOCAL"}]}`
+	if !m.applyEvents([]syncthing.Event{{Type: "ConfigSaved", Data: json.RawMessage(saved)}}) {
+		t.Error("no reload after the configuration was saved")
+	}
+	folders, devices := m.snapshot.Config.Folders, m.snapshot.Config.Devices
+	if len(folders) != 1 || folders[0].ID != "docs" || folders[0].Type != "receiveonly" || m.folderID != "docs" {
+		t.Errorf("folders %+v, selected %q", folders, m.folderID)
+	}
+	if len(devices) != 2 || devices[1].Name != "laptop" {
+		t.Errorf("devices %+v", devices)
+	}
+	if before.snapshot.Config.Folders[0].Type != "sendreceive" {
+		t.Error("the list of an older model changed")
+	}
+	for _, data := range []string{"", "{}", "null", `{"version":37}`} {
+		if m.applyEvents([]syncthing.Event{{Type: "ConfigSaved", Data: json.RawMessage(data)}}); len(m.snapshot.Config.Folders) != 1 {
+			t.Fatalf("an event with %q emptied the list", data)
+		}
+	}
+}

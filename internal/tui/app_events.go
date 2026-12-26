@@ -100,6 +100,12 @@ type transferProgress struct {
 func (m *Model) applyEvents(events []syncthing.Event) (reload bool) {
 	for _, event := range events {
 		switch event.Type {
+		case "ConfigSaved":
+			var config syncthing.Config
+			if json.Unmarshal(event.Data, &config) == nil {
+				m.applyConfig(config)
+			}
+			reload = true // for new items and what depends on the settings
 		case "DownloadProgress":
 			var progress map[string]map[string]transferProgress
 			if json.Unmarshal(event.Data, &progress) == nil {
@@ -147,4 +153,30 @@ func (m *Model) applyEvents(events []syncthing.Event) (reload bool) {
 		}
 	}
 	return reload
+}
+
+// applyConfig shows changed settings of known folders and devices at once; the
+// reload that follows can take two seconds. New ones wait for it, as their
+// state is not known yet.
+func (m *Model) applyConfig(config syncthing.Config) {
+	if len(config.Devices) == 0 {
+		return // not a whole configuration, which always has the own device
+	}
+	m.snapshot.Config.Folders = updatedItems(m.snapshot.Config.Folders, config.Folders, folderIdentity)
+	m.snapshot.Config.Devices = updatedItems(m.snapshot.Config.Devices, config.Devices, deviceIdentity)
+	m.keepSelections()
+}
+
+func updatedItems[T any](known, saved []T, identity func(T) string) []T {
+	byID := make(map[string]T, len(saved))
+	for _, item := range saved {
+		byID[identity(item)] = item
+	}
+	updated := make([]T, 0, len(known))
+	for _, item := range known {
+		if current, exists := byID[identity(item)]; exists {
+			updated = append(updated, current)
+		}
+	}
+	return updated
 }
