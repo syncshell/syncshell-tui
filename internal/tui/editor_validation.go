@@ -35,7 +35,7 @@ func (m Model) validateEditorFields(editor editorState, document json.RawMessage
 	}
 	if editor.fullConfig() {
 		options, _ := object["options"].(map[string]any)
-		if err := validateOptions(options); err != nil {
+		if err := nonNegative(options, "maxRecvKbps", "maxSendKbps", "minHomeDiskFree.value"); err != nil {
 			return err
 		}
 		gui, _ := object["gui"].(map[string]any)
@@ -50,12 +50,12 @@ func (m Model) validateEditorFields(editor editorState, document json.RawMessage
 	return nil
 }
 
-func validateOptions(options map[string]any) error {
-	for _, path := range [][]string{
-		{"maxRecvKbps"}, {"maxSendKbps"}, {"minHomeDiskFree", "value"},
-	} {
-		if value, ok := numberAt(options, path...); ok && value < 0 {
-			return fmt.Errorf("%s must be non-negative", strings.Join(path, "."))
+// nonNegative refuses a negative number at any of the dotted paths.
+func nonNegative(document map[string]any, paths ...string) error {
+	for _, path := range paths {
+		value, _ := valueAtPath(document, path)
+		if number, ok := value.(float64); ok && number < 0 {
+			return fmt.Errorf("%s must be non-negative", path)
 		}
 	}
 	return nil
@@ -88,14 +88,9 @@ func (m Model) validateFolderFields(editor editorState, folder map[string]any) e
 			}
 		}
 	}
-	for _, path := range [][]string{
-		{"rescanIntervalS"}, {"minDiskFree", "value"},
-		{"xattrFilter", "maxSingleEntrySize"}, {"xattrFilter", "maxTotalSize"},
-		{"versioning", "cleanupIntervalS"},
-	} {
-		if value, ok := numberAt(folder, path...); ok && value < 0 {
-			return fmt.Errorf("%s must be non-negative", strings.Join(path, "."))
-		}
+	if err := nonNegative(folder, "rescanIntervalS", "minDiskFree.value", "xattrFilter.maxSingleEntrySize",
+		"xattrFilter.maxTotalSize", "versioning.cleanupIntervalS"); err != nil {
+		return err
 	}
 	if err := validateVersioning(folder); err != nil {
 		return err
@@ -123,12 +118,7 @@ func (m Model) validateDeviceFields(editor editorState, device map[string]any) e
 			}
 		}
 	}
-	for _, key := range []string{"maxRecvKbps", "maxSendKbps", "numConnections"} {
-		if value, ok := numberAt(device, key); ok && value < 0 {
-			return fmt.Errorf("%s must be non-negative", key)
-		}
-	}
-	return nil
+	return nonNegative(device, "maxRecvKbps", "maxSendKbps", "numConnections")
 }
 
 func (m Model) validateDeviceConfigSharing(
@@ -310,20 +300,4 @@ func fullPath(value string) bool {
 func textField(object map[string]any, key string) string {
 	value, _ := object[key].(string)
 	return strings.TrimSpace(value)
-}
-
-func numberAt(object map[string]any, path ...string) (float64, bool) {
-	var current any = object
-	for _, key := range path {
-		mapping, ok := current.(map[string]any)
-		if !ok {
-			return 0, false
-		}
-		current, ok = mapping[key]
-		if !ok {
-			return 0, false
-		}
-	}
-	value, ok := current.(float64)
-	return value, ok
 }

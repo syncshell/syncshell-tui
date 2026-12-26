@@ -10,14 +10,8 @@ import (
 )
 
 type transferProgress struct {
-	BytesTotal          int64 `json:"bytesTotal"`
-	BytesDone           int64 `json:"bytesDone"`
-	Reused              int64 `json:"reused"`
-	CopiedFromOrigin    int64 `json:"copiedFromOrigin"`
-	CopiedFromElsewhere int64 `json:"copiedFromElsewhere"`
-	Pulled              int64 `json:"pulled"`
-	Pulling             int64 `json:"pulling"`
-	Total               int64 `json:"total"`
+	BytesTotal int64 `json:"bytesTotal"`
+	BytesDone  int64 `json:"bytesDone"`
 }
 
 // applyEvents patches the snapshot from event payloads that carry complete

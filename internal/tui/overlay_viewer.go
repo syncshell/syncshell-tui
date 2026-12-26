@@ -147,9 +147,7 @@ func (m Model) updateViewerKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		return m, nil
 	case "r":
 		if !m.viewer().loading {
-			m.viewer().loading = true
-			m.viewer().requestID++
-			return m, m.loadViewerCmd()
+			return m.reloadViewer()
 		}
 		return m, nil
 	case "left", "h":
