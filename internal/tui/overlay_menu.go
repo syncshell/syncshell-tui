@@ -190,21 +190,21 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionSettings:
 		return m.openSettingsEditor("General")
 	case actionAdvancedSettings:
-		return m.openAdvancedEditor()
+		return m.openEditor(editorState{title: "Advanced Configuration", advanced: true})
 	case actionEditFolder:
 		if folder, ok := m.selectedFolder(); ok {
-			return m.openResourceEditor(syncthing.ResourceFolder, folder.ID, false)
+			return m.openResourceEditor(syncthing.ResourceFolder, folder.ID)
 		}
 	case actionAddFolder:
-		return m.openResourceEditor(syncthing.ResourceFolder, "", true)
+		return m.openNewResourceEditor(syncthing.ResourceFolder, nil)
 	case actionEditDevice:
 		if device, ok := m.selectedDevice(); ok {
-			return m.openResourceEditor(syncthing.ResourceDevice, device.DeviceID, false)
+			return m.openResourceEditor(syncthing.ResourceDevice, device.DeviceID)
 		}
 	case actionAddDevice:
-		return m.openResourceEditor(syncthing.ResourceDevice, "", true)
+		return m.openNewResourceEditor(syncthing.ResourceDevice, nil)
 	case actionEditFolderSharing:
-		updated, command := m.openResourceEditor(syncthing.ResourceFolder, entry.target, false)
+		updated, command := m.openResourceEditor(syncthing.ResourceFolder, entry.target)
 		updated.editor().initialTab = "Sharing"
 		return updated, command
 	case actionSettingsLDAP:
@@ -217,7 +217,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.openSectionEditor(syncthing.SectionDefaultIgnores)
 	case actionIgnores:
 		if folder, ok := m.selectedFolder(); ok {
-			return m.openIgnoreEditor(folder.ID)
+			return m.openEditor(editorState{title: "Edit ignore patterns", ignoreFolderID: folder.ID})
 		}
 
 	case actionNeededItems:

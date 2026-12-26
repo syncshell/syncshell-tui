@@ -143,8 +143,7 @@ func (m Model) updateViewer(msg viewerMsg) (Model, tea.Cmd) {
 func (m Model) updateViewerKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
 	case "esc":
-		m.closeViewContext()
-		m.task = nil
+		m.closeOverlay()
 		return m, nil
 	case "r":
 		if !m.viewer().loading {

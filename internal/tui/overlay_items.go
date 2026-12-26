@@ -119,8 +119,7 @@ func (m Model) updateItems(msg itemsMsg) (Model, tea.Cmd) {
 func (m Model) updateItemsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
 	case "esc":
-		m.closeViewContext()
-		m.task = nil
+		m.closeOverlay()
 	case "up", "k":
 		m.items().selected = wrapIndex(m.items().selected-1, len(m.items().items))
 	case "down", "j":

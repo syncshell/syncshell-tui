@@ -324,8 +324,7 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	}
 	m.editor().saving = false
 	if partial := (*savedPartly)(nil); errors.As(msg.err, &partial) {
-		m.closeViewContext()
-		m.task = nil
+		m.closeOverlay()
 		m.err = msg.err
 		return m.startHydration()
 	}
@@ -334,8 +333,7 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	kind := m.editor().resourceKind
-	m.closeViewContext()
-	m.task = nil
+	m.closeOverlay()
 	switch kind {
 	case syncthing.ResourceFolder:
 		m.folderID = msg.identity

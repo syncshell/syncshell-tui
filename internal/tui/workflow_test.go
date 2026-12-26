@@ -98,7 +98,7 @@ func TestResourceEditorPreservesUnknownFields(t *testing.T) {
 	}}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceFolder, "folder", false)
+	model, command := model.openResourceEditor(syncthing.ResourceFolder, "folder")
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 	setFormField(t, model.editor().form, "label", "New")
 	model, command = model.saveEditor()
@@ -222,7 +222,7 @@ func openDeviceSharing(t *testing.T, client *fakeClient) Model {
 	t.Helper()
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE", false)
+	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE")
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 	share := findFolderMembership(t, model.editor().form, "docs")
 	share.boolValue = true

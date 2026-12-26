@@ -453,7 +453,7 @@ func TestEditorRefusesConcurrentExternalChange(t *testing.T) {
 	client := &fakeClient{resource: json.RawMessage(`{"id":"alpha","label":"Original","path":"/data"}`)}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model, load := model.openResourceEditor(syncthing.ResourceFolder, "alpha", false)
+	model, load := model.openResourceEditor(syncthing.ResourceFolder, "alpha")
 	loaded := load().(editorLoadedMsg)
 	model, _ = model.updateEditorLoaded(loaded)
 	setFormField(t, model.editor().form, "label", "Mine")
@@ -536,7 +536,7 @@ func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 	model := New(context.Background(), client, Options{})
 	model.loading = false
 	model.link = linkOnline
-	model.task = newEditor("Edit")
+	model.task = &editorState{title: "Edit", loading: true, requestID: 1}
 	model.editor().loading = false
 	model.editor().ignoreFolderID = "folder"
 	form, err := newDocumentForm(*model.editor(), json.RawMessage(`{"ignore":[]}`), formContext{})

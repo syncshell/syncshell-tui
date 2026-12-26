@@ -46,21 +46,30 @@ type editorState struct {
 	defaultPath string
 }
 
-func (m Model) openSettingsEditor(tab string) (Model, tea.Cmd) {
+// openEditor shows an editor and starts to read its document.
+func (m Model) openEditor(editor editorState) (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.task = newEditor("Settings")
-	m.editor().settings = true
-	m.editor().initialTab = tab
-	m.resizeEditor()
+	editor.loading, editor.requestID = true, 1
+	m.task = &editor
 	return m, m.loadEditorCmd()
 }
 
-func (m Model) openAdvancedEditor() (Model, tea.Cmd) {
-	m.beginViewContext()
-	m.task = newEditor("Advanced Configuration")
-	m.editor().advanced = true
-	m.resizeEditor()
-	return m, m.loadEditorCmd()
+func (m Model) openSettingsEditor(tab string) (Model, tea.Cmd) {
+	return m.openEditor(editorState{title: "Settings", settings: true, initialTab: tab})
+}
+
+func (m Model) openSectionEditor(section syncthing.ConfigSection) (Model, tea.Cmd) {
+	return m.openEditor(editorState{title: "Edit " + strings.ReplaceAll(string(section), "/", " "), section: section})
+}
+
+func (m Model) openResourceEditor(kind syncthing.ResourceKind, id string) (Model, tea.Cmd) {
+	return m.openEditor(editorState{title: "Edit " + string(kind), resourceKind: kind, id: id})
+}
+
+// openNewResourceEditor adds a folder or device; prefill is what an offer
+// already says of it.
+func (m Model) openNewResourceEditor(kind syncthing.ResourceKind, prefill map[string]any) (Model, tea.Cmd) {
+	return m.openEditor(editorState{title: "Add " + string(kind), resourceKind: kind, add: true, prefill: prefill})
 }
 
 func (e editorState) fullConfig() bool {
@@ -90,29 +99,6 @@ func (e editorState) target() editorTarget {
 	}
 }
 
-func (m Model) openIgnoreEditor(folderID string) (Model, tea.Cmd) {
-	m.beginViewContext()
-	m.task = newEditor("Edit ignore patterns")
-	m.editor().ignoreFolderID = folderID
-	m.resizeEditor()
-	return m, m.loadEditorCmd()
-}
-
-func (m Model) openShareEditor(folderID, deviceID string) (Model, tea.Cmd) {
-	updated, command := m.openResourceEditor(syncthing.ResourceFolder, folderID, false)
-	updated.editor().shareDeviceID = deviceID
-	return updated, command
-}
-
-func (m Model) openPrefilledResourceEditor(
-	kind syncthing.ResourceKind,
-	prefill map[string]any,
-) (Model, tea.Cmd) {
-	updated, command := m.openResourceEditor(kind, "", true)
-	updated.editor().prefill = prefill
-	return updated, command
-}
-
 type editorLoadedMsg struct {
 	generation     int64
 	requestID      int64
@@ -131,36 +117,6 @@ type editorSavedMsg struct {
 	identity   string
 	err        error
 	reconnect  bool
-}
-
-func (m Model) openResourceEditor(
-	kind syncthing.ResourceKind,
-	id string,
-	add bool,
-) (Model, tea.Cmd) {
-	m.beginViewContext()
-	title := "Edit " + string(kind)
-	if add {
-		title = "Add " + string(kind)
-	}
-	m.task = newEditor(title)
-	m.editor().resourceKind = kind
-	m.editor().id = id
-	m.editor().add = add
-	m.resizeEditor()
-	return m, m.loadEditorCmd()
-}
-
-func (m Model) openSectionEditor(section syncthing.ConfigSection) (Model, tea.Cmd) {
-	m.beginViewContext()
-	m.task = newEditor("Edit " + strings.ReplaceAll(string(section), "/", " "))
-	m.editor().section = section
-	m.resizeEditor()
-	return m, m.loadEditorCmd()
-}
-
-func newEditor(title string) *editorState {
-	return &editorState{title: title, loading: true, requestID: 1}
 }
 
 func (m Model) loadEditorCmd() tea.Cmd {
@@ -193,39 +149,31 @@ func (m Model) loadEditor(ctx context.Context, editor editorState) editorLoadedM
 
 func (m Model) loadEditorDocument(ctx context.Context, editor editorState) editorLoadedMsg {
 	var msg editorLoadedMsg
-	switch editor.target() {
-	case targetFullConfig:
-		msg.document, msg.err = m.client.ConfigDocument(ctx)
-		if msg.err == nil {
-			var err error
-			msg.themes, err = m.client.Themes(ctx)
-			if err == nil {
-				msg.hints = appendThemeHint(msg.hints, msg.themes)
-			}
-		}
-	case targetIgnores:
-		patterns, err := m.client.IgnorePatterns(ctx, editor.ignoreFolderID)
-		msg.err = err
-		if err == nil {
-			msg.document, msg.err = json.Marshal(patterns)
-		}
-	case targetSection:
-		msg.document, msg.err = m.client.Section(ctx, editor.section)
-	case targetResource:
-		if !editor.add {
-			msg.document, msg.err = m.client.Resource(ctx, editor.resourceKind, editor.id)
-			break
-		}
-		msg.document, msg.err = m.client.DefaultResource(ctx, editor.resourceKind)
-		if msg.err == nil && editor.resourceKind == syncthing.ResourceFolder {
-			id, err := m.client.RandomString(ctx, 10)
-			msg.err = err
-			if err == nil {
-				msg.document, msg.err = setJSONIdentity(msg.document, "id", id)
-			}
+	if editor.add {
+		msg.document, msg.err = m.newResourceDocument(ctx, editor.resourceKind)
+		return msg
+	}
+	msg.document, msg.err = currentEditorDocument(ctx, m.client, editor)
+	if msg.err == nil && editor.fullConfig() {
+		var err error
+		if msg.themes, err = m.client.Themes(ctx); err == nil {
+			msg.hints = appendThemeHint(msg.hints, msg.themes)
 		}
 	}
 	return msg
+}
+
+// newResourceDocument is what Syncthing starts a new folder or device with.
+func (m Model) newResourceDocument(ctx context.Context, kind syncthing.ResourceKind) (json.RawMessage, error) {
+	document, err := m.client.DefaultResource(ctx, kind)
+	if err != nil || kind != syncthing.ResourceFolder {
+		return document, err
+	}
+	id, err := m.client.RandomString(ctx, 10)
+	if err != nil {
+		return nil, err
+	}
+	return setJSONIdentity(document, "id", id)
 }
 
 func appendThemeHint(hints, themes []string) []string {
@@ -385,8 +333,7 @@ func (m Model) updateEditor(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.editor().discardConfirm {
 		switch message.String() {
 		case "y", "Y":
-			m.closeViewContext()
-			m.task = nil
+			m.closeOverlay()
 		case "n", "N", "esc":
 			m.editor().discardConfirm = false
 		}
@@ -403,8 +350,7 @@ func (m Model) updateEditor(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		if m.editor().dirty() {
 			m.editor().discardConfirm = true
 		} else {
-			m.closeViewContext()
-			m.task = nil
+			m.closeOverlay()
 		}
 		return m, nil
 	case "ctrl+s":

@@ -96,8 +96,7 @@ func (m Model) updateIgnored(msg ignoredMsg) (Model, tea.Cmd) {
 func (m Model) updateIgnoredKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	switch message.String() {
 	case "esc":
-		m.closeViewContext()
-		m.task = nil
+		m.closeOverlay()
 	case "up", "k":
 		m.ignored().selected = wrapIndex(m.ignored().selected-1, len(m.ignored().items))
 	case "down", "j":

@@ -688,7 +688,7 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
-	model.task = newEditor("Edit folder")
+	model.task = &editorState{title: "Edit folder", loading: true, requestID: 1}
 	model.editor().loading = false
 	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,
@@ -724,7 +724,7 @@ func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 	model.link = linkOnline
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
-	model.task = newEditor("Edit folder")
+	model.task = &editorState{title: "Edit folder", loading: true, requestID: 1}
 	model.editor().loading = false
 	form, err := newDocumentForm(editorState{
 		resourceKind: syncthing.ResourceFolder,

@@ -160,8 +160,7 @@ func (m Model) updateVersionsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	}
 	switch message.String() {
 	case "esc":
-		m.closeViewContext()
-		m.task = nil
+		m.closeOverlay()
 	case "/":
 		state.inputMode = "path"
 		return m, state.filter.Focus()
@@ -398,8 +397,7 @@ func (m Model) updateVersionsRestored(msg versionsRestoredMsg) (Model, tea.Cmd) 
 		return m, nil
 	}
 	if len(msg.failures) == 0 {
-		m.closeViewContext()
-		m.task = nil
+		m.closeOverlay()
 		m.feedback = footerNote{text: "Selected versions restored", role: roleSuccess}
 		return m.startHydration()
 	}

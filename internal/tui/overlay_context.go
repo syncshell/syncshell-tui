@@ -22,6 +22,12 @@ func (m *Model) closeViewContext() {
 	m.viewCancel = nil
 }
 
+// closeOverlay leaves the open task and stops what it still reads.
+func (m *Model) closeOverlay() {
+	m.closeViewContext()
+	m.task = nil
+}
+
 func (m Model) currentViewContext() context.Context {
 	if m.viewCtx != nil {
 		return m.viewCtx

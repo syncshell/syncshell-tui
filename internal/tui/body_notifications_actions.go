@@ -29,7 +29,7 @@ func (m Model) dispatchNoticeAction(kind actionKind) (Model, tea.Cmd) {
 	}
 	switch kind {
 	case actionNoticeAddDevice:
-		return m.openPrefilledResourceEditor(syncthing.ResourceDevice, map[string]any{
+		return m.openNewResourceEditor(syncthing.ResourceDevice, map[string]any{
 			"deviceID": item.deviceID, "name": item.device.Name,
 			"addresses": []string{"dynamic"},
 		})
@@ -38,12 +38,14 @@ func (m Model) dispatchNoticeAction(kind actionKind) (Model, tea.Cmd) {
 		if item.offer.ReceiveEncrypted {
 			prefill["type"] = "receiveencrypted"
 		}
-		updated, command := m.openPrefilledResourceEditor(syncthing.ResourceFolder, prefill)
+		updated, command := m.openNewResourceEditor(syncthing.ResourceFolder, prefill)
 		updated.editor().shareDeviceID = item.deviceID
 		return updated, command
 	case actionNoticeShare:
 		if item.offer.RemoteEncrypted {
-			return m.openShareEditor(item.folderID, item.deviceID)
+			updated, command := m.openResourceEditor(syncthing.ResourceFolder, item.folderID)
+			updated.editor().shareDeviceID = item.deviceID
+			return updated, command
 		}
 		return m.startOperation("share folder", func(ctx context.Context) error {
 			return m.client.ShareFolder(ctx, item.folderID, item.deviceID)

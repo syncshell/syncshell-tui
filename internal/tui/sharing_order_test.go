@@ -33,7 +33,7 @@ func TestEditedDeviceWritesSharingBeforeItself(t *testing.T) {
 	client := &orderClient{fakeClient: deviceSharingClient()}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE", false)
+	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE")
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 	share := findFolderMembership(t, model.editor().form, "docs")
 	share.boolValue, share.changed = true, true
@@ -90,7 +90,7 @@ func TestHalfSavedDeviceAddSaysWhatLandedAndReloads(t *testing.T) {
 	client := &flakyShareClient{fakeClient: deviceSharingClient()}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceDevice, "", true)
+	model, command := model.openNewResourceEditor(syncthing.ResourceDevice, nil)
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 	setFormField(t, model.editor().form, "deviceID", "NEWDEV")
 	share := findFolderMembership(t, model.editor().form, "docs")
@@ -120,7 +120,7 @@ func TestNewFolderKeepsAnIgnoreFileItAlreadyHas(t *testing.T) {
 	client := &defaultIgnoresClient{folderAddOrderClient{fakeClient: &fakeClient{}}}
 	model := New(context.Background(), client, Options{})
 	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceFolder, "", true)
+	model, command := model.openNewResourceEditor(syncthing.ResourceFolder, nil)
 	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 	setFormField(t, model.editor().form, "id", "defs")
 	setFormField(t, model.editor().form, "path", "/data/defs")
@@ -168,7 +168,7 @@ func TestOfferedFolderGetsItsOwnDirectory(t *testing.T) {
 		model := New(context.Background(), &defaultPathClient{fakeClient: &fakeClient{}, path: test.base}, Options{})
 		model.loading = false
 		model.snapshot.System.PathSeparator = test.separator
-		model, command := model.openPrefilledResourceEditor(syncthing.ResourceFolder,
+		model, command := model.openNewResourceEditor(syncthing.ResourceFolder,
 			map[string]any{"id": "incoming-docs", "label": "Incoming Docs"})
 		model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 		if got := formPath(t, model.editor().form); got != test.want {
@@ -239,7 +239,7 @@ func TestDeviceIDIsSavedInSyncthingsForm(t *testing.T) {
 		client := &looseIDClient{flakyShareClient{fakeClient: deviceSharingClient(), failed: true}}
 		model := New(context.Background(), client, Options{})
 		model.loading = false
-		model, command := model.openResourceEditor(syncthing.ResourceDevice, "", true)
+		model, command := model.openNewResourceEditor(syncthing.ResourceDevice, nil)
 		model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
 		setFormField(t, model.editor().form, "deviceID", typed)
 		share := findFolderMembership(t, model.editor().form, "docs")
