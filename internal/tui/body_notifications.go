@@ -277,19 +277,7 @@ func (m Model) folderConfigured(folderID string) bool {
 	return false
 }
 
-func (m *Model) keepNoticeSelection() {
-	notices := m.notices()
-	for _, item := range notices {
-		if item.id == m.noticeID {
-			return
-		}
-	}
-	if len(notices) == 0 {
-		m.noticeID = ""
-	} else {
-		m.noticeID = notices[0].id
-	}
-}
+func (m *Model) keepNoticeSelection() { m.moveNotice(0) }
 
 func (m Model) selectedNotice() (notice, bool) {
 	for _, item := range m.notices() {

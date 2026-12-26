@@ -152,19 +152,7 @@ func (m *Model) moveConflict(delta int) {
 		func(group conflictdomain.Group) string { return group.ID })
 }
 
-func (m *Model) keepConflictSelection() {
-	groups := m.filteredConflicts()
-	for _, group := range groups {
-		if group.ID == m.conflicts.selected {
-			return
-		}
-	}
-	if len(groups) == 0 {
-		m.conflicts.selected = ""
-		return
-	}
-	m.conflicts.selected = groups[0].ID
-}
+func (m *Model) keepConflictSelection() { m.moveConflict(0) }
 
 func (m Model) selectedConflict() (conflictdomain.Group, bool) {
 	for _, group := range m.filteredConflicts() {
