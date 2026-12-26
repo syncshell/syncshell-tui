@@ -12,9 +12,6 @@ import (
 )
 
 func restoreSecrets(document, baseline json.RawMessage) (json.RawMessage, error) {
-	if !json.Valid(document) {
-		return nil, errors.New("configuration must be valid JSON")
-	}
 	return transformSecrets(document, baseline)
 }
 
@@ -52,12 +49,10 @@ func transformSecretValue(value, original any, restoring bool) {
 		}
 	case []any:
 		baseline, _ := original.([]any)
-		for index, child := range current {
+		for _, child := range current {
 			var originalChild any
 			if restoring {
 				originalChild = matchingArrayValue(child, baseline)
-			} else if index < len(baseline) {
-				originalChild = baseline[index]
 			}
 			transformSecretValue(child, originalChild, restoring)
 		}

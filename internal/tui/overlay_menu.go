@@ -127,9 +127,6 @@ func (m Model) openGlobalMenu() Model {
 
 func (m Model) updateMenu(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	menu := m.menu()
-	if menu == nil {
-		return m, nil
-	}
 	switch message.String() {
 	case "esc":
 		m.task = nil
@@ -416,7 +413,7 @@ func (m Model) updateBulk(msg bulkMsg) (Model, tea.Cmd) {
 
 func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	confirm := m.confirm()
-	if confirm == nil || confirm.busy {
+	if confirm.busy {
 		return m, nil
 	}
 	switch message.String() {

@@ -4,7 +4,6 @@
 package tui
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -61,9 +60,6 @@ func (m Model) saveEditor() (Model, tea.Cmd) {
 }
 
 func (m Model) prepareEditorSave(editor editorState) (editorSave, error) {
-	if editor.form == nil {
-		return editorSave{}, errors.New("editor form is unavailable")
-	}
 	save := editorSave{editor: editor}
 	masked, err := editor.form.document()
 	if err == nil {
@@ -176,10 +172,8 @@ func (m Model) persistEditor(ctx context.Context, save editorSave) error {
 // pausedFolder sets paused in a folder document and reports whether the draft
 // wanted the folder running.
 func pausedFolder(document json.RawMessage) (json.RawMessage, bool, error) {
-	decoder := json.NewDecoder(bytes.NewReader(document))
-	decoder.UseNumber()
 	var folder map[string]any
-	if err := decoder.Decode(&folder); err != nil {
+	if err := json.Unmarshal(document, &folder); err != nil {
 		return nil, false, err
 	}
 	paused, _ := folder["paused"].(bool)

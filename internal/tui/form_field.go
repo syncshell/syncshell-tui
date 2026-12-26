@@ -116,8 +116,6 @@ func (f *formField) value() (any, error) {
 			}
 		}
 		return values, nil
-	case fieldMembership, fieldFolderMembership:
-		return f.input.Value(), nil
 	case fieldMultiline:
 		if f.area.Value() == "" {
 			return []any{}, nil
@@ -181,7 +179,6 @@ func newFormField(spec fieldSpec, value any, present bool) *formField {
 			}
 		}
 	default:
-		field.initialText = field.input.Value()
 		field.input.SetValue(fmt.Sprint(value))
 	}
 	if spec.kind == fieldMultiline {

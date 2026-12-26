@@ -389,10 +389,8 @@ func (f *formState) moveTab(delta int) {
 	f.editing = false
 }
 
+// selectTab opens the tab of that name, if there is one.
 func (f *formState) selectTab(name string) {
-	if name == "" {
-		return
-	}
 	for index, tab := range f.tabs {
 		if tab.name == name {
 			f.tab = index
@@ -488,13 +486,7 @@ func boolField(path, label string) fieldSpec {
 func selectField(path, label string, values ...string) fieldSpec {
 	options := make([]fieldOption, 0, len(values))
 	for _, value := range values {
-		label := value
-		if label == "" {
-			label = "Disabled"
-		} else {
-			label = titleCase(label)
-		}
-		options = append(options, fieldOption{value: value, label: label})
+		options = append(options, fieldOption{value: value, label: titleCase(value)})
 	}
 	return fieldSpec{path: path, label: label, kind: fieldSelect, options: options}
 }

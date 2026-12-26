@@ -63,18 +63,15 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		if m.updatedAt.IsZero() && m.linkErr != nil {
 			m.connectionDetails = !m.connectionDetails
 		}
-	case "a":
+	case "a", "ctrl+p":
 		if m.operation != "" {
 			m.feedback = footerNote{text: "Wait for the current write before starting another action", role: roleWarning}
 			return m, nil
 		}
-		m = m.openContextMenu()
-	case "ctrl+p":
-		if m.operation != "" {
-			m.feedback = footerNote{text: "Wait for the current write before starting another action", role: roleWarning}
-			return m, nil
+		if value == "a" {
+			return m.openContextMenu(), nil
 		}
-		m = m.openGlobalMenu()
+		return m.openGlobalMenu(), nil
 	case "1":
 		return m.selectTab(overviewTab)
 	case "2":

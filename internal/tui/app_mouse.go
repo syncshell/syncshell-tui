@@ -9,8 +9,7 @@ import (
 )
 
 func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
-	if message.Button != tea.MouseLeft ||
-		m.updatedAt.IsZero() || m.width < minimumWidth || m.height < minimumHeight {
+	if message.Button != tea.MouseLeft || m.updatedAt.IsZero() {
 		return m, nil
 	}
 	if m.editor() != nil {
@@ -59,7 +58,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	}
 	rows = visibleMasterRows(rows, selected, max(1, layout.bodyHeight-2))
 	index := bodyY - 2
-	if index < 0 || index >= len(rows) || rows[index].id == "" {
+	if index >= len(rows) || rows[index].id == "" {
 		return m, nil
 	}
 	m.region = focusMaster

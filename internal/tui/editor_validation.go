@@ -41,15 +41,11 @@ func (m Model) validateEditorFields(editor editorState, document json.RawMessage
 		gui, _ := object["gui"].(map[string]any)
 		return validateGUI(gui)
 	}
-	if editor.resourceKind == syncthing.ResourceFolder {
-		if err := m.validateFolderFields(editor, object); err != nil {
-			return err
-		}
-	}
-	if editor.resourceKind == syncthing.ResourceDevice {
-		if err := m.validateDeviceFields(editor, object); err != nil {
-			return err
-		}
+	switch editor.resourceKind {
+	case syncthing.ResourceFolder:
+		return m.validateFolderFields(editor, object)
+	case syncthing.ResourceDevice:
+		return m.validateDeviceFields(editor, object)
 	}
 	return nil
 }
@@ -67,9 +63,6 @@ func validateOptions(options map[string]any) error {
 
 func (m Model) validateFolderFields(editor editorState, folder map[string]any) error {
 	folderID := textField(folder, "id")
-	if folderID == "" {
-		return errors.New("folder id is required")
-	}
 	// The ID is what joins this folder to the offered one; under another ID
 	// it is a new, empty folder that the other device is offered in turn.
 	if offered := textField(editor.prefill, "id"); editor.add && offered != "" && folderID != offered {
@@ -133,21 +126,6 @@ func (m Model) validateDeviceFields(editor editorState, device map[string]any) e
 	for _, key := range []string{"maxRecvKbps", "maxSendKbps", "numConnections"} {
 		if value, ok := numberAt(device, key); ok && value < 0 {
 			return fmt.Errorf("%s must be non-negative", key)
-		}
-	}
-	untrusted, _ := device["untrusted"].(bool)
-	if !untrusted || len(editor.configBaseline) > 0 {
-		return nil
-	}
-	for _, folder := range m.snapshot.Config.Folders {
-		if folder.Type == "receiveencrypted" {
-			continue
-		}
-		for _, member := range folder.Devices {
-			if member.DeviceID == deviceID && strings.TrimSpace(member.EncryptionPassword) == "" {
-				return fmt.Errorf("set an encryption password in folder %s before marking this device untrusted",
-					folder.ID)
-			}
 		}
 	}
 	return nil

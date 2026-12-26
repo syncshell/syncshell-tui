@@ -327,9 +327,6 @@ func (m Model) prepareEditorDocument(
 }
 
 func (m Model) updateEditor(message tea.KeyPressMsg) (Model, tea.Cmd) {
-	if m.editor() == nil {
-		return m, nil
-	}
 	if m.editor().discardConfirm {
 		switch message.String() {
 		case "y", "Y":
@@ -354,7 +351,7 @@ func (m Model) updateEditor(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		}
 		return m, nil
 	case "ctrl+s":
-		if m.editor().loading || m.editor().saving || m.editor().form == nil {
+		if m.editor().loading || m.editor().form == nil {
 			return m, nil
 		}
 		return m.saveEditor()
@@ -371,10 +368,7 @@ func (e *editorState) dirty() bool {
 }
 
 func (m *Model) resizeEditor() {
-	if m.editor() == nil {
-		return
-	}
-	if m.editor().form != nil {
-		m.editor().form.resize(max(24, m.width-4), max(5, m.height-9))
+	if editor := m.editor(); editor != nil && editor.form != nil {
+		editor.form.resize(max(24, m.width-4), max(5, m.height-9))
 	}
 }
