@@ -25,6 +25,12 @@ func (f *formState) click(x, y int) tea.Cmd {
 	if index < 0 || index >= len(fields) {
 		return nil
 	}
+	if f.editing && f.selected < len(fields) {
+		// Otherwise a checkbox would be "edited", which takes all keys.
+		fields[f.selected].input.Blur()
+		fields[f.selected].area.Blur()
+		f.editing = false
+	}
 	f.selected = index
 	return f.activate(fields[index])
 }
