@@ -39,10 +39,3 @@ func TestResolveColorPolicy(t *testing.T) {
 		})
 	}
 }
-
-func TestResolveColorPolicyRejectsUnknownMode(t *testing.T) {
-	t.Parallel()
-	if _, err := resolveColorPolicy("sometimes", nil); err == nil {
-		t.Fatal("unknown color mode was accepted")
-	}
-}

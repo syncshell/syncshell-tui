@@ -4,38 +4,23 @@
 package main
 
 import (
-	"bytes"
 	"context"
+	"io"
 	"strings"
 	"testing"
 )
 
-func TestRunRejectsUnknownIconProfileBeforeDiscovery(t *testing.T) {
+// A wrong option is refused before anything looks for Syncthing.
+func TestRunRejectsUnknownValues(t *testing.T) {
 	t.Parallel()
-	var output bytes.Buffer
-	err := run(context.Background(), []string{"-icons", "emoji"},
-		strings.NewReader(""), &output, &output)
-	if err == nil || !strings.Contains(err.Error(), "invalid icon profile") {
-		t.Fatalf("run error = %v", err)
-	}
-}
-
-func TestRunRejectsUnknownThemeBeforeDiscovery(t *testing.T) {
-	t.Parallel()
-	var output bytes.Buffer
-	err := run(context.Background(), []string{"-theme", "missing-theme"},
-		strings.NewReader(""), &output, &output)
-	if err == nil || !strings.Contains(err.Error(), "unknown TUI theme") {
-		t.Fatalf("run error = %v", err)
-	}
-}
-
-func TestRunRejectsUnknownColorModeBeforeDiscovery(t *testing.T) {
-	t.Parallel()
-	var output bytes.Buffer
-	err := run(context.Background(), []string{"-color", "sometimes"},
-		strings.NewReader(""), &output, &output)
-	if err == nil || !strings.Contains(err.Error(), "invalid color mode") {
-		t.Fatalf("run error = %v", err)
+	for value, want := range map[string]string{
+		"-icons=emoji":     "invalid icon profile",
+		"-theme=missing":   "unknown TUI theme",
+		"-color=sometimes": "invalid color mode",
+	} {
+		err := run(context.Background(), []string{value}, strings.NewReader(""), io.Discard, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %q", value, err, want)
+		}
 	}
 }

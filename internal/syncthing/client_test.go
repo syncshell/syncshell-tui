@@ -123,11 +123,7 @@ func TestHydrateBaseTakesThreeRequests(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(client.Close)
+	client := newTestClient(t, server.URL)
 	snapshot, err := client.HydrateBase(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +144,13 @@ func TestHydrateBaseTakesThreeRequests(t *testing.T) {
 
 func TestHydrateRejectsUnexpectedIdentity(t *testing.T) {
 	t.Parallel()
-	server := snapshotServer(t, "ACTUAL")
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		if request.URL.Path == "/rest/events" {
+			io.WriteString(response, `[]`)
+			return
+		}
+		io.WriteString(response, `{"myID":"ACTUAL"}`)
+	}))
 	defer server.Close()
 	client, err := NewClient(Target{
 		Endpoint:         server.URL,
@@ -181,11 +183,7 @@ func TestGranularMutations(t *testing.T) {
 		response.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := newTestClient(t, server.URL)
 
 	if err := client.SetFolderPaused(context.Background(), "folder one", true); err != nil {
 		t.Fatal(err)
@@ -220,14 +218,10 @@ func TestRequestCancellation(t *testing.T) {
 		<-request.Context().Done()
 	}))
 	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := newTestClient(t, server.URL)
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	_, err = client.Events(ctx, 0, 1, 30, nil)
+	_, err := client.Events(ctx, 0, 1, 30, nil)
 	assertSafeError(t, err, "request timed out")
 }
 
@@ -293,11 +287,7 @@ func TestAcknowledgeNotificationPreservesOtherNotices(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := newTestClient(t, server.URL)
 	if err := client.AcknowledgeNotification(context.Background(), "selected"); err != nil {
 		t.Fatal(err)
 	}
@@ -320,11 +310,7 @@ func TestRedirectCannotEscapeReverseProxyPrefix(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL + "/proxy", apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := newTestClient(t, server.URL+"/proxy")
 	var version Version
 	if err := client.get(context.Background(), "system/version", nil, &version); err == nil {
 		t.Fatal("redirect outside prefix was followed")
@@ -343,13 +329,9 @@ func TestHTTPErrorRedactsCredentialAndControls(t *testing.T) {
 		io.WriteString(response, "invalid secret\nvalue")
 	}))
 	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := newTestClient(t, server.URL)
 	var result any
-	err = client.get(context.Background(), "test", nil, &result)
+	err := client.get(context.Background(), "test", nil, &result)
 	if err == nil || strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), "\n") ||
 		!strings.Contains(err.Error(), "invalid [redacted] value") {
 		t.Fatalf("error = %q", err)
@@ -368,11 +350,7 @@ func TestSystemActionsUseExplicitPOSTEndpoints(t *testing.T) {
 		response.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
-	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "secret"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
+	client := newTestClient(t, server.URL)
 	for _, action := range []func(context.Context) error{
 		client.Restart, client.Shutdown,
 	} {
@@ -387,36 +365,6 @@ func TestSystemActionsUseExplicitPOSTEndpoints(t *testing.T) {
 			t.Fatalf("action path = %q, want %q", actual, expected)
 		}
 	}
-}
-
-func snapshotServer(t *testing.T, deviceID string) *httptest.Server {
-	t.Helper()
-	return httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-		response.Header().Set("Content-Type", "application/json")
-		switch request.URL.Path {
-		case "/rest/config":
-			io.WriteString(response, `{"folders":[],"devices":[]}`)
-		case "/rest/system/status":
-			fmtJSON(response, map[string]string{"myID": deviceID})
-		case "/rest/system/version":
-			io.WriteString(response, `{}`)
-		case "/rest/system/connections":
-			io.WriteString(response, `{"connections":{}}`)
-		case "/rest/stats/folder", "/rest/stats/device", "/rest/cluster/pending/devices",
-			"/rest/cluster/pending/folders":
-			io.WriteString(response, `{}`)
-		case "/rest/system/error":
-			io.WriteString(response, `{"errors":[]}`)
-		case "/rest/events":
-			io.WriteString(response, `[]`)
-		default:
-			http.NotFound(response, request)
-		}
-	}))
-}
-
-func fmtJSON(writer io.Writer, value any) {
-	_ = json.NewEncoder(writer).Encode(value)
 }
 
 func TestTransportFailureClassification(t *testing.T) {

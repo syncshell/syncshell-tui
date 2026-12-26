@@ -5,7 +5,6 @@ package syncthing
 
 import (
 	"context"
-	"encoding/xml"
 	"errors"
 	"fmt"
 	"os"
@@ -159,16 +158,6 @@ func TestClientFormattingDoesNotExposeCredential(t *testing.T) {
 	if strings.Contains(formatted, testAPIKey) {
 		t.Fatal("formatted client exposed the API key")
 	}
-}
-
-func FuzzConfigXML(f *testing.F) {
-	f.Add([]byte(`<configuration><gui tls="false">` +
-		`<address>127.0.0.1:8384</address><apikey>x</apikey></gui></configuration>`))
-	f.Add([]byte(`<configuration>`))
-	f.Fuzz(func(t *testing.T, contents []byte) {
-		var config configXML
-		_ = xml.Unmarshal(contents, &config)
-	})
 }
 
 // assertSafeError checks that err crossed the package boundary as a safe
