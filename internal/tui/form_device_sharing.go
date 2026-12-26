@@ -145,22 +145,8 @@ func applyDeviceFolderSharing(config map[string]any, tabs []formTab, deviceID st
 	for _, value := range anySlice(config["folders"]) {
 		folder, _ := value.(map[string]any)
 		folderID, _ := folder["id"].(string)
-		field := fields[folderID]
-		if field == nil {
-			continue
+		if field := fields[folderID]; field != nil {
+			applySharingField(folder, deviceID, field)
 		}
-		entry := memberEntry(folder, deviceID)
-		switch {
-		case !field.boolValue:
-			entry = nil
-		case entry == nil:
-			entry = map[string]any{"deviceID": deviceID, "encryptionPassword": field.input.Value()}
-		default:
-			// An absent key stays absent so an untouched share is not a change.
-			if _, present := entry["encryptionPassword"]; present || field.input.Value() != "" {
-				entry["encryptionPassword"] = field.input.Value()
-			}
-		}
-		withMemberEntry(folder, deviceID, entry)
 	}
 }

@@ -3,49 +3,31 @@
 
 package tui
 
-func applyMembershipFields(document map[string]any, tabs []formTab) {
-	fields := make(map[string]*formField)
-	var ordered []*formField
+// applyMembershipFields shares a folder with the devices ticked in its form.
+func applyMembershipFields(folder map[string]any, tabs []formTab) {
 	for _, tab := range tabs {
 		for _, field := range tab.fields {
 			if field.spec.kind == fieldMembership {
-				fields[field.spec.memberID] = field
-				ordered = append(ordered, field)
+				applySharingField(folder, field.spec.memberID, field)
 			}
 		}
 	}
-	if len(fields) == 0 {
-		return
-	}
-	members := anySlice(document["devices"])
-	kept := make([]any, 0, len(members)+len(fields))
-	handled := make(map[string]bool, len(fields))
-	for _, value := range members {
-		member, _ := value.(map[string]any)
-		id, _ := member["deviceID"].(string)
-		field, managed := fields[id]
-		if !managed {
-			kept = append(kept, value)
-			continue
-		}
-		handled[id] = true
-		if !field.boolValue {
-			continue
-		}
+}
+
+// applySharingField puts what a sharing field says into the device's entry in
+// folder: none where it is not ticked.
+func applySharingField(folder map[string]any, deviceID string, field *formField) {
+	entry, password := memberEntry(folder, deviceID), field.input.Value()
+	switch {
+	case !field.boolValue:
+		entry = nil
+	case entry == nil:
+		entry = map[string]any{"deviceID": deviceID, "encryptionPassword": password}
+	default:
 		// An absent key stays absent so an untouched share is not a change.
-		if _, present := member["encryptionPassword"]; present || field.input.Value() != "" {
-			member["encryptionPassword"] = field.input.Value()
+		if _, present := entry["encryptionPassword"]; present || password != "" {
+			entry["encryptionPassword"] = password
 		}
-		kept = append(kept, member)
 	}
-	for _, field := range ordered {
-		id := field.spec.memberID
-		if handled[id] || !field.boolValue {
-			continue
-		}
-		kept = append(kept, map[string]any{
-			"deviceID": id, "encryptionPassword": field.input.Value(),
-		})
-	}
-	document["devices"] = kept
+	withMemberEntry(folder, deviceID, entry)
 }

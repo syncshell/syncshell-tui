@@ -143,16 +143,3 @@ func settingsConnectionFieldsChanged(baseline, document json.RawMessage) bool {
 	}
 	return connectionFieldsChanged(before["gui"], after["gui"])
 }
-
-func appendFolderMember(folder map[string]any, deviceID string) {
-	devices, _ := folder["devices"].([]any)
-	for _, value := range devices {
-		entry, _ := value.(map[string]any)
-		if entry["deviceID"] == deviceID {
-			return
-		}
-	}
-	folder["devices"] = append(devices, map[string]any{
-		"deviceID": deviceID, "encryptionPassword": "",
-	})
-}

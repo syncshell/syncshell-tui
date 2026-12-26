@@ -367,8 +367,8 @@ func (m Model) prepareEditorDocument(
 		deviceIDs = append(deviceIDs, m.snapshot.System.MyID)
 	}
 	for _, deviceID := range deviceIDs {
-		if deviceID != "" {
-			appendFolderMember(object, deviceID)
+		if deviceID != "" && memberEntry(object, deviceID) == nil {
+			withMemberEntry(object, deviceID, map[string]any{"deviceID": deviceID, "encryptionPassword": ""})
 		}
 	}
 	document, err := json.Marshal(object)
