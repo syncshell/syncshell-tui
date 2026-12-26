@@ -154,6 +154,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		downloadProgress: make(map[string]map[string]transferProgress),
 		screen:           &drawnScreen{},
 	}
+	m.resizeFilters()
 	m.restyle()
 	return m
 }
@@ -192,7 +193,7 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 	switch msg := message.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.overviewFilter.SetWidth(max(12, msg.Width/3))
+		m.resizeFilters()
 		m.resizeEditor()
 		m.resizeViewer()
 		return m, nil

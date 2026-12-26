@@ -302,3 +302,26 @@ func BenchmarkOverviewViewManyFolders(b *testing.B) {
 		_ = model.View()
 	}
 }
+
+// An empty filter showed only the first letter of its hint.
+func TestFiltersShowTheirWholeHint(t *testing.T) {
+	t.Parallel()
+	for _, size := range [][2]int{{60, 16}, {80, 24}, {120, 40}} {
+		start := sendAll(slotModel(), tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+		conflicts := start
+		conflicts.activeTab, conflicts.conflicts.loaded = conflictsTab, true
+		versions, _ := start.openVersions()
+		for name, view := range map[string]struct {
+			model Model
+			hint  string
+		}{
+			"overview": {start, start.overviewFilter.Placeholder}, "conflicts": {conflicts, conflicts.conflicts.filter.Placeholder},
+			"versions": {versions, versions.versions().filter.Placeholder},
+		} {
+			// The cursor stands on the first letter, so the styles are removed.
+			if screen := ansi.Strip(sendAll(view.model, keyPress('/')).View().Content); !strings.Contains(screen, view.hint) {
+				t.Errorf("%s at %v does not show %q:\n%s", name, size, view.hint, screen)
+			}
+		}
+	}
+}

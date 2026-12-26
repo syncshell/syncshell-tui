@@ -60,3 +60,14 @@ func (m Model) tooSmall() bool {
 func (m Model) screenLayout(tabs bool) screenLayout {
 	return computeLayout(m.width, m.height, tabs)
 }
+
+// resizeFilters gives every filter the room its line has. Without a width an
+// empty one shows only the first letter of its hint.
+func (m *Model) resizeFilters() {
+	m.overviewFilter.SetWidth(max(12, m.width/3))
+	// " Filter: " before it and "999 conflicts " after it.
+	m.conflicts.filter.SetWidth(max(12, m.screenLayout(true).masterWidth-24))
+	if m.versions() != nil {
+		m.versions().filter.SetWidth(max(12, m.width-10))
+	}
+}

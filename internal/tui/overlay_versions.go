@@ -80,6 +80,7 @@ func (m Model) openVersions() (Model, tea.Cmd) {
 		selection: make(syncthing.RestoreSelection),
 		loading:   true, requestID: 1,
 	}
+	m.resizeFilters()
 	return m, m.loadVersionsCmd()
 }
 
