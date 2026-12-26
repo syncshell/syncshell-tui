@@ -219,6 +219,9 @@ func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 	if tab != conflictsTab {
 		m.stopConflictSearch()
 	}
+	// A click can leave a search field that still takes the keys.
+	m.overviewFilter.Blur()
+	m.conflicts.filter.Blur()
 	m.activeTab = tab
 	if tab == conflictsTab && !m.conflicts.loaded {
 		return m.loadConflicts("")

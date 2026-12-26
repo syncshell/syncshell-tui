@@ -171,3 +171,29 @@ func TestKeysMoveInTheListAfterAClick(t *testing.T) {
 		t.Errorf("after a click on Devices: list %d, device %q", devices.focus, devices.deviceID)
 	}
 }
+
+func TestClickOnATabEndsTheSearch(t *testing.T) {
+	t.Parallel()
+	for _, from := range []int{overviewTab, conflictsTab} {
+		m := clientModel(&fakeClient{})
+		m.updatedAt = time.Now()
+		m.width, m.height = 120, 40
+		m.conflicts.loaded = true
+		m.activeTab = from
+		m, _ = m.updateKey(keyPress('/'))
+		if !m.textInputFocused() {
+			t.Fatalf("tab %d: / does not start the search", from)
+		}
+		for x := 0; m.activeTab == from && x < m.width; x++ {
+			if tab, ok := m.tabAt(x); ok && tab == notificationsTab {
+				m, _ = m.updateMouseClick(tea.MouseClickMsg{X: x, Y: 2, Button: tea.MouseLeft})
+			}
+		}
+		if m.activeTab != notificationsTab {
+			t.Fatalf("tab %d: the click did not choose the other tab", from)
+		}
+		if m, _ = m.updateKey(keyPress('q')); !m.quitting {
+			t.Errorf("tab %d: q still goes into the search that is no longer on the screen", from)
+		}
+	}
+}
