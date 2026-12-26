@@ -104,50 +104,72 @@ func (m Model) conflictCopy(groupID, path string) (conflictdomain.Group, int, bo
 	return conflictdomain.Group{}, -1, false
 }
 
+type conflictRestoredMsg struct {
+	generation int64
+	result     conflictdomain.Result
+	err        error
+}
+
+// restoreConflictAction restores a copy as a tracked write, so that its result
+// arrives wherever the user is by then.
 func (m Model) restoreConflictAction(groupID, path string) (Model, tea.Cmd) {
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
+	}
 	group, index, ok := m.conflictCopy(groupID, path)
 	if !ok || group.Current != nil || !group.Copies[index].Available || !m.host.Restore {
 		m.err = errors.New("selected conflict copy is no longer restorable")
 		return m, nil
 	}
 	file := group.Copies[index]
-	m.conflicts.loading = true
-	m.conflicts.requestID++
-	m.conflicts.action = "Conflict copy restored"
-	requestID := m.conflicts.requestID
-	folder := syncthing.Folder{ID: group.FolderID, Label: group.FolderName, Path: group.Root}
+	folders := slices.Clone(m.snapshot.Config.Folders)
+	m.operation = "conflict restore"
 	return m, func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
 		defer cancel()
-		capabilities := localfiles.Verify(ctx, m.client)
-		if !capabilities.Restore {
-			return conflictsMsg{generation: m.generation, requestID: requestID,
-				err: errors.New(capabilities.Reason)}
+		if err := m.restoreConflictCopy(ctx, group, file); err != nil {
+			return conflictRestoredMsg{generation: m.generation, err: err}
 		}
-		current, err := m.client.Resource(ctx, syncthing.ResourceFolder, group.FolderID)
-		if err != nil {
-			return conflictsMsg{generation: m.generation, requestID: requestID, err: err}
-		}
-		var config struct {
-			Path string `json:"path"`
-		}
-		if err := json.Unmarshal(current, &config); err != nil || config.Path != group.Root {
-			return conflictsMsg{generation: m.generation, requestID: requestID,
-				err: errors.New("folder path changed; recheck the conflict list")}
-		}
-		if err := localfiles.Restore(group.Root, m.snapshot.System.Tilde, group, file); err != nil {
-			return conflictsMsg{generation: m.generation, requestID: requestID, err: err}
-		}
-		if err := m.client.Scan(ctx, group.FolderID, conflictdomain.Parent(group.Path)); err != nil {
-			return conflictsMsg{generation: m.generation, requestID: requestID, err: err}
-		}
-		result := conflictdomain.List(ctx, m.client, []syncthing.Folder{folder})
-		return conflictsMsg{generation: m.generation, requestID: requestID, result: result}
+		// Of all folders, as this replaces the whole list.
+		return conflictRestoredMsg{generation: m.generation, result: conflictdomain.List(ctx, m.client, folders)}
 	}
 }
 
-// confirmConflictRestore asks before restoring the copy at path. A refresh
-// can reorder the copies, so index is only a hint that must match path.
+func (m Model) restoreConflictCopy(ctx context.Context, group conflictdomain.Group, file conflictdomain.File) error {
+	if capabilities := localfiles.Verify(ctx, m.client); !capabilities.Restore {
+		return errors.New(capabilities.Reason)
+	}
+	current, err := m.client.Resource(ctx, syncthing.ResourceFolder, group.FolderID)
+	if err != nil {
+		return err
+	}
+	var config struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(current, &config); err != nil || config.Path != group.Root {
+		return errors.New("folder path changed; recheck the conflict list")
+	}
+	if err := localfiles.Restore(group.Root, m.snapshot.System.Tilde, group, file); err != nil {
+		return err
+	}
+	return m.client.Scan(ctx, group.FolderID, conflictdomain.Parent(group.Path))
+}
+
+func (m Model) updateConflictRestored(msg conflictRestoredMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation {
+		return m, nil
+	}
+	m.operation = ""
+	if msg.err != nil {
+		m.err = msg.err
+		return m, nil
+	}
+	m.setConflicts(msg.result)
+	m.feedback = footerNote{text: "Conflict copy restored", role: roleSuccess}
+	return m, nil
+}
+
+// confirmConflictRestore asks before restoring the copy at path.
 func (m Model) confirmConflictRestore(path string) (Model, tea.Cmd) {
 	selected, _ := m.selectedConflict()
 	group, index, ok := m.conflictCopy(selected.ID, path)

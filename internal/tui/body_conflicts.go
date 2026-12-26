@@ -23,7 +23,6 @@ type conflictState struct {
 	loaded    bool
 	loading   bool
 	requestID int64
-	action    string
 }
 
 type conflictsMsg struct {
@@ -76,19 +75,17 @@ func (m Model) updateConflicts(msg conflictsMsg) (Model, tea.Cmd) {
 	m.closeViewContext()
 	if msg.err != nil {
 		m.err = msg.err
-		// The restore failed; a later reload must not report it as done.
-		m.conflicts.action = ""
 		return m, nil
 	}
-	m.conflicts.groups = msg.result.Groups
-	m.conflicts.errors = msg.result.Errors
+	m.setConflicts(msg.result)
+	return m, nil
+}
+
+func (m *Model) setConflicts(result conflictdomain.Result) {
+	m.conflicts.groups = result.Groups
+	m.conflicts.errors = result.Errors
 	m.conflicts.loaded = true
 	m.keepConflictSelection()
-	if m.conflicts.action != "" {
-		m.feedback = footerNote{text: m.conflicts.action, role: roleSuccess}
-		m.conflicts.action = ""
-	}
-	return m, nil
 }
 
 func (m Model) updateConflictKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool) {

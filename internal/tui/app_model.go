@@ -233,6 +233,8 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateOperation(msg)
 	case conflictsMsg:
 		return m.updateConflicts(msg)
+	case conflictRestoredMsg:
+		return m.updateConflictRestored(msg)
 	case editorLoadedMsg:
 		return m.updateEditorLoaded(msg)
 	case editorSavedMsg:

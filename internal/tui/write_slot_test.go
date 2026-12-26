@@ -152,18 +152,37 @@ func TestConfirmClosesOnItsOwnResult(t *testing.T) {
 	}
 }
 
-// T4: a failed conflict restore was later reported as "Conflict copy restored".
-func TestFailedConflictRestoreIsNotReportedAsDone(t *testing.T) {
+// A restore answers wherever the user is by then: its failure was lost after a
+// change of tabs and later reported as "Conflict copy restored".
+func TestConflictRestoreReportsItsOwnResult(t *testing.T) {
 	t.Parallel()
-	m := slotModel()
-	m.activeTab = conflictsTab
-	m.conflicts.action = "Conflict copy restored"
-	m.conflicts.requestID = 1
-	m = sendAll(m, conflictsMsg{generation: m.generation, requestID: 1, err: errors.New("folder path changed")})
-	m.conflicts.requestID = 2
-	m = sendAll(m, conflictsMsg{generation: m.generation, requestID: 2})
-	if strings.Contains(m.feedback.text, "restored") {
-		t.Fatalf("failed restore reported as %q", m.feedback.text)
+	group := conflictdomain.Group{ID: "docs/a", FolderID: "docs", Path: "a.txt",
+		Copies: []conflictdomain.File{{Path: "a.copy.txt", Available: true}}}
+	other := conflictdomain.Group{ID: "other/b", FolderID: "other", Path: "b.txt"}
+	start := slotModel()
+	start.activeTab, start.host.Restore = conflictsTab, true
+	start.setConflicts(conflictdomain.Result{Groups: []conflictdomain.Group{group, other}})
+	start, command := start.restoreConflictAction(group.ID, "a.copy.txt")
+	if command == nil || start.operation == "" {
+		t.Fatal("the restore does not hold the write slot")
+	}
+	if second, again := start.restoreConflictAction(group.ID, "a.copy.txt"); again != nil || !strings.Contains(second.feedback.text, "still running") {
+		t.Fatal("a second restore started beside the first")
+	}
+	left, _ := start.selectTab(overviewTab)
+
+	failed := sendAll(left, conflictRestoredMsg{generation: left.generation, err: errors.New("folder path changed")})
+	if failed.err == nil || failed.operation != "" {
+		t.Fatalf("the failure was lost: err %v, operation %q", failed.err, failed.operation)
+	}
+	failed = sendAll(failed, conflictsMsg{generation: failed.generation, requestID: failed.conflicts.requestID})
+	if strings.Contains(failed.feedback.text, "restored") {
+		t.Fatalf("a failed restore is reported as %q", failed.feedback.text)
+	}
+
+	done := sendAll(left, conflictRestoredMsg{generation: left.generation, result: conflictdomain.Result{Groups: []conflictdomain.Group{other}}})
+	if done.feedback.text != "Conflict copy restored" || len(done.conflicts.groups) != 1 || done.operation != "" {
+		t.Fatalf("after the restore: %q, %d conflicts, operation %q", done.feedback.text, len(done.conflicts.groups), done.operation)
 	}
 }
 

@@ -8,13 +8,16 @@ direct = true
 
 [[stage]]
 name = "conflict-found"
-steps = ["wait_text alpha 20", "world write a doc.sync-conflict-20261202-120000-ABCDEFG.txt", "pause 2",
-  "key 2", "wait_text doc 30", "shot conflicts"]
-ui = [{ text = "1 conflicts" }]
+steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20",
+  "world write a ../delta/todo.sync-conflict-20261202-120000-ABCDEFG.txt",
+  "world write a doc.sync-conflict-20261202-120000-ABCDEFG.txt", "pause 2",
+  "key 2", "wait_text doc 30", "key S", "wait_text 2 conflicts 30", "shot conflicts"]
 
 [[stage]]
 name = "restore-conflict"
 steps = ["key a", "select Restore doc.sync-conflict", "shot conflict-actions", "key enter",
   "wait_text Restore original name", "shot restore-confirm", "key y", "wait_text (?i)restored 20", "shot conflict-restored"]
+# The conflict of the other folder must stay in the list.
+ui = [{ text = "1 conflicts" }, { text = "delta / todo\\.txt" }]
 disk_exists = ["{root}/fx/a/alpha/doc.txt"]
 disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261202-120000-ABCDEFG.txt"]
