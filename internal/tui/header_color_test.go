@@ -41,3 +41,11 @@ func TestActiveTabStaysVisibleWithoutColors(t *testing.T) {
 		}
 	}
 }
+
+// Text in fixed white was invisible on a white terminal.
+func TestTerminalThemeKeepsTheTerminalsTextColor(t *testing.T) {
+	t.Parallel()
+	if got := newStyleSet(nativePalette(), false).text.Render("Folders"); got != "Folders" {
+		t.Errorf("text is colored: %q", got)
+	}
+}

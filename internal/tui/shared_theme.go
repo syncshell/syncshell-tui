@@ -92,7 +92,7 @@ func (s styleSet) render(content string) string {
 
 func nativePalette() palette {
 	return palette{
-		text:         lipgloss.Color("15"),
+		text:         lipgloss.NoColor{}, // the terminal's own, also on white
 		muted:        lipgloss.Color("8"),
 		separator:    lipgloss.Color("8"),
 		accent:       lipgloss.Color("6"),
