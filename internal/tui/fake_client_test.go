@@ -4,8 +4,10 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"sync"
@@ -18,28 +20,45 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-// fakeClient implements the calls these tests exercise. The embedded nil Client
-// makes any other daemon call fail loudly instead of quietly succeeding.
+// fakeClient is a daemon that answers from its fields and records what is
+// written. The embedded nil Client makes every other call fail loudly instead
+// of quietly succeeding.
 type fakeClient struct {
 	Client
-	mu             sync.Mutex
 	snapshot       syncthing.Snapshot
-	pausedFolders  []string
-	pausedDevices  []string
-	scans          []string
-	resource       json.RawMessage
-	configDocument json.RawMessage
-	patches        []string // "scope body" for each PATCH
-	folderWrites   map[string]json.RawMessage
-	replacements   int
-	blockEvents    bool
-	eventActive    int
-	eventMaximum   int
-	eventStarted   chan struct{}
-	events         []syncthing.Event
-	eventTypes     []string
-	eventErr       error
 	detailsErr     error
+	configDocument json.RawMessage
+	resource       json.RawMessage // a folder or device outside configDocument
+	defaults       json.RawMessage // of a new folder or device
+	defaultIgnores json.RawMessage
+	versions       syncthing.Versions
+	failures       syncthing.RestoreFailures // of a restore of versions
+
+	writes []string // "what where with what", in order
+	refuse string   // the first write that starts like this fails
+
+	mu           sync.Mutex
+	events       []syncthing.Event
+	eventTypes   []string
+	blockEvents  bool
+	eventActive  int
+	eventMaximum int
+	eventStarted chan struct{}
+}
+
+func (f *fakeClient) write(what string, body any) error {
+	if body != nil {
+		text, _ := json.Marshal(body)
+		what += " " + string(text)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.refuse != "" && strings.HasPrefix(what, f.refuse) {
+		f.refuse = ""
+		return errors.New("HTTP 500")
+	}
+	f.writes = append(f.writes, what)
+	return nil
 }
 
 func (f *fakeClient) Endpoint() string { return "http://127.0.0.1:8384" }
@@ -74,152 +93,66 @@ func (f *fakeClient) HydrateDevices(_ context.Context, snapshot *syncthing.Snaps
 	snapshot.Completion = f.snapshot.Completion
 }
 
-func (f *fakeClient) Events(
-	ctx context.Context,
-	_ int64,
-	_ int,
-	_ int,
-	types []string,
-) ([]syncthing.Event, error) {
+func (f *fakeClient) Events(ctx context.Context, _ int64, _, _ int, types []string) ([]syncthing.Event, error) {
 	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.eventTypes = types
-	f.mu.Unlock()
-	if f.blockEvents {
-		f.mu.Lock()
-		f.eventActive++
-		f.eventMaximum = max(f.eventMaximum, f.eventActive)
-		f.mu.Unlock()
-		if f.eventStarted != nil {
-			f.eventStarted <- struct{}{}
-		}
-		<-ctx.Done()
-		f.mu.Lock()
-		f.eventActive--
-		f.mu.Unlock()
-		return nil, ctx.Err()
+	if !f.blockEvents {
+		return f.events, nil
 	}
-	return f.events, f.eventErr
-}
-
-func (f *fakeClient) SetFolderPaused(_ context.Context, id string, _ bool) error {
+	f.eventActive++
+	f.eventMaximum = max(f.eventMaximum, f.eventActive)
+	f.mu.Unlock()
+	f.eventStarted <- struct{}{}
+	<-ctx.Done()
 	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.pausedFolders = append(f.pausedFolders, id)
-	return nil
-}
-
-func (f *fakeClient) SetDevicePaused(_ context.Context, id string, _ bool) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.pausedDevices = append(f.pausedDevices, id)
-	return nil
-}
-
-func (f *fakeClient) Scan(_ context.Context, id, _ string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.scans = append(f.scans, id)
-	return nil
+	f.eventActive--
+	return nil, ctx.Err()
 }
 
 func (f *fakeClient) ConfigDocument(context.Context) (json.RawMessage, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	if len(f.configDocument) == 0 {
 		return json.RawMessage(`{"folders":[],"devices":[],"options":{},"gui":{}}`), nil
 	}
-	return append(json.RawMessage(nil), f.configDocument...), nil
+	return f.configDocument, nil
 }
 
-func (f *fakeClient) record(scope string, fields map[string]json.RawMessage) error {
-	body, _ := json.Marshal(fields)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.patches = append(f.patches, scope+" "+string(body))
-	return nil
-}
-
-func (f *fakeClient) PatchConfig(_ context.Context, fields map[string]json.RawMessage) error {
-	return f.record("config", fields)
-}
-
-func (f *fakeClient) PatchSection(
-	_ context.Context,
-	section syncthing.ConfigSection,
-	fields map[string]json.RawMessage,
-) error {
-	return f.record(string(section), fields)
-}
-
-func (f *fakeClient) PatchResource(
-	_ context.Context,
-	kind syncthing.ResourceKind,
-	id string,
-	fields map[string]json.RawMessage,
-) error {
-	return f.record(string(kind)+"/"+id, fields)
-}
-
-func (f *fakeClient) Resource(
-	_ context.Context,
-	kind syncthing.ResourceKind,
-	id string,
-) (json.RawMessage, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if kind == syncthing.ResourceFolder && len(f.configDocument) > 0 {
-		var config struct {
-			Folders []json.RawMessage `json:"folders"`
-		}
-		_ = json.Unmarshal(f.configDocument, &config)
-		for _, folder := range config.Folders {
-			var identity struct {
-				ID string `json:"id"`
-			}
-			if json.Unmarshal(folder, &identity) == nil && identity.ID == id {
-				return folder, nil
-			}
+func (f *fakeClient) Resource(_ context.Context, _ syncthing.ResourceKind, id string) (json.RawMessage, error) {
+	var config struct{ Folders, Devices []json.RawMessage }
+	_ = json.Unmarshal(f.configDocument, &config)
+	for _, item := range append(append(config.Folders, config.Devices...), f.resource) {
+		var identity struct{ ID, DeviceID string }
+		if json.Unmarshal(item, &identity) == nil && cmp.Or(identity.ID, identity.DeviceID) == id {
+			return item, nil
 		}
 	}
-	if len(f.resource) == 0 {
-		return nil, &syncthing.Error{Status: http.StatusNotFound}
-	}
-	return append(json.RawMessage(nil), f.resource...), nil
+	return nil, &syncthing.Error{Status: http.StatusNotFound}
 }
 
 func (f *fakeClient) DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error) {
-	return json.RawMessage(`{}`), nil
-}
-
-func (f *fakeClient) ReplaceResource(
-	_ context.Context,
-	kind syncthing.ResourceKind,
-	id string,
-	document json.RawMessage,
-) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.replacements++
-	if kind == syncthing.ResourceFolder {
-		if f.folderWrites == nil {
-			f.folderWrites = make(map[string]json.RawMessage)
-		}
-		f.folderWrites[id] = append(json.RawMessage(nil), document...)
+	if f.defaults == nil {
+		return json.RawMessage(`{}`), nil
 	}
-	return nil
+	return f.defaults, nil
 }
 
 func (f *fakeClient) Section(context.Context, syncthing.ConfigSection) (json.RawMessage, error) {
-	return json.RawMessage(`{}`), nil
+	if f.defaultIgnores == nil {
+		return json.RawMessage(`{}`), nil
+	}
+	return f.defaultIgnores, nil
 }
 
+// ValidateDeviceID takes any spelling, like Syncthing, and answers an empty ID
+// for one that is wrong.
 func (f *fakeClient) ValidateDeviceID(_ context.Context, id string) (string, error) {
-	return id, nil
+	if id == "nonsense" {
+		return "", nil
+	}
+	return strings.ToUpper(strings.ReplaceAll(id, " ", "")), nil
 }
 
-func (f *fakeClient) RandomString(context.Context, int) (string, error) {
-	return "generated", nil
-}
+func (f *fakeClient) RandomString(context.Context, int) (string, error) { return "generated", nil }
 
 func (f *fakeClient) IgnorePatterns(context.Context, string) (syncthing.IgnorePatterns, error) {
 	return syncthing.IgnorePatterns{}, nil
@@ -227,15 +160,72 @@ func (f *fakeClient) IgnorePatterns(context.Context, string) (syncthing.IgnorePa
 
 func (f *fakeClient) Themes(context.Context) ([]string, error) { return nil, nil }
 
-func keyPress(character rune) tea.KeyPressMsg {
-	return tea.KeyPressMsg(tea.Key{Code: character, Text: string(character)})
+func (f *fakeClient) Versions(context.Context, string) (syncthing.Versions, error) {
+	return f.versions, nil
+}
+
+func (f *fakeClient) SetFolderPaused(_ context.Context, id string, paused bool) error {
+	return f.write("pause folder/"+id, paused)
+}
+
+func (f *fakeClient) SetDevicePaused(_ context.Context, id string, paused bool) error {
+	return f.write("pause device/"+id, paused)
+}
+
+func (f *fakeClient) Scan(_ context.Context, id, _ string) error { return f.write("scan "+id, nil) }
+
+func (f *fakeClient) Override(_ context.Context, id string) error {
+	return f.write("override "+id, nil)
+}
+
+func (f *fakeClient) Revert(_ context.Context, id string) error { return f.write("revert "+id, nil) }
+
+func (f *fakeClient) Restart(context.Context) error { return f.write("restart", nil) }
+
+func (f *fakeClient) Shutdown(context.Context) error { return f.write("shutdown", nil) }
+
+func (f *fakeClient) AddResource(_ context.Context, kind syncthing.ResourceKind, document json.RawMessage) error {
+	return f.write("add "+string(kind), document)
+}
+
+func (f *fakeClient) ReplaceResource(_ context.Context, kind syncthing.ResourceKind, id string, document json.RawMessage) error {
+	return f.write("replace "+string(kind)+"/"+id, document)
+}
+
+func (f *fakeClient) DeleteResource(_ context.Context, kind syncthing.ResourceKind, id string) error {
+	return f.write("delete "+string(kind)+"/"+id, nil)
+}
+
+func (f *fakeClient) PatchConfig(_ context.Context, fields map[string]json.RawMessage) error {
+	return f.write("patch config", fields)
+}
+
+func (f *fakeClient) PatchSection(_ context.Context, section syncthing.ConfigSection, fields map[string]json.RawMessage) error {
+	return f.write("patch "+string(section), fields)
+}
+
+func (f *fakeClient) PatchResource(_ context.Context, kind syncthing.ResourceKind, id string, fields map[string]json.RawMessage) error {
+	return f.write("patch "+string(kind)+"/"+id, fields)
+}
+
+func (f *fakeClient) ReplaceIgnorePatterns(_ context.Context, id string, patterns []string) error {
+	return f.write("ignores "+id, patterns)
+}
+
+func (f *fakeClient) RestoreVersions(_ context.Context, id string, _ syncthing.RestoreSelection) (syncthing.RestoreFailures, error) {
+	return f.failures, f.write("restore "+id, nil)
+}
+
+// clientModel is connected to client; nothing is loaded.
+func clientModel(client *fakeClient) Model {
+	m := New(context.Background(), client, Options{})
+	m.loading, m.link = false, linkOnline
+	return m
 }
 
 // slotModel is online with one folder and a pending "Restart needed" notice.
 func slotModel() Model {
-	m := New(context.Background(), &fakeClient{}, Options{})
-	m.loading = false
-	m.link = linkOnline
+	m := clientModel(&fakeClient{})
 	m.updatedAt = time.Now()
 	m.width, m.height = 120, 36
 	m.snapshot.System.MyID = "LOCAL"
@@ -265,4 +255,8 @@ func assertFrameGeometry(t *testing.T, content string, width, height int) {
 			t.Fatalf("line %d width = %d, want %d", index, got, width)
 		}
 	}
+}
+
+func keyPress(character rune) tea.KeyPressMsg {
+	return tea.KeyPressMsg{Code: character, Text: string(character)}
 }

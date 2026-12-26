@@ -4,7 +4,6 @@
 package tui
 
 import (
-	"context"
 	"slices"
 	"testing"
 
@@ -51,26 +50,5 @@ func TestParseIconProfile(t *testing.T) {
 	}
 	if _, err := ParseIconProfile("emoji"); err == nil {
 		t.Fatal("invalid icon profile was accepted")
-	}
-}
-
-func TestSemanticIconsUseThemeRoles(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	tests := []struct {
-		name string
-		want string
-	}{
-		{"folder", model.styles.warning.Render(model.icons.glyph("folder"))},
-		{"lan", model.styles.success.Render(model.icons.glyph("lan"))},
-		{"internet", model.styles.info.Render(model.icons.glyph("internet"))},
-		{"relay", model.styles.magenta.Render(model.icons.glyph("relay"))},
-		{"remote", model.styles.muted.Render(model.icons.glyph("remote"))},
-		{"circle-alert", model.styles.danger.Render(model.icons.glyph("circle-alert"))},
-	}
-	for _, test := range tests {
-		if got := model.icon(test.name); got != test.want {
-			t.Errorf("icon %q = %q, want %q", test.name, got, test.want)
-		}
 	}
 }

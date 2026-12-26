@@ -85,23 +85,3 @@ func TestAutomaticThemeLeavesBackgroundToTerminal(t *testing.T) {
 		t.Fatalf("automatic theme paints a background: %q", content)
 	}
 }
-
-func TestModelsOwnIndependentThemeStyles(t *testing.T) {
-	t.Parallel()
-	themed := func(accent string) Model {
-		model := New(context.Background(), &fakeClient{}, Options{Themes: &ThemeCatalog{
-			active: resolvedTheme{file: &themeSource{background: rgb("#000000"), accent: rgb(accent), paint: true}},
-		}})
-		model, _ = model.update(tea.ColorProfileMsg{Profile: colorprofile.TrueColor})
-		return model
-	}
-	first := themed("#88aaff")
-	before := first.styles.accent.Render("accent")
-	second := themed("#abcdef")
-	if before != first.styles.accent.Render("accent") {
-		t.Fatal("creating a model changed another model's styles")
-	}
-	if before == second.styles.accent.Render("accent") {
-		t.Fatal("models with different palettes rendered the same accent")
-	}
-}

@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,48 +14,34 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-func TestPauseCommandCapturesSelectedIdentity(t *testing.T) {
+// A write goes to what was selected when the key was pressed, whatever is
+// selected once it runs.
+func TestKeysWriteToTheSelectedItem(t *testing.T) {
 	t.Parallel()
-	client := &fakeClient{}
-	model := New(context.Background(), client, Options{})
-	model.link = linkOnline
-	model.loading = false
-	model.folderID = "alpha"
-	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "alpha"}, {ID: "beta"}}
-
-	updated, command := model.updateKey(keyPress('p'))
-	model = updated
-	model.folderID = "beta"
-	message := command().(operationMsg)
-	if message.err != nil {
-		t.Fatal(message.err)
-	}
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	if len(client.pausedFolders) != 1 || client.pausedFolders[0] != "alpha" {
-		t.Fatalf("paused folders = %#v", client.pausedFolders)
-	}
-}
-
-func TestScanSuccessDoesNotClaimSynchronization(t *testing.T) {
-	t.Parallel()
-	client := &fakeClient{}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model.link = linkOnline
-	model.folderID = "folder"
-	folder := syncthing.Folder{ID: "folder", Devices: []syncthing.FolderDevice{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}}}
-	model.snapshot.Config.Folders = []syncthing.Folder{folder}
-	model.snapshot.FolderStatus = map[string]syncthing.FolderStatus{
-		"folder": {State: "idle", NeedTotalItems: 3},
-	}
-	updated, command := model.scanSelected()
-	model = updated
-	result := command().(operationMsg)
-	updated, _ = model.updateOperation(result)
-	model = updated
-	if folderState(folder, model.snapshot.FolderStatus["folder"]) != "Out of Sync (3)" {
-		t.Fatal("successful scan was presented as successful synchronization")
+	for _, test := range []struct {
+		key    rune
+		focus  int
+		paused bool
+		want   string
+	}{
+		{'p', foldersFocus, false, "pause folder/docs true"},
+		{'p', foldersFocus, true, "pause folder/docs false"},
+		{'p', devicesFocus, false, "pause device/REMOTE true"},
+		{'p', devicesFocus, true, "pause device/REMOTE false"},
+		{'s', foldersFocus, false, "scan docs"},
+	} {
+		client := &fakeClient{}
+		m := slotModel()
+		m.client, m.focus, m.deviceID = client, test.focus, "REMOTE"
+		m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Paused: test.paused}, {ID: "other"}}
+		m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "REMOTE", Paused: test.paused}, {DeviceID: "OTHER"}}
+		m, command := m.updateKey(keyPress(test.key))
+		m.folderID, m.deviceID = "other", "OTHER"
+		if command == nil {
+			t.Errorf("%q: nothing started", test.want)
+		} else if command(); !slices.Equal(client.writes, []string{test.want}) {
+			t.Errorf("written: %q, want %q", client.writes, test.want)
+		}
 	}
 }
 

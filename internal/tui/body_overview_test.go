@@ -121,9 +121,7 @@ func TestDetailRowsExposeTheirHierarchyThroughIndentation(t *testing.T) {
 
 func TestOverviewDetailDisclosuresUseSpatialKeys(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.snapshot.Config.Folders = []syncthing.Folder{{

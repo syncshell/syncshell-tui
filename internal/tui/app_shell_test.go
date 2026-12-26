@@ -90,9 +90,7 @@ func TestShellRendersInitialAndConnectedStates(t *testing.T) {
 
 func TestShellExposesTabsAndSanitizesDaemonText(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.width = 80
 	model.height = 24
 	model.folderID = "folder"
@@ -117,9 +115,7 @@ func TestShellExposesTabsAndSanitizesDaemonText(t *testing.T) {
 
 func TestNarrowViewsKeepSelectionVisible(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.width = 80
 	model.height = 24
 	for index := range 30 {
@@ -174,19 +170,12 @@ func TestNarrowViewsKeepSelectionVisible(t *testing.T) {
 
 func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.task = &editorState{title: "Edit folder", loading: true, requestID: 1}
 	model.editor().loading = false
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, []byte(`{"id":"docs","label":"Documents","path":"/data"}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"docs","label":"Documents","path":"/data"}`, formContext{})
 	model.editor().form = form
 	content := model.View().Content
 	if plain := ansi.Strip(content); !strings.Contains(plain, "Folder Label") ||
@@ -209,9 +198,7 @@ func TestPopulatedFormAndConfirmationFramesKeepGeometry(t *testing.T) {
 
 func TestConflictAndNotificationWorkspacesUseMasterDetail(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 
@@ -299,9 +286,7 @@ func TestUnchangedScreenIsCurrent(t *testing.T) {
 }
 
 func BenchmarkOverviewViewManyFolders(b *testing.B) {
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.width = 120
 	model.height = 40
 	model.snapshot.FolderStatus = make(map[string]syncthing.FolderStatus, 1000)

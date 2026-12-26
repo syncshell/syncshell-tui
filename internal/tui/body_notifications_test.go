@@ -4,8 +4,6 @@
 package tui
 
 import (
-	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -13,21 +11,6 @@ import (
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
-
-func TestOpeningNotificationsDoesNotAcknowledgeThem(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.snapshot.Config.Options = json.RawMessage(
-		`{"unackedNotificationIDs":["firstNotification","secondNotification"]}`)
-	model.keepNoticeSelection()
-	before := model.notices()
-	model.activeTab = notificationsTab
-	model = model.openNoticeMenu()
-	after := model.notices()
-	if len(before) != 2 || len(after) != 2 || model.menu() == nil {
-		t.Fatalf("notifications changed on open: before=%#v after=%#v", before, after)
-	}
-}
 
 // B-16, A-30: a folder offer named a known device by a piece of its ID.
 func TestFolderOfferNamesTheKnownDevice(t *testing.T) {

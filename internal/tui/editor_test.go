@@ -24,111 +24,50 @@ func savingEditorModel(discardAsked bool) Model {
 	return m
 }
 
-type recordingClient struct {
-	*fakeClient
-	added json.RawMessage
-}
-
-func (c *recordingClient) DefaultResource(
-	context.Context,
-	syncthing.ResourceKind,
-) (json.RawMessage, error) {
-	return json.RawMessage(`{"id":"","path":"","devices":[]}`), nil
-}
-
-func (c *recordingClient) AddResource(
-	_ context.Context,
-	_ syncthing.ResourceKind,
-	document json.RawMessage,
-) error {
-	c.added = append(c.added[:0], document...)
-	return nil
+// loadedEditor answers what an opened editor reads and returns it with its form.
+func loadedEditor(t *testing.T, m Model, command tea.Cmd) Model {
+	t.Helper()
+	m, _ = m.updateEditorLoaded(command().(editorLoadedMsg))
+	if m.editor().form == nil {
+		t.Fatalf("no form: %v", m.editor().err)
+	}
+	return m
 }
 
 // B-11: "Edit folder sharing: ..." opened the folder form on "General".
 func TestEditFolderSharingOpensTheSharingTab(t *testing.T) {
 	t.Parallel()
-	m := New(context.Background(), &fakeClient{
+	m := clientModel(&fakeClient{
 		resource: json.RawMessage(`{"id":"docs","label":"docs","path":"/data/docs","devices":[]}`),
-	}, Options{})
-	m.loading = false
+	})
 	m, command := m.dispatchAction(actionEntry{kind: actionEditFolderSharing, target: "docs"})
-	m, _ = m.updateEditorLoaded(command().(editorLoadedMsg))
-	form := m.editor().form
-	if form == nil {
-		t.Fatalf("no form: %v", m.editor().err)
-	}
+	form := loadedEditor(t, m, command).editor().form
 	if name := form.tabs[form.tab].name; name != "Sharing" {
 		t.Fatalf("opened on tab %q", name)
 	}
 }
 
-func TestOfferedFolderEditorPreservesOfferIdentityAndSharing(t *testing.T) {
+func TestOfferedFolderKeepsTheOfferAndItsDevices(t *testing.T) {
 	t.Parallel()
-	client := &recordingClient{fakeClient: &fakeClient{}}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model.snapshot = syncthing.Snapshot{
-		System: syncthing.SystemStatus{MyID: "LOCAL"},
-		Config: syncthing.Config{Devices: []syncthing.Device{
-			{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"},
-		}},
-		PendingFolders: map[string]syncthing.PendingFolder{
-			"offered-id": {OfferedBy: map[string]syncthing.FolderOffer{
-				"REMOTE": {Label: "Offered folder"},
-			}},
-		},
-	}
-	model.noticeID = "folder-offered-id-REMOTE"
-	model, command := model.dispatchNoticeAction(actionNoticeAddFolder)
-	if command == nil {
-		t.Fatal("offered folder did not open an editor")
-	}
-	loaded := command().(editorLoadedMsg)
-	model, _ = model.updateEditorLoaded(loaded)
-	setFormField(t, model.editor().form, "path", "/data/offered")
-	model, command = model.saveEditor()
-	if command == nil {
-		t.Fatalf("offered folder was not saveable: %v", model.editor().err)
-	}
-	saved := command().(editorSavedMsg)
-	if saved.err != nil {
+	client := &fakeClient{defaults: json.RawMessage(`{"id":"","path":"","devices":[]}`)}
+	m := clientModel(client)
+	m.snapshot.System.MyID = "LOCAL"
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}}
+	m.snapshot.PendingFolders = map[string]syncthing.PendingFolder{"offered-id": {
+		OfferedBy: map[string]syncthing.FolderOffer{"REMOTE": {Label: "Offered folder"}},
+	}}
+	m.noticeID = "folder-offered-id-REMOTE"
+	m, command := m.dispatchNoticeAction(actionNoticeAddFolder)
+	m = loadedEditor(t, m, command)
+	setFormField(t, m.editor().form, "path", "/data/offered")
+	if _, saved := savedEditor(t, m); saved.err != nil {
 		t.Fatal(saved.err)
 	}
-	var added struct {
-		ID      string                   `json:"id"`
-		Devices []syncthing.FolderDevice `json:"devices"`
+	want := `add folder {"devices":[{"deviceID":"REMOTE","encryptionPassword":""},{"deviceID":"LOCAL","encryptionPassword":""}],` +
+		`"id":"offered-id","label":"Offered folder","path":"/data/offered"}`
+	if len(client.writes) != 1 || client.writes[0] != want {
+		t.Fatalf("written: %q\nwant: %q", client.writes, want)
 	}
-	if err := json.Unmarshal(client.added, &added); err != nil {
-		t.Fatal(err)
-	}
-	if added.ID != "offered-id" || !hasMember(added.Devices, "LOCAL") ||
-		!hasMember(added.Devices, "REMOTE") {
-		t.Fatalf("added folder = %#v", added)
-	}
-}
-
-// defaultPathClient has a default folder path, as Syncthing often has "~".
-type defaultPathClient struct {
-	*fakeClient
-	path string
-}
-
-func (c *defaultPathClient) DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error) {
-	return json.Marshal(map[string]any{"id": "", "label": "", "path": c.path, "devices": []any{}})
-}
-
-func formPath(t *testing.T, form *formState) string {
-	t.Helper()
-	for _, tab := range form.tabs {
-		for _, field := range tab.fields {
-			if field.spec.path == "path" {
-				return field.input.Value()
-			}
-		}
-	}
-	t.Fatal("no path field")
-	return ""
 }
 
 // B-30: an accepted offer was put on the default folder path itself, so every
@@ -140,13 +79,13 @@ func TestOfferedFolderGetsItsOwnDirectory(t *testing.T) {
 		{"/data/sync/", "/", "/data/sync/Incoming Docs"},
 		{`C:\Sync`, `\`, `C:\Sync\Incoming Docs`},
 	} {
-		model := New(context.Background(), &defaultPathClient{fakeClient: &fakeClient{}, path: test.base}, Options{})
-		model.loading = false
-		model.snapshot.System.PathSeparator = test.separator
-		model, command := model.openNewResourceEditor(syncthing.ResourceFolder,
+		defaults, _ := json.Marshal(map[string]any{"id": "", "path": test.base})
+		m := clientModel(&fakeClient{defaults: defaults})
+		m.snapshot.System.PathSeparator = test.separator
+		m, command := m.openNewResourceEditor(syncthing.ResourceFolder,
 			map[string]any{"id": "incoming-docs", "label": "Incoming Docs"})
-		model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-		if got := formPath(t, model.editor().form); got != test.want {
+		form := loadedEditor(t, m, command).editor().form
+		if got := findFormField(t, form, "path").input.Value(); got != test.want {
 			t.Errorf("default %q: path %q, want %q", test.base, got, test.want)
 		}
 	}
@@ -168,28 +107,12 @@ func TestOfferedFolderKeepsItsID(t *testing.T) {
 
 func TestEditorTextDoesNotTriggerGlobalAction(t *testing.T) {
 	t.Parallel()
-	client := &fakeClient{}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model.link = linkOnline
-	model.task = &editorState{title: "Edit", loading: true, requestID: 1}
-	model.editor().loading = false
-	model.editor().ignoreFolderID = "folder"
-	form, err := newDocumentForm(*model.editor(), json.RawMessage(`{"ignore":[]}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	model.editor().form = form
-	form.update(tea.KeyPressMsg(tea.Key{Code: tea.KeyEnter}))
-	updated, _ := model.updateKey(keyPress('p'))
-	model = updated
-	if value := findFormField(t, form, "ignore").area.Value(); value != "p" {
-		t.Fatalf("editor value = %q", value)
-	}
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	if len(client.pausedFolders) != 0 || len(client.pausedDevices) != 0 {
-		t.Fatal("text input triggered pause action")
+	form := newForm(t, editorState{ignoreFolderID: "folder"}, `{"ignore":[]}`, formContext{})
+	m := slotModel()
+	m.task = &editorState{form: form}
+	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter}, keyPress('p'))
+	if value := findFormField(t, form, "ignore").area.Value(); value != "p" || m.operation != "" {
+		t.Fatalf("p in a text: value %q, operation %q", value, m.operation)
 	}
 }
 

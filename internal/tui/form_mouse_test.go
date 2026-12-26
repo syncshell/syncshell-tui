@@ -4,7 +4,6 @@
 package tui
 
 import (
-	"encoding/json"
 	"slices"
 	"testing"
 
@@ -15,11 +14,8 @@ import (
 // more keys, as if the checkbox were being edited.
 func TestClickOnACheckboxEndsEditing(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{resourceKind: syncthing.ResourceFolder},
-		json.RawMessage(`{"id":"folder","path":"/data","rescanIntervalS":60,"fsWatcherEnabled":true}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder},
+		`{"id":"folder","path":"/data","rescanIntervalS":60,"fsWatcherEnabled":true}`, formContext{})
 	form.selectTab("Advanced")
 	row := func(path string) int {
 		return slices.IndexFunc(form.activeFields(), func(field *formField) bool { return field.spec.path == path })

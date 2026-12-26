@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -101,5 +102,31 @@ func TestSecondRestartIsRefusedWhileTheFirstIsAwaited(t *testing.T) {
 	m.expireRestart()
 	if m.task != nil || m.operation != "" {
 		t.Fatalf("after the wait ran out: task %T, operation %q", m.task, m.operation)
+	}
+}
+
+func TestConfirmedActionWritesWhatItAsked(t *testing.T) {
+	t.Parallel()
+	for kind, want := range map[actionKind]string{
+		actionRemoveFolder: "delete folder/docs", actionRemoveDevice: "delete device/REMOTE",
+		actionOverride: "override docs", actionRevert: "revert docs",
+		actionRestart: "restart", actionShutdown: "shutdown",
+	} {
+		client := &fakeClient{}
+		m := slotModel()
+		m.client, m.deviceID = client, "REMOTE"
+		m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "REMOTE"}, {DeviceID: "OTHER"}}
+		m, command := m.askConfirmation(kind).updateKey(keyPress('y'))
+		if command == nil {
+			t.Fatalf("%q: y sent nothing", want)
+		}
+		result := command()
+		if !slices.Equal(client.writes, []string{want}) {
+			t.Errorf("written: %q, want %q", client.writes, want)
+		}
+		if m = sendAll(m, result); m.task != nil || (kind == actionShutdown) != (m.link == linkShutdown) ||
+			(kind == actionRestart) != (m.restart != nil) {
+			t.Errorf("after %q: task %T, link %d, restart %v", want, m.task, m.link, m.restart)
+		}
 	}
 }

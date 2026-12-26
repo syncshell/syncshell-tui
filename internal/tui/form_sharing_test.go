@@ -4,10 +4,8 @@
 package tui
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -15,318 +13,150 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-// orderClient records which resources are written, in order.
-type orderClient struct {
-	*fakeClient
-	order []string
+// deviceSharingClient knows the device REMOTE and a folder not shared with it.
+func deviceSharingClient() *fakeClient {
+	return &fakeClient{configDocument: json.RawMessage(`{
+		"folders":[{"id":"docs","label":"Documents","devices":[]}],
+		"devices":[{"deviceID":"REMOTE","name":"Remote"}],
+		"options":{},"gui":{"address":"127.0.0.1:8384"}
+	}`)}
 }
 
-func (c *orderClient) ReplaceResource(ctx context.Context, kind syncthing.ResourceKind, id string, document json.RawMessage) error {
-	c.order = append(c.order, string(kind)+"/"+id)
-	return c.fakeClient.ReplaceResource(ctx, kind, id, document)
+func shareFolder(t *testing.T, m Model, folderID string) *formField {
+	t.Helper()
+	share := findFolderMembership(t, m.editor().form, folderID)
+	share.boolValue, share.changed = true, true
+	return share
+}
+
+// sharingEditor edits REMOTE, with the folder docs just shared.
+func sharingEditor(t *testing.T, client *fakeClient) (Model, *formField) {
+	t.Helper()
+	m, command := clientModel(client).openResourceEditor(syncthing.ResourceDevice, "REMOTE")
+	m = loadedEditor(t, m, command)
+	return m, shareFolder(t, m, "docs")
 }
 
 // Making a device untrusted and giving its folder a password in one save wrote
 // the device first; Syncthing then dropped the folder, which had no password yet.
 func TestEditedDeviceWritesSharingBeforeItself(t *testing.T) {
 	t.Parallel()
-	client := &orderClient{fakeClient: deviceSharingClient()}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE")
-	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	share := findFolderMembership(t, model.editor().form, "docs")
-	share.boolValue, share.changed = true, true
+	client := deviceSharingClient()
+	m, share := sharingEditor(t, client)
 	share.input.SetValue("secret")
-	setFormField(t, model.editor().form, "untrusted", "true")
-	model, command = model.saveEditor()
-	if command == nil {
-		t.Fatalf("not saveable: %v", model.editor().err)
+	untrusted := findFormField(t, m.editor().form, "untrusted")
+	untrusted.boolValue, untrusted.changed = true, true
+	_, saved := savedEditor(t, m)
+	if saved.err != nil || len(client.writes) != 2 ||
+		!strings.HasPrefix(client.writes[0], "replace folder/docs ") || !strings.Contains(client.writes[0], `"encryptionPassword":"secret"`) ||
+		!strings.HasPrefix(client.writes[1], "replace device/REMOTE ") || !strings.Contains(client.writes[1], `"untrusted":true`) {
+		t.Fatalf("error %v, written: %q", saved.err, client.writes)
 	}
-	if result := command().(editorSavedMsg); result.err != nil {
-		t.Fatal(result.err)
-	}
-	if want := []string{"folder/docs", "device/REMOTE"}; !slices.Equal(client.order, want) {
-		t.Fatalf("writes in order %q, want %q", client.order, want)
-	}
-}
-
-// flakyShareClient adds devices, and fails the first folder write.
-type flakyShareClient struct {
-	*fakeClient
-	adds, replaces []string
-	failed         bool
-}
-
-func (c *flakyShareClient) Resource(ctx context.Context, kind syncthing.ResourceKind, id string) (json.RawMessage, error) {
-	if kind == syncthing.ResourceDevice {
-		return nil, &syncthing.Error{Status: http.StatusNotFound} // the device is new
-	}
-	return c.fakeClient.Resource(ctx, kind, id)
-}
-
-func (c *flakyShareClient) AddResource(_ context.Context, kind syncthing.ResourceKind, document json.RawMessage) error {
-	c.adds = append(c.adds, string(kind)+" "+string(document))
-	return nil
-}
-
-func (c *flakyShareClient) ReplaceResource(ctx context.Context, kind syncthing.ResourceKind, id string, document json.RawMessage) error {
-	if kind == syncthing.ResourceFolder && !c.failed {
-		c.failed = true
-		return errors.New("HTTP 500")
-	}
-	c.replaces = append(c.replaces, string(kind)+"/"+id)
-	return c.fakeClient.ReplaceResource(ctx, kind, id, document)
-}
-
-func (c *flakyShareClient) DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error) {
-	return json.RawMessage(`{"deviceID":"","name":"","addresses":["dynamic"]}`), nil
 }
 
 // A save that lands partly says what landed, closes and reloads; the user
 // goes on from what Syncthing has then.
 func TestHalfSavedDeviceAddSaysWhatLandedAndReloads(t *testing.T) {
 	t.Parallel()
-	client := &flakyShareClient{fakeClient: deviceSharingClient()}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model, command := model.openNewResourceEditor(syncthing.ResourceDevice, nil)
-	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	setFormField(t, model.editor().form, "deviceID", "NEWDEV")
-	share := findFolderMembership(t, model.editor().form, "docs")
-	share.boolValue, share.changed = true, true
-	model, command = model.saveEditor()
-	if command == nil {
-		t.Fatalf("not saveable: %v", model.editor().err)
-	}
-	model, _ = model.updateEditorSaved(command().(editorSavedMsg))
-	if model.editor() != nil || model.err == nil || !strings.Contains(model.err.Error(), "device added, but sharing was not updated") ||
-		!model.loading || len(client.adds) != 1 {
-		t.Fatalf("after a partial save: editor %v, err %v, reloading %v, adds %q", model.editor() != nil, model.err, model.loading, client.adds)
-	}
-}
-
-func deviceSharingClient() *fakeClient {
-	return &fakeClient{
-		resource: json.RawMessage(`{"deviceID":"REMOTE","name":"Remote"}`),
-		configDocument: json.RawMessage(`{
-			"folders":[{"id":"docs","label":"Documents","devices":[]}],
-			"devices":[{"deviceID":"REMOTE","name":"Remote"}],
-			"options":{},"gui":{"address":"127.0.0.1:8384"}
-		}`),
-	}
-}
-
-func openDeviceSharing(t *testing.T, client *fakeClient) Model {
-	t.Helper()
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model, command := model.openResourceEditor(syncthing.ResourceDevice, "REMOTE")
-	model, _ = model.updateEditorLoaded(command().(editorLoadedMsg))
-	share := findFolderMembership(t, model.editor().form, "docs")
-	share.boolValue = true
-	share.changed = true
-	return model
-}
-
-func saveDeviceSharing(t *testing.T, model Model) editorSavedMsg {
-	t.Helper()
-	model, command := model.saveEditor()
-	if command == nil {
-		t.Fatalf("device was not saveable: %v", model.editor().err)
-	}
-	return command().(editorSavedMsg)
-}
-
-func TestDeviceEditorSavesSharingWithDevice(t *testing.T) {
-	t.Parallel()
 	client := deviceSharingClient()
-	model := openDeviceSharing(t, client)
-	result := saveDeviceSharing(t, model)
-	if result.err != nil {
-		t.Fatalf("save result = %#v", result)
-	}
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	written := string(client.folderWrites["docs"])
-	if len(client.patches) > 0 || !strings.Contains(written, `"deviceID":"REMOTE"`) {
-		t.Fatalf("config patches = %q, folder docs = %s", client.patches, written)
+	client.refuse = "replace folder"
+	m, command := clientModel(client).openNewResourceEditor(syncthing.ResourceDevice, nil)
+	m = loadedEditor(t, m, command)
+	setFormField(t, m.editor().form, "deviceID", "NEWDEV")
+	shareFolder(t, m, "docs")
+	m, saved := savedEditor(t, m)
+	m, _ = m.updateEditorSaved(saved)
+	if m.editor() != nil || m.err == nil || !strings.Contains(m.err.Error(), "device added, but sharing was not updated") ||
+		!m.loading || len(client.writes) != 1 {
+		t.Fatalf("after a partial save: editor %v, err %v, reloading %v, written: %q", m.editor() != nil, m.err, m.loading, client.writes)
 	}
 }
 
 func TestDeviceSharingKeepsConcurrentFolderChanges(t *testing.T) {
 	t.Parallel()
 	client := deviceSharingClient()
-	model := openDeviceSharing(t, client)
-	client.mu.Lock()
+	m, _ := sharingEditor(t, client)
 	client.configDocument = json.RawMessage(`{
 		"folders":[{"id":"docs","label":"Renamed","devices":[{"deviceID":"OTHER"}]}],
-		"devices":[{"deviceID":"REMOTE","name":"Remote"}],
-		"options":{"changed":true},"gui":{"address":"127.0.0.1:8384"}
+		"devices":[{"deviceID":"REMOTE","name":"Remote"}]
 	}`)
-	client.mu.Unlock()
-	result := saveDeviceSharing(t, model)
-	if result.err != nil {
-		t.Fatalf("save result = %#v", result)
-	}
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	written := string(client.folderWrites["docs"])
-	for _, want := range []string{`"label":"Renamed"`, `"deviceID":"OTHER"`, `"deviceID":"REMOTE"`} {
-		if !strings.Contains(written, want) {
-			t.Fatalf("folder docs = %s, missing %s", written, want)
-		}
+	_, saved := savedEditor(t, m)
+	want := `replace folder/docs {"devices":[{"deviceID":"OTHER"},{"deviceID":"REMOTE","encryptionPassword":""}],"id":"docs","label":"Renamed"}`
+	if saved.err != nil || client.writes[0] != want {
+		t.Fatalf("error %v, written: %q, want first %q", saved.err, client.writes, want)
 	}
 }
 
 func TestDeviceSharingRefusesChangedMembership(t *testing.T) {
 	t.Parallel()
 	client := deviceSharingClient()
-	model := openDeviceSharing(t, client)
-	client.mu.Lock()
+	m, _ := sharingEditor(t, client)
 	client.configDocument = json.RawMessage(`{
 		"folders":[{"id":"docs","devices":[{"deviceID":"REMOTE","encryptionPassword":"x"}]}],
-		"devices":[{"deviceID":"REMOTE","name":"Remote"}],
-		"options":{},"gui":{"address":"127.0.0.1:8384"}
+		"devices":[{"deviceID":"REMOTE","name":"Remote"}]
 	}`)
-	client.mu.Unlock()
-	result := saveDeviceSharing(t, model)
-	client.mu.Lock()
-	defer client.mu.Unlock()
-	if !errors.Is(result.err, errConfigChanged) || client.replacements != 0 {
-		t.Fatalf("result = %v, replacements = %d", result.err, client.replacements)
+	if _, saved := savedEditor(t, m); !errors.Is(saved.err, errConfigChanged) || len(client.writes) != 0 {
+		t.Fatalf("error %v, written: %q", saved.err, client.writes)
 	}
 }
 
-func TestDeviceSharingWritesOneCompleteConfig(t *testing.T) {
+func TestDeviceFormWritesEveryChangedShare(t *testing.T) {
 	t.Parallel()
-	baseline := json.RawMessage(`{
-		"future":"keep",
+	client := &fakeClient{configDocument: json.RawMessage(`{
 		"devices":[{"deviceID":"REMOTE","name":"Old"}],
 		"folders":[
 			{"id":"alpha","devices":[{"deviceID":"REMOTE","encryptionPassword":"secret"}]},
-			{"id":"beta","devices":[]}
+			{"id":"beta","devices":[]},
+			{"id":"gamma","devices":[{"deviceID":"REMOTE"}]}
 		]
-	}`)
-	maskedConfig, err := transformSecrets(baseline, nil)
-	if err != nil {
-		t.Fatal(err)
+	}`)}
+	m, command := clientModel(client).openResourceEditor(syncthing.ResourceDevice, "REMOTE")
+	m = loadedEditor(t, m, command)
+	alpha := findFolderMembership(t, m.editor().form, "alpha")
+	alpha.boolValue, alpha.changed = false, true
+	shareFolder(t, m, "beta").input.SetValue("new-secret")
+	setFormField(t, m.editor().form, "name", "New")
+	_, saved := savedEditor(t, m)
+	want := []string{
+		`replace folder/alpha {"devices":[],"id":"alpha"}`,
+		`replace folder/beta {"devices":[{"deviceID":"REMOTE","encryptionPassword":"new-secret"}],"id":"beta"}`,
+		`replace device/REMOTE {"deviceID":"REMOTE","name":"New"}`,
 	}
-	var config map[string]any
-	if err := json.Unmarshal(maskedConfig, &config); err != nil {
-		t.Fatal(err)
-	}
-	device := json.RawMessage(`{"deviceID":"REMOTE","name":"Old"}`)
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceDevice,
-	}, device, formContext{config: config})
-	if err != nil {
-		t.Fatal(err)
-	}
-	alpha := findFolderMembership(t, form, "alpha")
-	alpha.boolValue = false
-	alpha.changed = true
-	beta := findFolderMembership(t, form, "beta")
-	beta.boolValue = true
-	beta.input.SetValue("new-secret")
-	beta.changed = true
-	name := findFormField(t, form, "name")
-	name.input.SetValue("New")
-	name.changed = true
-	maskedDevice, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	document, err := form.deviceConfigDocument(baseline, maskedDevice, "REMOTE")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal(document, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	folders := anySlice(decoded["folders"])
-	alphaFolder, _ := folders[0].(map[string]any)
-	betaFolder, _ := folders[1].(map[string]any)
-	devices := anySlice(decoded["devices"])
-	updatedDevice, _ := devices[0].(map[string]any)
-	betaPassword := memberEntry(betaFolder, "REMOTE")["encryptionPassword"]
-	if decoded["future"] != "keep" || updatedDevice["name"] != "New" ||
-		len(anySlice(alphaFolder["devices"])) != 0 || betaPassword != "new-secret" {
-		t.Fatalf("configuration = %s", document)
+	if saved.err != nil || !slices.Equal(client.writes, want) {
+		t.Fatalf("error %v, written: %q, want %q", saved.err, client.writes, want)
 	}
 }
 
-func TestFolderSharingPreservesSecretsByDeviceIdentity(t *testing.T) {
+// Taking one device out must not give its password to the next in the list.
+func TestFolderSharingKeepsSecretsWithTheirDevice(t *testing.T) {
 	t.Parallel()
-	baseline := json.RawMessage(`{
-		"id":"folder","path":"/data","devices":[
-			{"deviceID":"LOCAL"},
-			{"deviceID":"FIRST","encryptionPassword":"first-secret"},
-			{"deviceID":"SECOND","encryptionPassword":"second-secret"}
-		]
-	}`)
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, baseline, formContext{
-		myID: "LOCAL",
-		devices: []syncthing.Device{
-			{DeviceID: "LOCAL"}, {DeviceID: "FIRST"}, {DeviceID: "SECOND"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := findFormField(t, form, "devices")
-	first.boolValue = false
-	first.changed = true
-	masked, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	restored, err := restoreSecrets(masked, baseline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded struct {
-		Devices []syncthing.FolderDevice `json:"devices"`
-	}
-	if err := json.Unmarshal(restored, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if hasMember(decoded.Devices, "FIRST") || !hasMember(decoded.Devices, "SECOND") {
-		t.Fatalf("members = %#v", decoded.Devices)
-	}
-	for _, member := range decoded.Devices {
-		if member.DeviceID == "SECOND" && member.EncryptionPassword != "second-secret" {
-			t.Fatalf("second member = %#v", member)
-		}
+	client := &fakeClient{resource: json.RawMessage(`{"id":"docs","path":"/data","devices":[
+		{"deviceID":"LOCAL"},
+		{"deviceID":"FIRST","encryptionPassword":"first-secret"},
+		{"deviceID":"SECOND","encryptionPassword":"second-secret"}
+	]}`)}
+	m := clientModel(client)
+	m.snapshot.System.MyID = "LOCAL"
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "FIRST"}, {DeviceID: "SECOND"}}
+	m, command := m.openResourceEditor(syncthing.ResourceFolder, "docs")
+	m = loadedEditor(t, m, command)
+	first := findFormField(t, m.editor().form, "devices")
+	first.boolValue, first.changed = false, true
+	_, saved := savedEditor(t, m)
+	want := `replace folder/docs {"devices":[{"deviceID":"LOCAL"},` +
+		`{"deviceID":"SECOND","encryptionPassword":"second-secret"}],"id":"docs","path":"/data"}`
+	if saved.err != nil || !slices.Equal(client.writes, []string{want}) {
+		t.Fatalf("error %v, written: %q, want %q", saved.err, client.writes, want)
 	}
 }
 
 func TestSharedDeviceWithoutPasswordStaysClean(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
-		{"deviceID":"LOCAL"},{"deviceID":"REMOTE"}
-	]}`), formContext{
-		myID:    "LOCAL",
-		devices: []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder},
+		`{"id":"folder","path":"/data","devices":[{"deviceID":"LOCAL"},{"deviceID":"REMOTE"}]}`,
+		formContext{myID: "LOCAL", devices: []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}}})
 	member := findFormField(t, form, "devices")
 	if member.input.Value() != "" || member.displayValue() != "[x]" || form.dirty() {
-		t.Fatalf("password = %q, display = %q, dirty = %t",
-			member.input.Value(), member.displayValue(), form.dirty())
-	}
-	document, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(document), "nil") {
-		t.Fatalf("missing password became text: %s", document)
+		t.Fatalf("password %q, shown as %q, changed %t", member.input.Value(), member.displayValue(), form.dirty())
 	}
 }

@@ -16,9 +16,7 @@ import (
 
 func TestMouseTogglesDetailSectionHeading(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Documents"}}
@@ -39,9 +37,7 @@ func TestMouseTogglesDetailSectionHeading(t *testing.T) {
 
 func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.snapshot.Config.Folders = []syncthing.Folder{
@@ -80,21 +76,14 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 
 func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.width, model.height = 120, 40
 	model.task = &editorState{title: "Edit folder", loading: true, requestID: 1}
 	model.editor().loading = false
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, []byte(`{"id":"docs","path":"/data","devices":[]}`), formContext{
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"docs","path":"/data","devices":[]}`, formContext{
 		devices: []syncthing.Device{{DeviceID: "REMOTE", Name: "Remote"}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	model.editor().form = form
 
 	updated, _ := model.updateMouseClick(tea.MouseClickMsg{

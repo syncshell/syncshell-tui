@@ -4,7 +4,6 @@
 package tui
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -15,9 +14,7 @@ import (
 )
 
 func pendingDevicesModel(ids ...string) Model {
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.activeTab = notificationsTab
 	pending := map[string]syncthing.PendingDevice{}
 	for _, id := range ids {
@@ -77,9 +74,7 @@ func TestNoticeMenuActsWhenItsNoticeRemains(t *testing.T) {
 
 func TestFolderMenuRefusesWhenItsFolderIsGone(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.snapshot = syncthing.Snapshot{Config: syncthing.Config{Folders: []syncthing.Folder{
 		{ID: "docs", Label: "Docs"}, {ID: "music", Label: "Music"},
 	}}}

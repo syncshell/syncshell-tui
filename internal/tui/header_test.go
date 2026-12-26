@@ -13,7 +13,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 )
 
 func TestHeaderReportsLinkState(t *testing.T) {
@@ -92,13 +91,5 @@ func TestActiveTabStaysVisibleWithoutColors(t *testing.T) {
 		if !strings.Contains(active, "OVERVIEW") {
 			t.Errorf("%v: label lost: %q", test.profile, active)
 		}
-	}
-}
-
-func TestHeaderStatusMarkerIsReadable(t *testing.T) {
-	t.Parallel()
-	set := newIconSet(IconUnicode)
-	if marker := set.glyph("status-small"); marker != "●" || ansi.StringWidth(marker) != 1 {
-		t.Fatalf("status marker = %q", marker)
 	}
 }

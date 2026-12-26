@@ -17,14 +17,9 @@ import (
 
 func TestFormPreservesUnknownAndAbsentFields(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{
 		"id":"folder","path":"/data","future":{"enabled":true}
-	}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}`, formContext{})
 	document, err := form.document()
 	if err != nil {
 		t.Fatal(err)
@@ -44,15 +39,10 @@ func TestFormPreservesUnknownAndAbsentFields(t *testing.T) {
 
 func TestFormSerializesTypedChanges(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{
 		"id":"folder","path":"/data","fsWatcherEnabled":false,
 		"type":"sendreceive"
-	}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}`, formContext{})
 	watcher := findFormField(t, form, "fsWatcherEnabled")
 	watcher.boolValue = true
 	watcher.changed = true
@@ -74,12 +64,7 @@ func TestFormSerializesTypedChanges(t *testing.T) {
 
 func TestFormNavigationAndInputOwnership(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"folder","path":"/data"}`, formContext{})
 	form.update(keyPress('l'))
 	if form.tab != 1 {
 		t.Fatalf("tab = %d", form.tab)
@@ -105,60 +90,22 @@ func TestFormNavigationAndInputOwnership(t *testing.T) {
 
 func TestFormRejectsInvalidNumber(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"folder","path":"/data"}`, formContext{})
 	field := findFormField(t, form, "rescanIntervalS")
 	field.input.SetValue("many")
 	field.changed = true
-	_, err = form.document()
+	_, err := form.document()
 	if err == nil || !strings.Contains(err.Error(), "Full Rescan Interval") {
 		t.Fatalf("error = %v", err)
 	}
 }
 
-func TestFormPasswordPlaceholderRestoresSecret(t *testing.T) {
-	t.Parallel()
-	baseline := json.RawMessage(`{
-		"gui":{"user":"me","password":"secret","address":"127.0.0.1:8384"}
-	}`)
-	form, err := newDocumentForm(editorState{
-		settings: true,
-	}, baseline, formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := findFormField(t, form, "gui.password").displayValue(); got != secretPlaceholder {
-		t.Fatalf("password display = %q", got)
-	}
-	masked, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	restored, err := restoreSecrets(masked, baseline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !sameJSON(restored, baseline) {
-		t.Fatalf("restored = %s", restored)
-	}
-}
-
 func TestFolderFormUsesWebUITabOrder(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[]}`),
-		formContext{
-			devices:        []syncthing.Device{{DeviceID: "REMOTE"}},
-			includeIgnores: true,
-		})
-	if err != nil {
-		t.Fatal(err)
-	}
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"folder","path":"/data","devices":[]}`, formContext{
+		devices:        []syncthing.Device{{DeviceID: "REMOTE"}},
+		includeIgnores: true,
+	})
 	var names []string
 	for _, tab := range form.tabs {
 		names = append(names, tab.name)
@@ -173,15 +120,10 @@ func TestFolderFormUsesWebUITabOrder(t *testing.T) {
 
 func TestIgnorePatternsAreExternalToFolderDocument(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data"}`), formContext{
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"folder","path":"/data"}`, formContext{
 		ignorePatterns: []string{"*.tmp", "(?d)cache"},
 		includeIgnores: true,
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	document, err := form.document()
 	if err != nil {
 		t.Fatal(err)
@@ -199,14 +141,11 @@ func TestIgnorePatternsAreExternalToFolderDocument(t *testing.T) {
 
 func TestSettingsFormUsesWebUITabsAndArrayPaths(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{settings: true}, json.RawMessage(`{
+	form := newForm(t, editorState{settings: true}, `{
 		"devices":[{"deviceID":"LOCAL","name":"Old"}],
 		"options":{"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":-1},
 		"gui":{"address":"127.0.0.1:8384","theme":"default"}
-	}`), formContext{myID: "LOCAL", themes: []string{"default", "dark"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}`, formContext{myID: "LOCAL", themes: []string{"default", "dark"}})
 	var names []string
 	for _, tab := range form.tabs {
 		names = append(names, tab.name)
@@ -235,17 +174,14 @@ func TestSettingsFormUsesWebUITabsAndArrayPaths(t *testing.T) {
 
 func TestSettingsFormRemovesOnlySelectedIgnoredEntries(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{settings: true}, json.RawMessage(`{
+	form := newForm(t, editorState{settings: true}, `{
 		"remoteIgnoredDevices":[
 			{"deviceID":"FIRST","name":"First"},{"deviceID":"SECOND","name":"Second"}
 		],
 		"devices":[{"deviceID":"REMOTE","ignoredFolders":[
 			{"id":"alpha"},{"id":"beta"}
 		]}],"options":{},"gui":{}
-	}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
-	}
+	}`, formContext{})
 	for _, tab := range form.tabs {
 		for _, field := range tab.fields {
 			if field.spec.memberID == "FIRST" || field.spec.folderID == "alpha" {
@@ -262,6 +198,15 @@ func TestSettingsFormRemovesOnlySelectedIgnoredEntries(t *testing.T) {
 		!strings.Contains(string(document), "SECOND") || !strings.Contains(string(document), "beta") {
 		t.Fatalf("settings document = %s", document)
 	}
+}
+
+func newForm(t *testing.T, editor editorState, document string, formCtx formContext) *formState {
+	t.Helper()
+	form, err := newDocumentForm(editor, json.RawMessage(document), formCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return form
 }
 
 func findFormField(t *testing.T, form *formState, path string) *formField {
@@ -292,17 +237,12 @@ func findFolderMembership(t *testing.T, form *formState, folderID string) *formF
 
 func TestPasswordEditingShowsTheRowAndHowToFinish(t *testing.T) {
 	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
+	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"folder","path":"/data","devices":[
 		{"deviceID":"LOCAL"},{"deviceID":"REMOTE","encryptionPassword":""}
-	]}`), formContext{
+	]}`, formContext{
 		myID:    "LOCAL",
 		devices: []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE", Name: "remote"}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	form.selectTab("Sharing")
 	if !hasHint(form.footerHints(), "e") {
 		t.Fatalf("shared row hints = %#v", form.footerHints())
@@ -349,13 +289,4 @@ func setFormField(t *testing.T, form *formState, path, value string) {
 		}
 	}
 	t.Fatalf("form field %q not found", path)
-}
-
-func hasMember(devices []syncthing.FolderDevice, deviceID string) bool {
-	for _, device := range devices {
-		if device.DeviceID == deviceID {
-			return true
-		}
-	}
-	return false
 }

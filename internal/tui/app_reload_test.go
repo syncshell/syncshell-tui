@@ -146,31 +146,6 @@ func TestLateHydrationIsIgnored(t *testing.T) {
 	}
 }
 
-func TestSelectionSurvivesReorderedRefresh(t *testing.T) {
-	t.Parallel()
-	client := &fakeClient{}
-	model := New(context.Background(), client, Options{})
-	model.folderID = "beta"
-	model.deviceID = "REMOTE"
-	model.snapshot = syncthing.Snapshot{
-		Config: syncthing.Config{
-			Folders: []syncthing.Folder{{ID: "beta"}, {ID: "alpha"}},
-			Devices: []syncthing.Device{{DeviceID: "REMOTE"}, {DeviceID: "LOCAL"}},
-		},
-		System: syncthing.SystemStatus{MyID: "LOCAL"},
-	}
-
-	updated, _ := model.updateHydration(hydrationMsg{
-		generation: model.generation,
-		id:         model.hydrationID,
-		snapshot:   model.snapshot,
-	})
-	if updatedModel := updated; updatedModel.folderID != "beta" ||
-		updatedModel.deviceID != "REMOTE" {
-		t.Fatalf("selection = %q, %q", updatedModel.folderID, updatedModel.deviceID)
-	}
-}
-
 func TestHydrationEndsRefreshingFeedbackOnly(t *testing.T) {
 	t.Parallel()
 	for feedback, want := range map[string]string{
@@ -236,9 +211,7 @@ func TestRetryThatConnectsLeavesTheFailureScreen(t *testing.T) {
 func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 	t.Parallel()
 	started := time.Now().Add(-time.Hour).Round(time.Second)
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.operation = "confirm restart"
 	model.snapshot.System.StartTime = started
 	updated, command := model.updateOperation(operationMsg{

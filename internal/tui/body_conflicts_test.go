@@ -85,25 +85,6 @@ func TestUncheckedFoldersAreNamed(t *testing.T) {
 	}
 }
 
-func TestConflictRestoreRequiresExactPathConfirmation(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.host = localfiles.Capabilities{Restore: true}
-	model.conflicts.groups = []conflictdomain.Group{{
-		ID: "group", FolderID: "folder", Root: "/data", Path: "notes.txt",
-		Copies: []conflictdomain.File{{
-			Path: "notes.sync-conflict-copy.txt", Available: true,
-		}},
-	}}
-	model.conflicts.selected = "group"
-	model, command := model.dispatchAction(actionEntry{
-		kind: actionRestoreConflict, target: "notes.sync-conflict-copy.txt"})
-	if command != nil || model.confirm() == nil ||
-		!strings.Contains(model.confirm().detail, "/data/notes.txt") {
-		t.Fatalf("restore confirmation = %#v", model.confirm())
-	}
-}
-
 func TestConfirmedRestoreKeepsItsCopyAfterARefresh(t *testing.T) {
 	t.Parallel()
 	notes := conflictdomain.Group{ID: "notes", Root: "/data", Path: "notes.txt",

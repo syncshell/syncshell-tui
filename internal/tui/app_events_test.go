@@ -45,28 +45,18 @@ func TestPayloadEventsPatchSnapshotWithoutReload(t *testing.T) {
 			`{"folder":"docs","device":"REMOTE","completion":42,"needBytes":7}`)},
 		{Type: "FolderSummary", Data: json.RawMessage(
 			`{"folder":"music","summary":{"state":"scanning"}}`)},
+		{Type: "DownloadProgress", Data: json.RawMessage(
+			`{"docs":{"a.txt":{"bytesDone":25,"bytesTotal":100}}}`)},
 	})
 	completion := model.snapshot.Completion["REMOTE"]["docs"]
 	if reload || model.snapshot.FolderStatus["docs"].State != "syncing" ||
 		model.snapshot.FolderStatus["music"].State != "scanning" ||
-		completion.Completion != 42 || completion.NeedBytes != 7 {
+		completion.Completion != 42 || completion.NeedBytes != 7 ||
+		model.downloadProgress["docs"]["a.txt"] != (transferProgress{BytesTotal: 100, BytesDone: 25}) {
 		t.Fatalf("reload = %v, snapshot = %#v", reload, model.snapshot)
 	}
 	if !model.applyEvents([]syncthing.Event{{Type: "ConfigSaved"}}) {
 		t.Fatal("config change did not request a reload")
-	}
-}
-
-func TestDownloadProgressEventUpdatesCurrentTransfer(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.applyEvents([]syncthing.Event{{
-		Type: "DownloadProgress",
-		Data: json.RawMessage(`{"folder":{"path":{"bytesDone":25,"bytesTotal":100}}}`),
-	}})
-	progress := model.downloadProgress["folder"]["path"]
-	if progress.BytesDone != 25 || progress.BytesTotal != 100 {
-		t.Fatalf("progress = %#v", progress)
 	}
 }
 

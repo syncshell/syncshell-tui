@@ -32,43 +32,6 @@ func restoringVersionsModel(t *testing.T) Model {
 	return m
 }
 
-type versionFailureClient struct {
-	*fakeClient
-	failures syncthing.RestoreFailures
-}
-
-// Versions holds the picked versions; a restore checks them first.
-func (c *versionFailureClient) Versions(context.Context, string) (syncthing.Versions, error) {
-	return syncthing.Versions{
-		"ok.txt":     {{VersionTime: time.Unix(10, 0)}},
-		"failed.txt": {{VersionTime: time.Unix(20, 0)}},
-	}, nil
-}
-
-func (c *versionFailureClient) RestoreVersions(
-	context.Context,
-	string,
-	syncthing.RestoreSelection,
-) (syncthing.RestoreFailures, error) {
-	return c.failures, nil
-}
-
-// goneVersionClient has no version of report.txt any more; a restore would
-// delete the current file on every device.
-type goneVersionClient struct {
-	*fakeClient
-	restored bool
-}
-
-func (c *goneVersionClient) Versions(context.Context, string) (syncthing.Versions, error) {
-	return syncthing.Versions{"other.txt": {{VersionTime: time.Unix(30, 0)}}}, nil
-}
-
-func (c *goneVersionClient) RestoreVersions(context.Context, string, syncthing.RestoreSelection) (syncthing.RestoreFailures, error) {
-	c.restored = true
-	return nil, nil
-}
-
 func TestVersionDateFilterAppliesWithoutPathFilter(t *testing.T) {
 	t.Parallel()
 	day := func(value int) time.Time { return time.Date(2026, 1, value, 0, 0, 0, 0, time.UTC) }
@@ -140,15 +103,15 @@ func TestRestoreQuestionNamesHiddenPicks(t *testing.T) {
 // C-10: a pick from a stale list was sent, and Syncthing deleted the file.
 func TestRestoreOfAGoneVersionSendsNothing(t *testing.T) {
 	t.Parallel()
-	client := &goneVersionClient{fakeClient: &fakeClient{}}
-	m := New(context.Background(), client, Options{})
+	client := &fakeClient{versions: syncthing.Versions{"other.txt": {{VersionTime: time.Unix(30, 0)}}}}
+	m := clientModel(client)
 	m.task = &versionsState{folderID: "docs", requestID: 1,
 		files:     []versionFile{{path: "report.txt", versions: []syncthing.FileVersion{{VersionTime: time.Unix(10, 0)}}}},
 		selection: syncthing.RestoreSelection{"report.txt": time.Unix(10, 0)}}
 	m.beginViewContext()
 	m, command := m.restoreSelectedVersions()
 	m, _ = m.updateVersionsRestored(command().(versionsRestoredMsg))
-	if client.restored {
+	if len(client.writes) != 0 {
 		t.Fatal("a version that is gone was sent for restore")
 	}
 	if m.versions().err == nil || len(m.versions().selection) != 0 || m.versions().files[0].path != "other.txt" {
@@ -176,27 +139,17 @@ func TestRunningRestoreHoldsStill(t *testing.T) {
 
 func TestVersionRestoreKeepsOnlyPartialFailuresSelected(t *testing.T) {
 	t.Parallel()
-	client := &versionFailureClient{
-		fakeClient: &fakeClient{},
-		failures:   syncthing.RestoreFailures{"failed.txt": "permission denied"},
-	}
-	model := New(context.Background(), client, Options{})
-	model.loading = false
-	model.task = &versionsState{
-		folderID: "folder",
-		selection: syncthing.RestoreSelection{
-			"ok.txt": time.Unix(10, 0), "failed.txt": time.Unix(20, 0),
+	picks := syncthing.RestoreSelection{"ok.txt": time.Unix(10, 0), "failed.txt": time.Unix(20, 0)}
+	m := clientModel(&fakeClient{
+		versions: syncthing.Versions{
+			"ok.txt": {{VersionTime: picks["ok.txt"]}}, "failed.txt": {{VersionTime: picks["failed.txt"]}},
 		},
-		requestID: 1,
-	}
-	model.beginViewContext()
-	model, command := model.restoreSelectedVersions()
-	message := command().(versionsRestoredMsg)
-	model, _ = model.updateVersionsRestored(message)
-	if model.versions() == nil || len(model.versions().selection) != 1 {
-		t.Fatalf("partial restore state = %#v", model.versions())
-	}
-	if _, ok := model.versions().selection["failed.txt"]; !ok {
-		t.Fatal("failed version was not retained for review")
+		failures: syncthing.RestoreFailures{"failed.txt": "permission denied"},
+	})
+	m.task = &versionsState{folderID: "folder", selection: picks, requestID: 1}
+	m, command := m.restoreSelectedVersions()
+	m, _ = m.updateVersionsRestored(command().(versionsRestoredMsg))
+	if m.versions() == nil || len(m.versions().selection) != 1 || m.versions().selection["failed.txt"].IsZero() {
+		t.Fatalf("after a partial restore: %#v", m.versions())
 	}
 }

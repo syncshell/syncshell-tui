@@ -15,24 +15,6 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-func TestInterruptQuitsWhileMenuIsOpen(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.task = &actionMenu{title: "Actions", entries: []actionEntry{{label: "One"}}}
-	updated, command := model.updateKey(tea.KeyPressMsg(tea.Key{
-		Code: 'c', Mod: tea.ModCtrl,
-	}))
-	if command == nil {
-		t.Fatal("interrupt did not return a quit command")
-	}
-	if _, ok := command().(tea.QuitMsg); !ok {
-		t.Fatal("interrupt command did not quit")
-	}
-	if updated.ctx.Err() == nil {
-		t.Fatal("interrupt did not cancel network context")
-	}
-}
-
 func TestQuitKeysConfirmUnsavedEditorChanges(t *testing.T) {
 	t.Parallel()
 	for _, key := range []tea.KeyPressMsg{
@@ -51,41 +33,25 @@ func TestQuitKeysConfirmUnsavedEditorChanges(t *testing.T) {
 	}
 }
 
-func TestQuitKeyLeavesWithoutUnsavedChanges(t *testing.T) {
+func TestQuitKeys(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.task = &editorState{}
-	_, command := model.updateKey(tea.KeyPressMsg{Code: 'q', Text: "q"})
-	if command == nil {
-		t.Fatal("q did not quit a clean editor")
+	interrupt := tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
+	for _, key := range []tea.KeyPressMsg{keyPress('q'), interrupt} {
+		for _, open := range []task{nil, &actionMenu{entries: []actionEntry{{label: "One"}}}, &editorState{}} {
+			m := slotModel()
+			m.task = open
+			m, command := m.updateKey(key)
+			if command == nil {
+				t.Fatalf("%s did not quit with %T open", key, open)
+			}
+			if _, quit := command().(tea.QuitMsg); !quit || m.ctx.Err() == nil {
+				t.Errorf("%s with %T open: quit %t, requests stopped: %v", key, open, quit, m.ctx.Err())
+			}
+		}
 	}
-	if _, ok := command().(tea.QuitMsg); !ok {
-		t.Fatal("q did not return the quit command")
-	}
-}
-
-func TestQQuitsOutsideTextAndTypesInsideFilter(t *testing.T) {
-	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.task = &actionMenu{title: "Actions", entries: []actionEntry{{label: "One"}}}
-	updated, command := model.updateKey(keyPress('q'))
-	if command == nil {
-		t.Fatal("q did not quit from an action menu")
-	}
-	if _, ok := command().(tea.QuitMsg); !ok {
-		t.Fatal("q did not return a quit message")
-	}
-	if updated.ctx.Err() == nil {
-		t.Fatal("q did not cancel the application context")
-	}
-
-	model = New(context.Background(), &fakeClient{}, Options{})
-	model.activeTab = overviewTab
-	model.overviewFilter.Focus()
-	updated, _ = model.updateKey(keyPress('q'))
-	model = updated
-	if model.overviewFilter.Value() != "q" || model.ctx.Err() != nil {
-		t.Fatalf("filter q state = value %q, error %v", model.overviewFilter.Value(), model.ctx.Err())
+	m := sendAll(slotModel(), keyPress('/'), keyPress('q'))
+	if m.overviewFilter.Value() != "q" || m.quitting {
+		t.Errorf("q in the filter: value %q, quitting %t", m.overviewFilter.Value(), m.quitting)
 	}
 }
 
@@ -120,9 +86,7 @@ func TestKeysWaitWhileTheTerminalIsTooSmall(t *testing.T) {
 
 func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.loading = false
-	model.link = linkOnline
+	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
 	model.snapshot.Config.Folders = []syncthing.Folder{
 		{ID: "alpha", Label: "Alpha"},
