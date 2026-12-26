@@ -24,9 +24,11 @@ wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"
 changes = ["~device {b}"]
 
 # A send-only folder that B changed: A is out of sync until it overrides.
+# The TUI reads a type changed elsewhere at most every 2 s, but the state at
+# once; the menu needs both.
 [[stage]]
 name = "override-prepare"
-steps = ["key 1", "world folder_type sendonly", "world write b from-b.txt", "wait_text OUT OF SYNC|LOCAL CHANGES|CHANGED 60", "shot override-ready"]
+steps = ["key 1", "world folder_type sendonly", "pause 3", "world write b from-b.txt", "wait_text OUT OF SYNC|LOCAL CHANGES|CHANGED 60", "shot override-ready"]
 
 [[stage]]
 name = "override"
@@ -38,7 +40,7 @@ changes = []
 # A receive-only folder with a file only A has: revert removes it.
 [[stage]]
 name = "revert-prepare"
-steps = ["world folder_type receiveonly", "world write a local-only.txt", "wait_text LOCAL ADDITIONS 60", "shot revert-ready"]
+steps = ["world folder_type receiveonly", "pause 3", "world write a local-only.txt", "wait_text LOCAL ADDITIONS 60", "shot revert-ready"]
 
 [[stage]]
 name = "revert"
