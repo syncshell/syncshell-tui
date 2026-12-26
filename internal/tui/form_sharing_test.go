@@ -66,7 +66,7 @@ func TestHalfSavedDeviceAddSaysWhatLandedAndReloads(t *testing.T) {
 	shareFolder(t, m, "docs")
 	m, saved := savedEditor(t, m)
 	m, _ = m.updateEditorSaved(saved)
-	if m.editor() != nil || m.err == nil || !strings.Contains(m.err.Error(), "device added, but sharing was not updated") ||
+	if m.editor() != nil || m.err == nil || !strings.Contains(m.err.Error(), "saved: device added; not saved: sharing of docs") ||
 		!m.loading || len(client.writes) != 1 {
 		t.Fatalf("after a partial save: editor %v, err %v, reloading %v, written: %q", m.editor() != nil, m.err, m.loading, client.writes)
 	}

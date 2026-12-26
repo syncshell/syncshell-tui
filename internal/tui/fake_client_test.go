@@ -64,6 +64,35 @@ func (f *fakeClient) write(what string, body any) error {
 }
 
 func (f *fakeClient) Endpoint() string { return "http://127.0.0.1:8384" }
+// apply keeps what was written, so that a later read answers like the real one:
+// change gets the item of configDocument with that ID, or the section.
+func (f *fakeClient) apply(section, id string, change func(map[string]any)) {
+	var config map[string]any
+	if json.Unmarshal(f.configDocument, &config) != nil {
+		return
+	}
+	if id == "" {
+		fields, _ := config[section].(map[string]any)
+		change(fields)
+	}
+	for _, item := range anySlice(config[section]) {
+		if fields, _ := item.(map[string]any); fields["id"] == id || fields["deviceID"] == id {
+			change(fields)
+		}
+	}
+	f.configDocument, _ = json.Marshal(config)
+}
+
+func patched(fields map[string]json.RawMessage) func(map[string]any) {
+	return func(item map[string]any) {
+		for key, raw := range fields {
+			var value any
+			_ = json.Unmarshal(raw, &value)
+			item[key] = value
+		}
+	}
+}
+
 
 func (f *fakeClient) ConfigPath() string { return "" }
 
@@ -191,7 +220,20 @@ func (f *fakeClient) AddResource(_ context.Context, kind syncthing.ResourceKind,
 }
 
 func (f *fakeClient) ReplaceResource(_ context.Context, kind syncthing.ResourceKind, id string, document json.RawMessage) error {
-	return f.write("replace "+string(kind)+"/"+id, document)
+	if err := f.write("replace "+string(kind)+"/"+id, document); err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	_ = json.Unmarshal(document, &fields)
+	f.apply(string(kind)+"s", id, func(item map[string]any) {
+		clear(item)
+		patched(fields)(item)
+	})
+	return nil
+}
+
+func (f *fakeClient) ReplaceSection(_ context.Context, section syncthing.ConfigSection, document json.RawMessage) error {
+	return f.write("replace "+string(section), document)
 }
 
 func (f *fakeClient) DeleteResource(_ context.Context, kind syncthing.ResourceKind, id string) error {
@@ -203,11 +245,19 @@ func (f *fakeClient) PatchConfig(_ context.Context, fields map[string]json.RawMe
 }
 
 func (f *fakeClient) PatchSection(_ context.Context, section syncthing.ConfigSection, fields map[string]json.RawMessage) error {
-	return f.write("patch "+string(section), fields)
+	if err := f.write("patch "+string(section), fields); err != nil {
+		return err
+	}
+	f.apply(string(section), "", patched(fields))
+	return nil
 }
 
 func (f *fakeClient) PatchResource(_ context.Context, kind syncthing.ResourceKind, id string, fields map[string]json.RawMessage) error {
-	return f.write("patch "+string(kind)+"/"+id, fields)
+	if err := f.write("patch "+string(kind)+"/"+id, fields); err != nil {
+		return err
+	}
+	f.apply(string(kind)+"s", id, patched(fields))
+	return nil
 }
 
 func (f *fakeClient) ReplaceIgnorePatterns(_ context.Context, id string, patterns []string) error {

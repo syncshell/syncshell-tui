@@ -19,8 +19,9 @@ import (
 )
 
 // errConfigChanged reports a daemon document that moved past the editor's
-// baseline, which a save must not overwrite.
-var errConfigChanged = errors.New("configuration changed externally; close and reopen to review it")
+// baseline, which a save must not overwrite. It does not say who changed it:
+// after a lost answer that may have been this form.
+var errConfigChanged = errors.New("the configuration is not the one this form started from; close it and open it again")
 
 // editorSave is one validated draft ready to be written.
 type editorSave struct {
@@ -142,31 +143,26 @@ func (m Model) persistEditor(ctx context.Context, save editorSave) error {
 			return err
 		}
 	}
-	if err := m.writeEditorDocument(ctx, save); err != nil {
-		return err
+	var steps saveSteps
+	if !m.writeEditorDocument(ctx, save, &steps) || !save.ignoreChanged {
+		return steps.err()
 	}
-	if !save.ignoreChanged {
-		return nil
-	}
-	if editor.section != syncthing.SectionDefaultFolder {
-		if err := m.client.ReplaceIgnorePatterns(ctx, save.identity, save.patterns); err != nil {
-			if editor.add {
-				return &savedPartly{done: "folder added and kept paused, but its ignore patterns were not set", err: err}
+	if editor.section == syncthing.SectionDefaultFolder {
+		steps.do("ignore patterns", func() error {
+			defaults, err := json.Marshal(map[string]any{"lines": save.patterns})
+			if err != nil {
+				return err
 			}
-			return err
-		}
-		if resume {
-			if err := m.client.SetFolderPaused(ctx, save.identity, false); err != nil {
-				return &savedPartly{done: "folder added with its ignore patterns, but it stays paused", err: err}
-			}
-		}
-		return nil
+			return m.client.ReplaceSection(ctx, syncthing.SectionDefaultIgnores, defaults)
+		})
+		return steps.err()
 	}
-	defaults, err := json.Marshal(map[string]any{"lines": save.patterns})
-	if err != nil {
-		return err
+	if steps.do("ignore patterns", func() error {
+		return m.client.ReplaceIgnorePatterns(ctx, save.identity, save.patterns)
+	}) && resume {
+		steps.do("resuming it", func() error { return m.client.SetFolderPaused(ctx, save.identity, false) })
 	}
-	return m.client.ReplaceSection(ctx, syncthing.SectionDefaultIgnores, defaults)
+	return steps.err()
 }
 
 // pausedFolder sets paused in a folder document and reports whether the draft
@@ -213,56 +209,64 @@ func (m Model) checkEditorBaseline(ctx context.Context, save editorSave) error {
 	return nil
 }
 
-func (m Model) writeEditorDocument(ctx context.Context, save editorSave) error {
+// writeEditorDocument reports whether everything before the ignore patterns
+// was written.
+func (m Model) writeEditorDocument(ctx context.Context, save editorSave, steps *saveSteps) bool {
 	editor := save.editor
 	switch editor.target() {
 	case targetFullConfig:
-		return m.writeConfigChanges(ctx, editor.baseline, save.document)
+		return m.writeConfigChanges(ctx, editor.baseline, save.document, steps)
 	case targetIgnores:
-		return m.client.ReplaceIgnorePatterns(ctx, editor.ignoreFolderID, save.patterns)
+		return steps.do("ignore patterns", func() error {
+			return m.client.ReplaceIgnorePatterns(ctx, editor.ignoreFolderID, save.patterns)
+		})
 	case targetSection:
-		return m.client.ReplaceSection(ctx, editor.section, save.document)
+		return steps.do(strings.ReplaceAll(string(editor.section), "/", " "), func() error {
+			return m.client.ReplaceSection(ctx, editor.section, save.document)
+		})
 	}
 	if editor.add {
-		// Syncthing's add replaces an entry of the same ID: one added
-		// elsewhere meanwhile, or this add itself after its answer was lost.
-		if _, err := m.client.Resource(ctx, editor.resourceKind, save.identity); err == nil {
-			return fmt.Errorf("%s is in Syncthing already, so nothing was saved; close this form and edit it there",
-				save.identity)
-		} else if !syncthing.IsHTTPStatus(err, http.StatusNotFound) {
-			return err
+		what := string(editor.resourceKind) + " added"
+		if editor.resourceKind == syncthing.ResourceFolder && save.ignoreChanged {
+			what += ", still paused" // see persistEditor
 		}
 		// A folder can only name a device that exists, so the device comes first.
-		if err := m.client.AddResource(ctx, editor.resourceKind, save.document); err != nil || len(save.shares) == 0 {
-			return err
-		}
-		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
-			return &savedPartly{done: "device added, but sharing was not updated", err: err}
-		}
-		return nil
+		return steps.do(what, func() error { return m.addResource(ctx, save) }) &&
+			m.writeFolderShares(ctx, save.identity, save.shares, steps)
 	}
 	// An existing device: sharing first. A device that becomes untrusted
 	// would otherwise lose every folder whose password is not written yet.
-	if len(save.shares) > 0 {
-		if err := m.writeFolderShares(ctx, save.identity, save.shares); err != nil {
-			return &savedPartly{done: "the device was not saved, and sharing was updated only for the other folders", err: err}
-		}
+	return m.writeFolderShares(ctx, save.identity, save.shares, steps) &&
+		steps.do(string(editor.resourceKind), func() error {
+			return m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
+		})
+}
+
+// addResource adds what is not there yet. Syncthing's add replaces an entry of
+// the same ID: one added elsewhere meanwhile, or this add itself after its
+// answer was lost.
+func (m Model) addResource(ctx context.Context, save editorSave) error {
+	kind := save.editor.resourceKind
+	if _, err := m.client.Resource(ctx, kind, save.identity); err == nil {
+		return fmt.Errorf("%s is in Syncthing already, so nothing was saved; close this form and edit it there",
+			save.identity)
+	} else if !syncthing.IsHTTPStatus(err, http.StatusNotFound) {
+		return err
 	}
-	return m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
+	return m.client.AddResource(ctx, kind, save.document)
 }
 
 // writeFolderShares changes only the edited device's entry in each folder,
 // starting from the folder's current document so concurrent edits to other
-// fields and members survive. Syncthing has no multi-object transaction, so a
-// failure names each folder whose sharing was not updated.
-func (m Model) writeFolderShares(ctx context.Context, deviceID string, shares []folderShare) error {
-	var failures []error
+// fields and members survive. A folder that fails does not stop the others.
+func (m Model) writeFolderShares(ctx context.Context, deviceID string, shares []folderShare, steps *saveSteps) bool {
+	all := true
 	for _, share := range shares {
-		if err := m.writeFolderShare(ctx, deviceID, share); err != nil {
-			failures = append(failures, fmt.Errorf("folder %s: %w", share.folderID, err))
-		}
+		all = steps.do("sharing of "+share.folderID, func() error {
+			return m.writeFolderShare(ctx, deviceID, share)
+		}) && all
 	}
-	return errors.Join(failures...)
+	return all
 }
 
 func (m Model) writeFolderShare(ctx context.Context, deviceID string, share folderShare) error {
@@ -299,9 +303,35 @@ func (m Model) currentSharedFolder(
 	return folder, nil
 }
 
-// savedPartly is a save that wrote part of its changes before a later step
-// failed; done says what landed. Syncthing has no transaction, so the TUI
-// says so, reloads and lets the user go on from what is there now.
+// saveSteps are the requests of one save. Syncthing has no transaction, so a
+// later one can fail when others are already saved.
+type saveSteps struct {
+	saved  []string
+	failed []error
+}
+
+// do runs one step and reports whether it worked; what names it to the user.
+func (s *saveSteps) do(what string, write func() error) bool {
+	if err := write(); err != nil {
+		s.failed = append(s.failed, fmt.Errorf("%s: %w", what, err))
+		return false
+	}
+	s.saved = append(s.saved, what)
+	return true
+}
+
+func (s *saveSteps) err() error {
+	switch {
+	case len(s.failed) == 0:
+		return nil
+	case len(s.saved) == 0:
+		return errors.Join(s.failed...)
+	}
+	return &savedPartly{done: "saved: " + strings.Join(s.saved, ", ") + "; not saved", err: errors.Join(s.failed...)}
+}
+
+// savedPartly is a change that failed after a part of it was done. The TUI says
+// which part, reloads and lets the user go on from what is there now.
 type savedPartly struct {
 	done string
 	err  error
@@ -345,51 +375,79 @@ func (m Model) updateEditorSaved(msg editorSavedMsg) (Model, tea.Cmd) {
 	return m.startHydration()
 }
 
-// writeConfigChanges writes only what differs between two complete configs:
-// options and gui field by field, folders and devices item by item, and any
-// other changed top-level key whole. Edits made elsewhere to anything else
-// survive.
-func (m Model) writeConfigChanges(ctx context.Context, baseline, document json.RawMessage) error {
-	var before, after map[string]json.RawMessage
-	if err := json.Unmarshal(baseline, &before); err != nil {
-		return err
-	}
-	if err := json.Unmarshal(document, &after); err != nil {
-		return err
-	}
-	whole := map[string]json.RawMessage{}
-	for key, value := range after {
-		if sameJSON(value, before[key]) {
-			continue
-		}
-		var err error
-		switch key {
-		case "options", "gui":
-			var fields map[string]json.RawMessage
-			if fields, err = changedFields(before[key], value); err == nil {
-				err = m.client.PatchSection(ctx, syncthing.ConfigSection(key), fields)
-			}
-		case "folders", "devices":
-			var patched bool
-			if patched, err = m.patchItems(ctx, key, before[key], value); err == nil && !patched {
-				whole[key] = value
-			}
-		default:
-			whole[key] = value
-		}
-		if err != nil {
-			return err
-		}
-	}
-	if len(whole) == 0 {
-		return nil
-	}
-	return m.client.PatchConfig(ctx, whole)
+// configChange is one request that saves a part of the configuration.
+type configChange struct {
+	what  string
+	write func() error
 }
 
-// patchItems patches each changed folder or device; it reports false, writing
-// nothing, when items were added or removed.
-func (m Model) patchItems(ctx context.Context, key string, baseline, document json.RawMessage) (bool, error) {
+func (m Model) writeConfigChanges(ctx context.Context, baseline, document json.RawMessage, steps *saveSteps) bool {
+	changes, err := m.configChanges(ctx, baseline, document)
+	if err != nil {
+		steps.failed = append(steps.failed, err)
+		return false
+	}
+	for _, change := range changes {
+		if !steps.do(change.what, change.write) {
+			return false
+		}
+	}
+	return true
+}
+
+// configChanges lists only what differs between two complete configs: options
+// and gui field by field, folders and devices item by item, and any other
+// changed top-level key whole. Edits made elsewhere to anything else survive.
+// The gui comes last: with a new address the old one no longer answers.
+func (m Model) configChanges(ctx context.Context, baseline, document json.RawMessage) ([]configChange, error) {
+	var before, after map[string]json.RawMessage
+	if err := errors.Join(json.Unmarshal(baseline, &before), json.Unmarshal(document, &after)); err != nil {
+		return nil, err
+	}
+	var changes, gui []configChange
+	whole := map[string]json.RawMessage{}
+	for _, key := range sortedKeys(after) {
+		if sameJSON(after[key], before[key]) {
+			continue
+		}
+		switch key {
+		case "options", "gui":
+			fields, err := changedFields(before[key], after[key])
+			if err != nil {
+				return nil, err
+			}
+			change := configChange{key, func() error {
+				return m.client.PatchSection(ctx, syncthing.ConfigSection(key), fields)
+			}}
+			if key == "gui" {
+				gui = append(gui, change)
+			} else {
+				changes = append(changes, change)
+			}
+		case "folders", "devices":
+			items, known, err := m.itemChanges(ctx, key, before[key], after[key])
+			if err != nil {
+				return nil, err
+			}
+			if !known {
+				whole[key] = after[key]
+			}
+			changes = append(changes, items...)
+		default:
+			whole[key] = after[key]
+		}
+	}
+	if len(whole) > 0 {
+		changes = append(changes, configChange{strings.Join(sortedKeys(whole), ", "), func() error {
+			return m.client.PatchConfig(ctx, whole)
+		}})
+	}
+	return append(changes, gui...), nil
+}
+
+// itemChanges lists one request for each changed folder or device; known is
+// false when items were added or removed.
+func (m Model) itemChanges(ctx context.Context, key string, baseline, document json.RawMessage) (changes []configChange, known bool, err error) {
 	kind, idKey := syncthing.ResourceFolder, "id"
 	if key == "devices" {
 		kind, idKey = syncthing.ResourceDevice, "deviceID"
@@ -409,27 +467,27 @@ func (m Model) patchItems(ctx context.Context, key string, baseline, document js
 	}
 	before, err := index(baseline)
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	after, err := index(document)
-	if err != nil || len(before) != len(after) {
-		return false, err
+	if err != nil {
+		return nil, false, err
 	}
-	for id := range after {
-		if _, ok := before[id]; !ok {
-			return false, nil
-		}
+	if !slices.Equal(sortedKeys(before), sortedKeys(after)) {
+		return nil, false, nil
 	}
-	for id, item := range after {
-		fields, err := changedFields(before[id], item)
-		if err == nil && len(fields) > 0 {
-			err = m.client.PatchResource(ctx, kind, id, fields)
-		}
+	for _, id := range sortedKeys(after) {
+		fields, err := changedFields(before[id], after[id])
 		if err != nil {
-			return true, err
+			return nil, false, err
+		}
+		if len(fields) > 0 {
+			changes = append(changes, configChange{string(kind) + " " + shortID(id), func() error {
+				return m.client.PatchResource(ctx, kind, id, fields)
+			}})
 		}
 	}
-	return true, nil
+	return changes, true, nil
 }
 
 // changedFields lists the top-level fields of document that differ from

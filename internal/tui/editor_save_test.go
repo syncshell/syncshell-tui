@@ -85,7 +85,7 @@ func TestAddDoesNotReplaceOneAddedMeanwhile(t *testing.T) {
 	client := &fakeClient{resource: json.RawMessage(`{"deviceID":"NEW-DESKTOP","name":"added-outside","maxSendKbps":5}`)}
 	save := editorSave{identity: "NEW-DESKTOP", document: json.RawMessage(`{"deviceID":"NEW-DESKTOP","name":"new-desktop"}`),
 		editor: editorState{add: true, resourceKind: syncthing.ResourceDevice}}
-	if err := clientModel(client).writeEditorDocument(context.Background(), save); err == nil || len(client.writes) != 0 {
+	if err := clientModel(client).persistEditor(context.Background(), save); err == nil || len(client.writes) != 0 {
 		t.Fatalf("err %v, written: %q", err, client.writes)
 	}
 }
@@ -208,5 +208,67 @@ func TestIgnorePatternsAreWrittenAsTyped(t *testing.T) {
 					test.name, changedElsewhere, saved.err, client.writes, want)
 			}
 		}
+	}
+}
+
+// A save takes several requests, and a later one can fail. The form then stayed
+// open, and the next try said that somebody else had changed the configuration.
+func TestPartlySavedFormSaysWhatWasSaved(t *testing.T) {
+	t.Parallel()
+	const settings = `{"folders":[{"id":"docs","path":"/data","devices":[]}],"devices":[{"deviceID":"LOCAL","name":"Old"},{"deviceID":"REMOTE"}],
+		"options":{"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":-1},"gui":{"address":"127.0.0.1:8384"}}`
+	text := func(path, value string) func(*testing.T, Model) {
+		return func(t *testing.T, m Model) { setFormField(t, m.editor().form, path, value) }
+	}
+	patterns := func(t *testing.T, m Model) {
+		field := findFormField(t, m.editor().form, "__ignorePatterns")
+		field.area.SetValue("*.tmp")
+		field.changed = true
+	}
+	for _, test := range []struct {
+		name   string
+		open   actionEntry
+		focus  int
+		change []func(*testing.T, Model)
+		refuse string
+		saved  []string // what the message has to name
+	}{
+		{"settings", actionEntry{kind: actionSettings}, foldersFocus,
+			[]func(*testing.T, Model){text("devices.0.name", "New"), text("options.minHomeDiskFree.value", "2")},
+			"patch options", []string{"device LOCAL", "options"}},
+		{"folder and its patterns", actionEntry{kind: actionEditFolder}, foldersFocus,
+			[]func(*testing.T, Model){text("label", "Docs"), patterns}, "ignores docs", []string{"folder", "ignore patterns"}},
+		{"default folder and its patterns", actionEntry{kind: actionDefaultFolder}, foldersFocus,
+			[]func(*testing.T, Model){text("label", "Docs"), patterns}, "replace defaults/ignores", []string{"folder", "ignore patterns"}},
+		{"device and its sharing", actionEntry{kind: actionEditDevice}, devicesFocus,
+			[]func(*testing.T, Model){text("name", "laptop"), func(t *testing.T, m Model) { shareFolder(t, m, "docs") }},
+			"replace device", []string{"docs", "device"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &fakeClient{configDocument: json.RawMessage(settings), refuse: test.refuse}
+			m := clientModel(client)
+			m.snapshot.System.MyID = "LOCAL"
+			m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}}
+			m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}}
+			m.focus, m.folderID, m.deviceID = test.focus, "docs", "REMOTE"
+			m, command := m.dispatchAction(test.open)
+			m = loadedEditor(t, m, command)
+			for _, change := range test.change {
+				change(t, m)
+			}
+			m, saved := savedEditor(t, m)
+			m, _ = m.updateEditorSaved(saved)
+			if len(client.writes) != 1 {
+				t.Fatalf("written: %q, want only the first request", client.writes)
+			}
+			if m.editor() != nil || !m.loading {
+				t.Fatalf("the form stays open: %v, reloading %t", saved.err, m.loading)
+			}
+			for _, want := range append(test.saved, "HTTP 500") {
+				if m.err == nil || !strings.Contains(m.err.Error(), want) {
+					t.Errorf("the message %q does not name %q", m.err, want)
+				}
+			}
+		})
 	}
 }
