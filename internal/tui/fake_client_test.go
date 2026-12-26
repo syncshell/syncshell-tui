@@ -32,6 +32,7 @@ type fakeClient struct {
 	resource       json.RawMessage // a folder or device outside configDocument
 	defaults       json.RawMessage // of a new folder or device
 	defaultIgnores json.RawMessage
+	ignores        []string // of every folder
 	versions       syncthing.Versions
 	failures       syncthing.RestoreFailures // of a restore of versions
 
@@ -156,7 +157,7 @@ func (f *fakeClient) ValidateDeviceID(_ context.Context, id string) (string, err
 func (f *fakeClient) RandomString(context.Context, int) (string, error) { return "generated", nil }
 
 func (f *fakeClient) IgnorePatterns(context.Context, string) (syncthing.IgnorePatterns, error) {
-	return syncthing.IgnorePatterns{}, nil
+	return syncthing.IgnorePatterns{Ignore: f.ignores}, nil
 }
 
 func (f *fakeClient) Themes(context.Context) ([]string, error) { return nil, nil }

@@ -5,6 +5,7 @@ package tui
 
 import (
 	"context"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -151,5 +152,35 @@ func TestVersionRestoreKeepsOnlyPartialFailuresSelected(t *testing.T) {
 	m, _ = m.updateVersionsRestored(command().(versionsRestoredMsg))
 	if m.versions() == nil || len(m.versions().selection) != 1 || m.versions().selection["failed.txt"].IsZero() {
 		t.Fatalf("after a partial restore: %#v", m.versions())
+	}
+}
+
+func TestVersionSetsPickOnlyWhatTheFilterShows(t *testing.T) {
+	t.Parallel()
+	at := func(second int64) time.Time { return time.Unix(second, 0) }
+	m := slotModel()
+	m.task = &versionsState{filter: textinput.New(), requestID: 1, selection: syncthing.RestoreSelection{}}
+	m, _ = m.updateVersions(versionsMsg{generation: m.generation, requestID: 1, versions: syncthing.Versions{
+		"a.txt": {{VersionTime: at(10)}, {VersionTime: at(30)}, {VersionTime: at(20)}},
+		"b.txt": {{VersionTime: at(5)}, {VersionTime: at(6)}},
+	}})
+	picks := func(key rune, filter string) syncthing.RestoreSelection {
+		m.versions().filter.SetValue(filter)
+		m = sendAll(m, keyPress(key))
+		return m.versions().selection
+	}
+	for _, step := range []struct {
+		key    rune
+		filter string
+		want   syncthing.RestoreSelection
+	}{
+		{'N', "", syncthing.RestoreSelection{"a.txt": at(30), "b.txt": at(6)}},
+		{'O', "a.txt", syncthing.RestoreSelection{"a.txt": at(10), "b.txt": at(6)}},
+		{'X', "b.txt", syncthing.RestoreSelection{"a.txt": at(10)}},
+		{'X', "", syncthing.RestoreSelection{}},
+	} {
+		if got := picks(step.key, step.filter); !maps.Equal(got, step.want) {
+			t.Errorf("%c with filter %q picks %v, want %v", step.key, step.filter, got, step.want)
+		}
 	}
 }

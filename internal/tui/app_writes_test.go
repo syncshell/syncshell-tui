@@ -128,3 +128,17 @@ func TestChangeErrorSurvivesARefreshUntilTheNextKey(t *testing.T) {
 		t.Fatal("the error stays after the user moved on")
 	}
 }
+
+func TestBulkChangeNamesWhatFailed(t *testing.T) {
+	t.Parallel()
+	m, _ := slotModel().pauseAllFolders(true)
+	answer := bulkMsg{generation: m.generation, name: m.operation, done: "All folders paused"}
+	if done := sendAll(m, answer); done.operation != "" || done.feedback.text != "All folders paused" {
+		t.Errorf("operation %q, note %q", done.operation, done.feedback.text)
+	}
+	answer.failures = syncthing.BulkFailures{"photos": "timeout", "docs": "refused"}
+	if partly := sendAll(m, answer); partly.operation != "" || partly.feedback.role != roleDanger ||
+		partly.feedback.text != "Partial failure: docs: refused; photos: timeout" {
+		t.Errorf("operation %q, note %q", partly.operation, partly.feedback.text)
+	}
+}

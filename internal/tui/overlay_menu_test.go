@@ -120,3 +120,42 @@ func TestConflictMenuRefusesWhenItsConflictIsGone(t *testing.T) {
 		t.Fatalf("the menu for notes.txt acted on todo.txt: task %T", model.task)
 	}
 }
+
+// Override and Revert overwrite files, so they are offered only where they
+// undo a difference that is there now.
+func TestFolderMenuOffersOverwritingOnlyWhereItApplies(t *testing.T) {
+	t.Parallel()
+	needs := syncthing.FolderStatus{State: "idle", NeedTotalItems: 1}
+	changed := syncthing.FolderStatus{State: "idle", ReceiveOnlyTotalItems: 1}
+	changedAndNeeds := syncthing.FolderStatus{State: "idle", ReceiveOnlyTotalItems: 1, NeedTotalItems: 1}
+	busy := syncthing.FolderStatus{State: "syncing", ReceiveOnlyTotalItems: 1, NeedTotalItems: 1}
+	for _, test := range []struct {
+		folderType string
+		status     syncthing.FolderStatus
+		want       actionKind // 0: neither
+	}{
+		{"sendonly", needs, actionOverride},
+		{"sendonly", syncthing.FolderStatus{State: "idle"}, 0},
+		{"sendonly", busy, 0},
+		{"sendreceive", needs, 0},
+		{"sendreceive", changed, 0},
+		{"receiveonly", changed, actionRevert},
+		{"receiveonly", changedAndNeeds, actionRevert},
+		{"receiveonly", needs, 0},
+		{"receiveonly", busy, 0},
+		{"receiveencrypted", changedAndNeeds, actionRevert},
+	} {
+		m := slotModel()
+		m.snapshot.Config.Folders[0].Type = test.folderType
+		m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": test.status}
+		var got actionKind
+		for _, entry := range m.openFolderMenu().menu().entries {
+			if entry.kind == actionOverride || entry.kind == actionRevert {
+				got += entry.kind
+			}
+		}
+		if got != test.want {
+			t.Errorf("%s, %+v: offers %d, want %d", test.folderType, test.status, got, test.want)
+		}
+	}
+}

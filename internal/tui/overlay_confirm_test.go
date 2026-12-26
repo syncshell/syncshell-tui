@@ -5,6 +5,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -34,9 +35,12 @@ func restartFromNotice(t *testing.T, m Model) Model {
 // What removes or overwrites something asks first and sends nothing by itself.
 func TestDestructiveActionsAskFirst(t *testing.T) {
 	t.Parallel()
-	for _, kind := range []actionKind{
-		actionRemoveFolder, actionRemoveDevice, actionOverride, actionRevert, actionRestart, actionShutdown,
-	} {
+	subjects := map[actionKind]string{
+		actionRemoveFolder: "Remove folder docs", actionRemoveDevice: "Remove device laptop",
+		actionOverride: "Override remote changes for docs", actionRevert: "Revert local changes for docs",
+		actionRestart: "Restart Syncthing", actionShutdown: "Shutdown Syncthing",
+	}
+	for kind := range subjects {
 		model := slotModel()
 		model.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "REMOTE", Name: "laptop"}}
 		model.deviceID = "REMOTE"
@@ -44,8 +48,12 @@ func TestDestructiveActionsAskFirst(t *testing.T) {
 		if command != nil {
 			t.Errorf("action %d was sent without a question", kind)
 		}
-		if confirm := asked.confirm(); confirm == nil || confirm.kind != kind || confirm.busy {
-			t.Errorf("action %d does not ask: %+v", kind, confirm)
+		confirm := asked.confirm()
+		if confirm == nil || confirm.busy {
+			t.Fatalf("action %d does not ask", kind)
+		}
+		if want := subjects[kind]; !strings.Contains(confirm.title, want) || confirm.detail == "" {
+			t.Errorf("action %d asks %q, %q; want %q and what happens", kind, confirm.title, confirm.detail, want)
 		}
 		if refused := sendAll(asked, keyPress('n')); refused.task != nil || refused.operation != "" {
 			t.Errorf("action %d goes on after n", kind)

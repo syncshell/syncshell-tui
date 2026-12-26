@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -158,5 +160,53 @@ func TestConnectionSaveFreesTheSlotOfAWriteItOrphans(t *testing.T) {
 	m = sendAll(m, operationMsg{generation: oldGeneration, name: pausing, success: "Folder paused"})
 	if m.operation != "" {
 		t.Fatalf("spinner %q stays with no write running", m.operation)
+	}
+}
+
+// Ignore patterns decide what is synced and deleted: they are written as
+// typed, only when changed, and never over patterns changed elsewhere.
+func TestIgnorePatternsAreWrittenAsTyped(t *testing.T) {
+	t.Parallel()
+	const folder = `{"id":"docs","path":"/data","type":"sendreceive"}`
+	type opener func(Model) (Model, tea.Cmd)
+	inFolder := func(m Model) (Model, tea.Cmd) { return m.openResourceEditor(syncthing.ResourceFolder, "docs") }
+	alone := func(m Model) (Model, tea.Cmd) { return m.dispatchAction(actionEntry{kind: actionIgnores}) }
+	for _, test := range []struct {
+		name  string
+		open  opener
+		field string
+		typed string
+		want  []string
+	}{
+		{"alone", alone, "ignore", "*.tmp\n/build", []string{`ignores docs ["*.tmp","/build"]`}},
+		{"in the folder", inFolder, "__ignorePatterns", "*.tmp\n/build",
+			[]string{"replace folder/docs " + folder, `ignores docs ["*.tmp","/build"]`}},
+		{"in the folder, unchanged", inFolder, "__ignorePatterns", "*.tmp", []string{"replace folder/docs " + folder}},
+	} {
+		for _, changedElsewhere := range []bool{false, true} {
+			client := &fakeClient{resource: json.RawMessage(folder), ignores: []string{"*.tmp"}}
+			m := clientModel(client)
+			m.folderID, m.snapshot.Config.Folders = "docs", []syncthing.Folder{{ID: "docs"}}
+			m, command := test.open(m)
+			m = loadedEditor(t, m, command)
+			field := findFormField(t, m.editor().form, test.field)
+			if got := field.area.Value(); got != "*.tmp" {
+				t.Fatalf("%s: shows %q", test.name, got)
+			}
+			field.area.SetValue(test.typed)
+			field.changed = true
+			want, refused := test.want, changedElsewhere && test.typed != "*.tmp"
+			if changedElsewhere {
+				client.ignores = []string{"*.tmp", "/new"}
+			}
+			if refused {
+				want = nil
+			}
+			_, saved := savedEditor(t, m)
+			if errors.Is(saved.err, errConfigChanged) != refused || !slices.Equal(client.writes, want) {
+				t.Errorf("%s, changed elsewhere %t: error %v, written: %q, want %q",
+					test.name, changedElsewhere, saved.err, client.writes, want)
+			}
+		}
 	}
 }
