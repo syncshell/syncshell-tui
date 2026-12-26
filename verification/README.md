@@ -58,3 +58,17 @@ go test -run TestRandomUse ./internal/tui -use 1m
 
 What it finds is shortened and kept in `internal/tui/testdata/random`. Give the
 file a name that says what happened. `go test ./...` repeats only these.
+
+## Feature map
+
+`features.toml` lists what the TUI can do, every way there, and the proof.
+`TestFeatureMap` reads the menus, keys, clicks and requests from the code and
+fails when one is not on the map, when a stage or test it names is gone or never
+goes that way, and when a change is proven without asking Syncthing or the disk
+what became of it.
+
+```sh
+go test -v -run TestFeatureMap ./verification   # -v lists the gaps
+```
+
+The stages run in `tests/e2e` against two real Syncthing instances.

@@ -1,0 +1,319 @@
+# What the TUI can do, every way there, and what proves it. features_test.go
+# compares it with the code: a new menu entry, key, click or request fails the
+# test until it stands here.
+#
+# class A changes or removes something in Syncthing or on disk
+#       B shows or asks something that people act on
+#       C only shows or moves
+#
+# ways:   "menu ACTION", "key FUNCTION KEYS", "click FUNCTION", "shows FUNCTION"
+# writes: the requests that change something
+#
+# A proof is a stage of tests/e2e as PHASE/STAGE, which must go that way, or a
+# Go test of internal/tui, which must run that code. Class A needs a stage that
+# checks the request and what became of it in Syncthing or on disk. Several are
+# separated by spaces. "gap: why" says why there is none; class C may leave "".
+
+# Requests that change nothing in Syncthing.
+reads = ["Browse", "ConfigDocument", "ConfigPath", "DefaultResource", "Endpoint", "Events", "FileInfo", "FolderItems",
+  "Hydrate", "HydrateBase", "HydrateDetails", "HydrateDevices", "HydrateFolders", "IgnorePatterns", "IgnoredEntries",
+  "Local", "Logs", "RandomString", "RecentChanges", "Resource", "Section", "SystemPaths", "Themes", "ValidateDeviceID",
+  "Versions"]
+
+# --- A: changes ---
+
+[[feature]]
+name = "pause and resume one folder or device"
+class = "A"
+rules = "R1 R2"
+[feature.ways]
+"key updateMainKey p" = "1/pause-folder 1/pause-device"
+[feature.writes]
+SetFolderPaused = "1/pause-folder"
+SetDevicePaused = "1/pause-device"
+
+[[feature]]
+name = "pause and resume all"
+class = "A"
+rules = "R1 R2"
+[feature.ways]
+"menu actionPauseFolders" = "2/pause-all-folders"
+"menu actionResumeFolders" = "2/resume-all-folders"
+"menu actionPauseDevices" = "2/pause-all-devices"
+"menu actionResumeDevices" = "2/resume-all-devices"
+[feature.writes]
+SetResourcesPaused = "2/pause-all-folders"
+
+[[feature]]
+name = "scan"
+class = "A"
+rules = "R1 R2"
+[feature.ways]
+"key updateMainKey s" = "1/rescan-folder"
+"key updateConflictKey s" = "5/rescan-selected-conflict"
+"key updateConflictKey S" = "5/conflict-found"
+"menu actionScanAll" = "2/scan-all"
+[feature.writes]
+Scan = "1/rescan-folder"
+
+[[feature]]
+name = "add, edit and share a folder"
+class = "A"
+rules = "R2 R3 R10"
+[feature.ways]
+"menu actionAddFolder" = "3/add-folder"
+"menu actionEditFolder" = "3/edit-folder"
+"menu actionEditFolderSharing" = "10/share-from-device"
+"menu actionIgnores" = "7/ignore-patterns"
+[feature.writes]
+AddResource = "3/add-folder"
+ReplaceResource = "3/edit-folder"
+ReplaceIgnorePatterns = "7/ignore-patterns"
+
+[[feature]]
+name = "add and edit a device"
+class = "A"
+rules = "R2 R3 R10"
+[feature.ways]
+"menu actionAddDevice" = "3/add-device"
+"menu actionEditDevice" = "3/edit-device"
+
+[[feature]]
+name = "settings and defaults"
+class = "A"
+rules = "R2 R3 R10"
+[feature.ways]
+"menu actionSettings" = "6/settings-option"
+"menu actionAdvancedSettings" = "10/advanced"
+"menu actionSettingsLDAP" = "10/ldap"
+"menu actionDefaultFolder" = "10/default-folder"
+"menu actionDefaultDevice" = "10/default-device"
+"menu actionDefaultIgnores" = "10/default-ignores"
+[feature.writes]
+PatchSection = "6/settings-option"
+PatchResource = "6/settings-device-name"
+PatchConfig = "10/advanced-defaults"
+ReplaceSection = "10/ldap"
+
+[[feature]]
+name = "save a form"
+class = "A"
+rules = "R2 R3 R6 R10"
+[feature.ways]
+"key updateEditor ctrl+s" = "3/edit-folder"
+
+[[feature]]
+name = "remove, override, revert, restart, shut down"
+class = "A"
+rules = "R1 R2 R4 R5 R9"
+[feature.ways]
+"menu actionRemoveFolder" = "3/remove-folder"
+"menu actionRemoveDevice" = "3/remove-device"
+"menu actionOverride" = "4/override"
+"menu actionRevert" = "4/revert"
+"menu actionRestart" = "8/restart"
+"menu actionShutdown" = "8/shut-down"
+"key updateConfirm y Y" = "3/remove-folder"
+[feature.writes]
+DeleteResource = "3/remove-folder"
+Override = "4/override"
+Revert = "4/revert"
+Restart = "8/restart"
+Shutdown = "8/shut-down"
+
+[[feature]]
+name = "answer what another device offers"
+class = "A"
+rules = "R2 R5"
+[feature.ways]
+"menu actionNoticeAddDevice" = "9/add-offered-device"
+"menu actionNoticeAddFolder" = "4/accept-offer"
+"menu actionNoticeShare" = "6/share-existing-folder"
+"menu actionNoticeIgnore" = "4/ignore-offer"
+"menu actionNoticeDismiss" = "9/dismiss-offer 9/dismiss-device"
+[feature.writes]
+ShareFolder = "6/share-existing-folder"
+IgnorePending = "4/ignore-offer"
+DismissPending = "9/dismiss-offer"
+
+[[feature]]
+name = "answer a notice of Syncthing"
+class = "A"
+rules = "R2"
+[feature.ways]
+"menu actionNoticeAcknowledge" = "9/acknowledge 9/clear-errors"
+"menu actionNoticeYes" = "9/enable-watchers 9/usage-reports"
+"menu actionNoticeNo" = "9/leave-watchers-off 9/no-usage-reports"
+"menu actionNoticeEnableCrashReporting" = "9/enable-crash-reports"
+"menu actionNoticeDisableCrashReporting" = "9/disable-crash-reports"
+"menu actionNoticeRestart" = "9/restart-from-notice"
+"menu actionNoticeSettings" = "9/settings-from-notice"
+[feature.writes]
+AcknowledgeNotification = "9/acknowledge"
+ClearErrors = "9/clear-errors"
+SetUsageReporting = "9/usage-reports"
+SetNotificationOption = "9/disable-crash-reports"
+EnableWatchers = "9/enable-watchers"
+
+[[feature]]
+name = "stop ignoring a device or folder"
+class = "A"
+rules = "R1 R2"
+[feature.ways]
+"menu actionIgnoredEntries" = "6/unignore-offer"
+"key updateIgnoredKey u enter" = "6/unignore-offer"
+[feature.writes]
+UnignoreDevice = "9/unignore-device"
+UnignoreFolder = "6/unignore-offer"
+
+[[feature]]
+name = "restore old versions"
+class = "A"
+rules = "R2 R5 R6"
+[feature.ways]
+"menu actionVersions" = "4/restore-version"
+"key updateVersionsKey y Y" = "4/restore-version"
+[feature.writes]
+RestoreVersions = "4/restore-version"
+
+[[feature]]
+name = "restore the original name of a conflict copy"
+class = "A"
+rules = "R5 R6"
+[feature.ways]
+"menu actionRestoreConflict" = "5/restore-conflict"
+
+[[feature]]
+name = "fetch a file first"
+class = "A"
+[feature.ways]
+"key updateItemsKey p" = "11/fetch-first"
+[feature.writes]
+Prioritize = "11/fetch-first"
+
+[[feature]]
+name = "start a Syncthing that never ran"
+class = "A"
+rules = "R4 R5 R9"
+[feature.ways]
+"key updateFirstStartKey s" = "13/first-start"
+
+# --- B: what people act on ---
+
+[[feature]]
+name = "say how the connection is"
+class = "B"
+rules = "R7 R8"
+[feature.ways]
+"shows headerView" = "TestHeaderReportsLinkState"
+"shows initialErrorView" = "TestShellRendersInitialAndConnectedStates"
+"key updateMainKey r" = "TestRRetriesAtOnce"
+
+[[feature]]
+name = "say how folders and devices are"
+class = "B"
+rules = "R7"
+[feature.ways]
+"shows folderStateCode" = "TestFolderStatusRolesFollowOmarchy"
+"shows deviceStatus" = "TestDeviceStatusRolesFollowOmarchy"
+
+[[feature]]
+name = "refuse to leave or to lose something"
+class = "B"
+rules = "R4 R5 R6"
+[feature.ways]
+"key updateKey ctrl+c q" = "TestQuitKeysConfirmUnsavedEditorChanges"
+"key updateEditor esc" = "TestAChangedFormAsksBeforeItCloses"
+"key updateEditor y Y" = "TestAChangedFormAsksBeforeItCloses"
+"key updateEditor n N" = "TestAChangedFormAsksBeforeItCloses"
+"key updateConfirm n N esc" = "8/restart-asks-first"
+"key updateVersionsKey n esc" = "TestRestoreHappensOnlyAfterAYes"
+
+[[feature]]
+name = "pick versions to restore"
+class = "B"
+rules = "R5"
+[feature.ways]
+"key updateVersionsKey left h right l space" = "4/restore-version TestRestoreHappensOnlyAfterAYes"
+"key updateVersionsKey N O X" = "TestVersionSetsPickOnlyWhatTheFilterShows"
+"key updateVersionsKey enter" = "4/restore-version"
+"key updateVersionsKey / f t" = "TestVersionsAreFilteredByTypedDates"
+"key updateVersionInput enter esc" = "TestVersionsAreFilteredByTypedDates"
+"key updateVersionsKey r" = "TestRestoreHappensOnlyAfterAYes"
+
+[[feature]]
+name = "fill in a form"
+class = "B"
+rules = "R8"
+[feature.ways]
+"key formState.update enter" = "3/edit-folder"
+"key formState.update e" = "TestPasswordEditingShowsTheRowAndHowToFinish"
+"key formState.updateEditing enter esc" = "7/ignore-patterns"
+"key formState.updateEditing left h right l" = "TestLeftAndRightChangeAChoice"
+"click updateEditorMouse" = "TestMouseSelectsFormTabsAndControls"
+"click formState.click" = "TestMouseSelectsFormTabsAndControls"
+
+[[feature]]
+name = "list files that are out of sync, failed or changed"
+class = "B"
+rules = "R7"
+[feature.ways]
+"menu actionNeededItems" = "7/needed-items"
+"menu actionFailedItems" = "11/failed-items"
+"menu actionLocalChanges" = "11/local-changes"
+"menu actionRemoteNeeded" = "11/remote-needed"
+
+[[feature]]
+name = "find conflicts"
+class = "B"
+rules = "R7"
+[feature.ways]
+"key updateConflictKey r" = "TestRReadsTheConflictsAgain"
+"menu actionOpenConflictFolder" = "gap: needs a desktop; internal/localfiles tests what it starts"
+
+# --- C: showing and moving ---
+
+[[feature]]
+name = "read-only views"
+class = "C"
+[feature.ways]
+"menu actionRecentChanges" = "7/recent-changes"
+"menu actionLogs" = "7/logs"
+"menu actionDiagnostics" = ""
+"menu actionAbout" = ""
+"menu actionIdentification" = ""
+"key updateMainKey ?" = ""
+"key helpTask.updateKey ? esc" = ""
+
+[[feature]]
+name = "move in the main view"
+class = "C"
+[feature.ways]
+"key updateMainKey 1 2 3 tab shift+tab" = ""
+"key updateMainKey up k down j left h right l enter esc" = ""
+"key updateMainKey a ctrl+p" = "3/edit-folder"
+"key updateMainKey c" = ""
+"key updateNoticeKey up k down j enter" = ""
+"key updateConflictKey up k down j" = ""
+"key updateConflictKey / enter esc" = ""
+"key updateOverviewKey / enter esc" = ""
+"click updateMouseClick" = ""
+"click clickOverviewSelector" = ""
+
+[[feature]]
+name = "move in the other views"
+class = "C"
+[feature.ways]
+"key updateMenu up k down j enter esc" = "3/edit-folder"
+"key formState.update up k down j left h right l" = ""
+"key updateItemsKey up k down j left h pgup right l pgdown [ ] r esc" = ""
+"key updateVersionsKey up k down j" = ""
+"key updateViewerKey left h right l r esc" = ""
+"key updateIgnoredKey up k down j r esc" = ""
+
+[[feature]]
+name = "choose a theme for as long as the TUI runs"
+class = "C"
+[feature.ways]
+"menu actionTUITheme" = ""
+"menu actionSelectTheme" = ""
