@@ -232,3 +232,35 @@ func TestDiscoverReportsAMissingConfigurationAsNeverRan(t *testing.T) {
 		t.Fatalf("a named configuration counted as never ran: %v", err)
 	}
 }
+
+// Syncthing still uses a configuration in its old place, which only the program
+// itself can name.
+func TestDiscoverAsksSyncthingForAnotherPlace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for syncthing is a shell script")
+	}
+	home, bin := t.TempDir(), t.TempDir()
+	for key, value := range map[string]string{
+		"HOME": home, "XDG_STATE_HOME": "", "XDG_CONFIG_HOME": "", "STCONFDIR": "", "STHOMEDIR": "", "PATH": bin,
+	} {
+		t.Setenv(key, value)
+	}
+	old := filepath.Join(home, ".config", "syncthing", "config.xml")
+	if err := os.MkdirAll(filepath.Dir(old), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := `<configuration><gui tls="false"><address>127.0.0.1:8384</address><apikey>key</apikey></gui></configuration>`
+	if err := os.WriteFile(old, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// As printed by Syncthing 2.1.
+	output := "Configuration file:\n\t" + old + "\n\nDevice private key & certificate files:\n\t/other/key.pem\n"
+	script := "#!/bin/sh\nprintf '%s' '" + output + "'\n"
+	if err := os.WriteFile(filepath.Join(bin, "syncthing"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	target, err := Discover(context.Background(), DiscoveryOptions{})
+	if err != nil || target.ConfigPath != old {
+		t.Fatalf("found %q, %v; want %q", target.ConfigPath, err, old)
+	}
+}

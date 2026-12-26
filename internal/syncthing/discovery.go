@@ -406,10 +406,11 @@ func syncthingConfigPath(ctx context.Context, options DiscoveryOptions) (string,
 	if len(output) > maxPathsOutput {
 		return "", failure("discover", "Syncthing paths output is too large", nil)
 	}
-	for line := range strings.SplitSeq(string(output), "\n") {
-		key, value, ok := strings.Cut(line, ":")
-		if ok && strings.EqualFold(strings.TrimSpace(key), "Configuration file") {
-			return strings.TrimSpace(value), nil
+	// The path stands on the line after its title.
+	_, rest, _ := strings.Cut(string(output), "Configuration file:")
+	for line := range strings.Lines(rest) {
+		if path := strings.TrimSpace(line); path != "" {
+			return path, nil
 		}
 	}
 	return "", failure("discover",
