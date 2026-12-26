@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -161,5 +162,38 @@ func TestConnectionFieldsChanged(t *testing.T) {
 	if !connectionFieldsChanged(baseline,
 		json.RawMessage(`{"address":"127.0.0.1:9384","apiKey":"secret","theme":"default"}`)) {
 		t.Fatal("address change did not require reconnect")
+	}
+}
+
+func TestAChangedFormAsksBeforeItCloses(t *testing.T) {
+	t.Parallel()
+	client := &fakeClient{configDocument: json.RawMessage(
+		`{"options":{"minHomeDiskFree":{"value":1,"unit":"%"}},"gui":{},"folders":[],"devices":[]}`)}
+	m := clientModel(client)
+	m.updatedAt = time.Now()
+	m.width, m.height = 120, 36
+	esc, enter := tea.KeyPressMsg{Code: tea.KeyEscape}, tea.KeyPressMsg{Code: tea.KeyEnter}
+
+	m, command := m.openSettingsEditor("General")
+	m = loadedEditor(t, m, command)
+	if m = sendAll(m, esc); m.editor() != nil {
+		t.Fatal("esc does not close an unchanged form")
+	}
+
+	m, command = m.openSettingsEditor("General")
+	m = loadedEditor(t, m, command)
+	m = sendAll(m, enter, keyPress('7'), enter, esc)
+	if !strings.Contains(screen(m), "Discard unsaved changes?") {
+		t.Fatalf("no question:\n%s", screen(m))
+	}
+	for _, no := range []tea.KeyPressMsg{keyPress('n'), esc} {
+		m = sendAll(m, no)
+		if strings.Contains(screen(m), "Discard") || !strings.Contains(screen(m), "17") {
+			t.Fatalf("%s does not go back to what was typed:\n%s", no, screen(m))
+		}
+		m = sendAll(m, esc)
+	}
+	if m = sendAll(m, keyPress('y')); m.editor() != nil || len(client.writes) != 0 {
+		t.Fatalf("y does not just close the form; written: %q", client.writes)
 	}
 }

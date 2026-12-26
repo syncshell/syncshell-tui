@@ -5,6 +5,7 @@ package tui
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -306,5 +307,22 @@ func TestSettingsWithoutAThemeShowNoNil(t *testing.T) {
 		if form.dirty() {
 			t.Errorf("themes %q: untouched settings count as changed", themes)
 		}
+	}
+}
+
+func TestLeftAndRightChangeAChoice(t *testing.T) {
+	t.Parallel()
+	client := &fakeClient{configDocument: json.RawMessage(
+		`{"options":{"minHomeDiskFree":{"value":1,"unit":"%"}},"gui":{"address":"127.0.0.1:8384"},"folders":[],"devices":[]}`)}
+	m, command := clientModel(client).openSettingsEditor("General")
+	m = loadedEditor(t, m, command)
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	// From % to kB and MB, and one back.
+	m = sendAll(m, keyPress('j'), enter, keyPress('l'), tea.KeyPressMsg{Code: tea.KeyRight}, keyPress('h'), enter)
+	if _, saved := savedEditor(t, m); saved.err != nil {
+		t.Fatal(saved.err)
+	}
+	if want := []string{`patch options {"minHomeDiskFree":{"unit":"kB","value":1}}`}; !slices.Equal(client.writes, want) {
+		t.Fatalf("written: %q, want %q", client.writes, want)
 	}
 }

@@ -150,3 +150,17 @@ func TestConflictRestoreReportsItsOwnResult(t *testing.T) {
 		t.Error("the restore changed the list of an older model")
 	}
 }
+
+func TestRReadsTheConflictsAgain(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.activeTab, m.conflicts.loaded = conflictsTab, true
+	m.conflicts.groups = []conflictdomain.Group{{ID: "gone", FolderName: "docs", Path: "gone.txt"}}
+	m, command := m.updateKey(keyPress('r'))
+	if !strings.Contains(screen(m), "Loading conflict index") {
+		t.Fatalf("nothing is read:\n%s", screen(m))
+	}
+	if m = sendAll(m, command()); !strings.Contains(screen(m), "No sync conflicts found") {
+		t.Errorf("still shows what is gone:\n%s", screen(m))
+	}
+}

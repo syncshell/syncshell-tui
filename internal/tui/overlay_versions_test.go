@@ -184,3 +184,75 @@ func TestVersionSetsPickOnlyWhatTheFilterShows(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionsAreFilteredByTypedDates(t *testing.T) {
+	t.Parallel()
+	day := func(value int) syncthing.FileVersion {
+		return syncthing.FileVersion{VersionTime: time.Date(2026, 1, value, 12, 0, 0, 0, time.Local)}
+	}
+	client := &fakeClient{versions: syncthing.Versions{"early.txt": {day(5)}, "middle.txt": {day(10)}, "late.txt": {day(20)}}}
+	m := slotModel()
+	m.client = client
+	m, command := m.openVersions()
+	m = sendAll(m, command())
+	enter, esc := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}
+	shown := func() string {
+		var names []string
+		for _, name := range []string{"early.txt", "middle.txt", "late.txt"} {
+			if strings.Contains(screen(m), name) {
+				names = append(names, name)
+			}
+		}
+		return strings.Join(names, " ")
+	}
+	for _, step := range []struct {
+		key         rune
+		typed, want string
+	}{
+		{'f', "2026-01-08", "middle.txt late.txt"}, {'t', "2026-01-15", "middle.txt"}, {'/', "nothing", ""},
+	} {
+		m = sendAll(m, keyPress(step.key), tea.PasteMsg{Content: step.typed}, enter)
+		if got := shown(); got != step.want {
+			t.Errorf("%c %s shows %q, want %q:\n%s", step.key, step.typed, got, step.want, screen(m))
+		}
+	}
+	m = sendAll(m, keyPress('f'), tea.PasteMsg{Content: "no date"}, enter)
+	if m.versions().err == nil || m.versions().inputMode != "from" {
+		t.Error("a wrong date is taken")
+	}
+	if m = sendAll(m, esc); m.versions() == nil || m.versions().inputMode != "" {
+		t.Error("esc does not just leave the date")
+	}
+}
+
+func TestRestoreHappensOnlyAfterAYes(t *testing.T) {
+	t.Parallel()
+	client := &fakeClient{versions: syncthing.Versions{"a.txt": {{VersionTime: time.Unix(10, 0)}, {VersionTime: time.Unix(20, 0)}}}}
+	m := slotModel()
+	m.client = client
+	m, command := m.openVersions()
+	m = sendAll(m, command())
+	enter, esc := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyEscape}
+	// The newest, the oldest, and back to the newest.
+	m = sendAll(m, keyPress('l'), keyPress('l'), keyPress('h'))
+	if picked := m.versions().selection["a.txt"]; !picked.Equal(time.Unix(20, 0)) {
+		t.Fatalf("picked %v", picked)
+	}
+	for _, no := range []tea.KeyPressMsg{keyPress('n'), esc} {
+		m = sendAll(m, enter)
+		if !strings.Contains(screen(m), "Restore 1 selected files?") {
+			t.Fatalf("no question:\n%s", screen(m))
+		}
+		if m = sendAll(m, no); m.versions() == nil || m.versions().confirm || len(m.versions().selection) != 1 {
+			t.Fatalf("%s does not go back to the picks", no)
+		}
+	}
+	client.versions = syncthing.Versions{"a.txt": {{VersionTime: time.Unix(10, 0)}}}
+	m, command = m.updateVersionsKey(keyPress('r'))
+	if m = sendAll(m, command()); len(m.versions().selection) != 0 {
+		t.Error("r keeps a pick that Syncthing no longer has")
+	}
+	if len(client.writes) != 0 {
+		t.Errorf("written without a yes: %q", client.writes)
+	}
+}
