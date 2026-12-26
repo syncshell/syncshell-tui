@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -569,5 +570,24 @@ func TestItemsTotalAndPagingFollowTheFolder(t *testing.T) {
 	m.items().loading, m.items().items = false, m.items().items[:4]
 	if m, _ = m.updateItemsKey(keyPress('l')); m.items().page != 2 {
 		t.Error("paging went past the last page")
+	}
+}
+
+// A folder that could not be searched, such as a paused one, was passed over
+// in silence: "No sync conflicts found", although its conflict was still there.
+func TestUncheckedFoldersAreNamed(t *testing.T) {
+	t.Parallel()
+	for want, folders := range map[string][]syncthing.Folder{
+		"Not checked: alpha: paused":                         {{ID: "alpha", Paused: true}},
+		"2 folders not checked: alpha: paused, beta: paused": {{ID: "beta", Paused: true}, {ID: "alpha", Paused: true}},
+	} {
+		m := slotModel()
+		m.conflicts.requestID, m.conflicts.loading = 1, true
+		m, _ = m.updateConflicts(conflictsMsg{generation: m.generation, requestID: 1,
+			result: conflictdomain.List(context.Background(), &fakeClient{}, folders)})
+		if view := ansi.Strip(m.conflictMasterView(80, 10)); !strings.Contains(view, want) ||
+			strings.Contains(view, "conflicts found") {
+			t.Errorf("view:\n%s", view)
+		}
 	}
 }

@@ -120,6 +120,7 @@ func List(ctx context.Context, client Client, folders []syncthing.Folder) Result
 		}
 		result.Groups = append(result.Groups, value.groups...)
 	}
+	slices.Sort(result.Errors)
 	slices.SortFunc(result.Groups, func(left, right Group) int {
 		return cmp.Or(
 			cmp.Compare(left.FolderName, right.FolderName),
@@ -130,6 +131,9 @@ func List(ctx context.Context, client Client, folders []syncthing.Folder) Result
 }
 
 func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]Group, error) {
+	if folder.Paused {
+		return nil, errors.New("paused") // Syncthing would say "no such folder"
+	}
 	tree, err := client.Browse(ctx, folder.ID, "")
 	if err != nil {
 		return nil, err

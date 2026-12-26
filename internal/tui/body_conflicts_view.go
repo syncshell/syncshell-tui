@@ -32,8 +32,19 @@ func (m Model) conflictMasterView(width, height int) string {
 		return strings.Join(append(lines,
 			" "+m.loadingSpinner.View()+" Loading conflict index"), "\n")
 	}
+	unchecked := m.conflicts.errors
+	switch {
+	case len(unchecked) == 1:
+		lines = append(lines, m.styles.warning.Render(fitCell(" Not checked: "+sanitize(unchecked[0]), width)))
+	case len(unchecked) > 1:
+		lines = append(lines, m.styles.warning.Render(fitCell(fmt.Sprintf(" %d folders not checked: %s",
+			len(unchecked), sanitize(strings.Join(unchecked, ", "))), width)))
+	}
 	if len(groups) == 0 {
 		message := "No sync conflicts found"
+		if len(unchecked) > 0 {
+			message = "No sync conflicts in the other folders"
+		}
 		if !m.conflicts.loaded {
 			message = "Conflict index has not been loaded"
 		} else if m.conflicts.filter.Value() != "" {
@@ -47,7 +58,7 @@ func (m Model) conflictMasterView(width, height int) string {
 			selected = index
 		}
 	}
-	visible, _ := visibleSlice(groups, selected, max(1, height-1))
+	visible, _ := visibleSlice(groups, selected, max(1, height-len(lines)))
 	for _, group := range visible {
 		current := "Present"
 		iconName := "file"
