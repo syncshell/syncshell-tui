@@ -21,8 +21,6 @@ type itemsState struct {
 	page        int
 	perPage     int
 	items       []syncthing.FileItem
-	total       int
-	totals      map[string]int
 	selected    int
 	loading     bool
 	requestID   int64
@@ -47,16 +45,6 @@ func (m Model) openFolderItems(kind syncthing.ItemKind) (Model, tea.Cmd) {
 		syncthing.ItemsFailed:       "Failed items",
 		syncthing.ItemsLocalChanges: "Locally changed items",
 	}
-	status := m.snapshot.FolderStatus[folder.ID]
-	total := 0
-	switch kind {
-	case syncthing.ItemsNeeded:
-		total = status.NeedTotalItems
-	case syncthing.ItemsFailed:
-		total = max(status.Errors, status.PullErrors)
-	case syncthing.ItemsLocalChanges:
-		total = status.ReceiveOnlyTotalItems
-	}
 	m.task = &itemsState{
 		kind:      kind,
 		title:     titles[kind],
@@ -65,8 +53,6 @@ func (m Model) openFolderItems(kind syncthing.ItemKind) (Model, tea.Cmd) {
 		perPage:   max(5, m.height-11),
 		loading:   true,
 		requestID: 1,
-		total:     total,
-		totals:    map[string]int{folder.ID: total},
 	}
 	return m, m.loadItemsCmd()
 }
@@ -99,13 +85,7 @@ func (m Model) openRemoteItems() (Model, tea.Cmd) {
 		perPage:   max(5, m.height-11),
 		loading:   true,
 		requestID: 1,
-		totals:    make(map[string]int),
 	}
-	for _, folderID := range folderIDs {
-		completion := m.snapshot.Completion[device.DeviceID][folderID]
-		m.items().totals[folderID] = completion.NeedItems + completion.NeedDeletes
-	}
-	m.items().total = m.items().totals[folderIDs[0]]
 	return m, m.loadItemsCmd()
 }
 
@@ -129,10 +109,6 @@ func (m Model) updateItems(msg itemsMsg) (Model, tea.Cmd) {
 	m.items().err = msg.err
 	if msg.err == nil {
 		m.items().items = msg.page.Items(m.items().kind)
-		if msg.page.Total > 0 {
-			m.items().total = msg.page.Total
-			m.items().totals[m.items().folderIDs[m.items().folderIndex]] = msg.page.Total
-		}
 		if m.items().selected >= len(m.items().items) {
 			m.items().selected = max(0, len(m.items().items)-1)
 		}
@@ -155,8 +131,8 @@ func (m Model) updateItemsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 			return m.reloadItems()
 		}
 	case "right", "l", "pgdown":
-		if !m.items().loading && (m.items().total == 0 ||
-			m.items().page*m.items().perPage < m.items().total) {
+		// A full page may have another one after it; Syncthing sends no total.
+		if !m.items().loading && len(m.items().items) >= m.items().perPage {
 			m.items().page++
 			return m.reloadItems()
 		}
@@ -181,7 +157,6 @@ func (m Model) switchItemsFolder(delta int) (Model, tea.Cmd) {
 	}
 	state.folderIndex = wrapIndex(state.folderIndex+delta, len(state.folderIDs))
 	state.page = 1
-	state.total = state.totals[state.folderIDs[state.folderIndex]]
 	return m.reloadItems()
 }
 
@@ -213,12 +188,27 @@ func (m Model) prioritizeItem() (Model, tea.Cmd) {
 	}
 }
 
+// itemsTotal is the count in the current status, as the item lists carry none.
+func (m Model) itemsTotal(state *itemsState, folderID string) int {
+	status := m.snapshot.FolderStatus[folderID]
+	switch state.kind {
+	case syncthing.ItemsNeeded:
+		return status.NeedTotalItems
+	case syncthing.ItemsFailed:
+		return max(status.Errors, status.PullErrors)
+	case syncthing.ItemsLocalChanges:
+		return status.ReceiveOnlyTotalItems
+	}
+	completion := m.snapshot.Completion[state.deviceID][folderID]
+	return completion.NeedItems + completion.NeedDeletes
+}
+
 func (m Model) itemsView() string {
 	state := m.items()
 	folderID := state.folderIDs[state.folderIndex]
 	lines := []string{
 		m.styles.selected.Render(state.title) + " - " + sanitize(folderID),
-		fmt.Sprintf("Page %d | %d total", state.page, state.total),
+		fmt.Sprintf("Page %d | %d total", state.page, m.itemsTotal(state, folderID)),
 		"",
 	}
 	if state.loading {

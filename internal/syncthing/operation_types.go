@@ -57,7 +57,6 @@ type FileItem struct {
 
 // ItemPage is one page of folder items.
 type ItemPage struct {
-	Total    int        `json:"total"`
 	Progress []FileItem `json:"progress"`
 	Queued   []FileItem `json:"queued"`
 	Rest     []FileItem `json:"rest"`
