@@ -279,24 +279,30 @@ func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {
 	case "right", "l":
 		f.moveTab(1)
 	case "enter":
-		switch field.spec.kind {
-		case fieldBoolean, fieldIgnored, fieldMembership, fieldFolderMembership:
-			field.boolValue = !field.boolValue
-			field.changed = true
-		case fieldSelect:
-			f.editing = true
-		default:
-			f.editing = true
-			if field.spec.kind == fieldMultiline {
-				return field.focusArea()
-			}
-			return field.input.Focus()
-		}
+		return f.activate(field)
 	case "e":
 		if field.membership() && field.boolValue {
 			f.editing = true
 			return field.input.Focus()
 		}
+	}
+	return nil
+}
+
+// activate answers enter or a click: it toggles a field or starts editing it.
+func (f *formState) activate(field *formField) tea.Cmd {
+	switch field.spec.kind {
+	case fieldBoolean, fieldIgnored, fieldMembership, fieldFolderMembership:
+		field.boolValue = !field.boolValue
+		field.changed = true
+	case fieldSelect:
+		f.editing = true
+	default:
+		f.editing = true
+		if field.spec.kind == fieldMultiline {
+			return field.focusArea()
+		}
+		return field.input.Focus()
 	}
 	return nil
 }

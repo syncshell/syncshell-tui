@@ -26,21 +26,7 @@ func (f *formState) click(x, y int) tea.Cmd {
 		return nil
 	}
 	f.selected = index
-	field := fields[index]
-	switch field.spec.kind {
-	case fieldBoolean, fieldIgnored, fieldMembership, fieldFolderMembership:
-		field.boolValue = !field.boolValue
-		field.changed = true
-	case fieldSelect:
-		f.editing = true
-	default:
-		f.editing = true
-		if field.spec.kind == fieldMultiline {
-			return field.focusArea()
-		}
-		return field.input.Focus()
-	}
-	return nil
+	return f.activate(fields[index])
 }
 
 func (f *formState) tabAt(x int) (int, bool) {
