@@ -34,7 +34,7 @@ func (m Model) footerView(width int) string {
 	if m.task != nil {
 		return m.taskFooterView(width)
 	}
-	hints := []footerHint{{"tab", "tabs", 0}, {"hjkl", "moves", 0}}
+	hints := []footerHint{{"tab/S-tab", "tabs", 0}, {"hjkl", "moves", 0}}
 	if m.activeTab != overviewTab {
 		hints[1].key = "j/k" // the others have nothing to the left or right
 	}
@@ -71,24 +71,30 @@ func (m Model) taskFooterView(width int) string {
 	return renderFooterHints(m.styles, width, hints...)
 }
 
-// renderFooterHints keeps the footer on one line: it narrows the gaps, then
-// leaves out spare hints, which the help lists as well.
+// renderFooterHints keeps the footer on one line. When it is too long, first
+// the space after each key goes, then the gaps between the hints shrink, then
+// spare hints are left out; the help lists them as well.
 func renderFooterHints(styles styleSet, width int, hints ...footerHint) string {
 	for {
-		parts, spare := make([]string, len(hints)), 0
+		line := ""
+		for _, space := range []struct{ key, hint string }{{" ", "   "}, {"", "   "}, {"", "  "}} {
+			parts := make([]string, len(hints))
+			for index, hint := range hints {
+				parts[index] = styles.accent.Render("["+hint.key+"]") + space.key + styles.text.Render(hint.label)
+			}
+			line = " " + strings.Join(parts, space.hint)
+			if ansi.StringWidth(line) <= width {
+				return fitCell(line, width)
+			}
+		}
+		spare := 0
 		for index, hint := range hints {
-			parts[index] = styles.accent.Render("["+hint.key+"]") + " " + styles.text.Render(hint.label)
 			if hint.spare > hints[spare].spare {
 				spare = index
 			}
 		}
-		for _, gap := range []string{"   ", "  "} {
-			if line := " " + strings.Join(parts, gap); ansi.StringWidth(line) <= width {
-				return fitCell(line, width)
-			}
-		}
 		if len(hints) == 0 || hints[spare].spare == 0 {
-			return fitCell(" "+strings.Join(parts, "  "), width)
+			return fitCell(line, width)
 		}
 		hints = slices.Delete(slices.Clone(hints), spare, spare+1)
 	}

@@ -422,7 +422,7 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	plain := ansi.Strip(model.footerView(120))
 	for _, wanted := range []string{
-		"[tab] tabs", "[hjkl] moves",
+		"[tab/S-tab] tabs", "[hjkl] moves",
 		"[/] filter", "[enter] details", "[a] actions", "[?] help", "[q] quit",
 	} {
 		if !strings.Contains(plain, wanted) {
@@ -454,8 +454,8 @@ func TestFooterIsOneLine(t *testing.T) {
 		"menu": model.taskFooterView,
 	}
 	keep := map[string][]string{
-		"form": {"[enter] edit", "[ctrl-s] save", "[esc] close", "[e] password"},
-		"menu": {"[esc] back", "[enter] choose"},
+		"form": {"[enter]edit", "[ctrl-s]save", "[esc]close", "[e]password"},
+		"menu": {"[esc]back", "[enter]choose"},
 	}
 	for tab, name := range map[int]string{
 		overviewTab: "overview", conflictsTab: "conflicts", notificationsTab: "notifications",
@@ -463,7 +463,7 @@ func TestFooterIsOneLine(t *testing.T) {
 		view := model
 		view.activeTab = tab
 		footers[name] = view.footerView
-		keep[name] = []string{"[tab] tabs", "moves", "[a] actions", "[?] help", "[q] quit"}
+		keep[name] = []string{"[tab/S-tab]tabs", "moves", "[a]actions", "[?]help", "[q]quit"}
 	}
 	for name, footer := range footers {
 		for width := minimumWidth; width <= 200; width++ {
@@ -472,7 +472,7 @@ func TestFooterIsOneLine(t *testing.T) {
 				t.Fatalf("%s at %d columns: %q", name, width, line)
 			}
 			for _, wanted := range keep[name] {
-				if !strings.Contains(line, wanted) {
+				if !strings.Contains(strings.ReplaceAll(line, "] ", "]"), wanted) {
 					t.Fatalf("%s at %d columns lost %q: %q", name, width, wanted, line)
 				}
 			}
