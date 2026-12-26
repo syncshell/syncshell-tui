@@ -74,10 +74,7 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 	}
 	m.loading = true
 	m.hydrationID++
-	return m, tea.Batch(
-		hydrate(m.ctx, m.client, m.generation, m.hydrationID),
-		m.loadingSpinner.Tick,
-	)
+	return m, hydrate(m.ctx, m.client, m.generation, m.hydrationID)
 }
 
 func hydrateCmd(ctx context.Context, client Client, generation, id int64) tea.Cmd {

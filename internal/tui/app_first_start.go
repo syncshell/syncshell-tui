@@ -62,6 +62,7 @@ type firstStartMsg struct {
 func NewFirstStart(parent context.Context, first FirstStart, options Options) Model {
 	m := New(parent, nil, options)
 	m.first = &firstStartState{options: first}
+	m.ticking = false // Init only asks for the colors
 	if !first.Installed {
 		m.first.phase = firstStartNotInstalled
 	}
@@ -99,7 +100,7 @@ func (m Model) updateFirstStart(message tea.Msg) (Model, tea.Cmd, bool) {
 		case msg.client != nil:
 			m.client, m.first, m.loading = msg.client, nil, false
 			model, command := m.startHydration()
-			return model, tea.Batch(command, model.loadingSpinner.Tick), true
+			return model, command, true
 		case time.Now().After(first.deadline):
 			first.phase, first.reason = firstStartError, firstStartTimedOut
 		default:

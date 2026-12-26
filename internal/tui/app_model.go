@@ -91,6 +91,7 @@ type Model struct {
 
 	// Presentation.
 	loadingSpinner spinner.Model
+	ticking        bool // a tick of the spinner is on its way
 	styles         styleSet
 	icons          iconSet
 	themes         *ThemeCatalog
@@ -147,6 +148,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		height:           24,
 		conflicts:        newConflictState(),
 		loadingSpinner:   spinner.New(spinner.WithSpinner(spinner.Dot)),
+		ticking:          true, // from Init
 		icons:            newIconSet(options.Icons),
 		themes:           options.Themes,
 		preferredColor:   options.PreferredColorProfile,
@@ -178,7 +180,20 @@ func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	if !updated.unchanged {
 		updated.screen.current = false
 	}
+	if updated.spinning() && !updated.ticking {
+		updated.ticking = true
+		command = tea.Batch(command, updated.loadingSpinner.Tick)
+	}
 	return updated.reportProgramStatus(command)
+}
+
+// spinning reports that the spinner is on the screen. Otherwise it stands
+// still, as each step draws the screen again.
+func (m Model) spinning() bool {
+	if m.first != nil {
+		return false
+	}
+	return m.loading && m.updatedAt.IsZero() || m.operation != "" || m.conflicts.loading
 }
 
 func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
@@ -219,11 +234,12 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		m.feedback, m.err = footerNote{}, nil
 		return m.updateMouseClick(msg)
 	case spinner.TickMsg:
-		if m.loading && m.updatedAt.IsZero() {
+		if m.spinning() {
 			var command tea.Cmd
 			m.loadingSpinner, command = m.loadingSpinner.Update(msg)
 			return m, command
 		}
+		m.ticking = false
 		m.unchanged = true
 		return m, nil
 	case hydrationMsg:
