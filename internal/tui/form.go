@@ -236,20 +236,20 @@ func (f *formState) footerHints() []footerHint {
 	if f.editing && field != nil {
 		switch field.spec.kind {
 		case fieldMultiline:
-			return []footerHint{{"esc", "done"}, {"ctrl-s", "save"}}
+			return []footerHint{{"esc", "done", 0}, {"ctrl-s", "save", 0}}
 		case fieldSelect:
-			return []footerHint{{"h/l", "choose"}, {"enter/esc", "done"}, {"ctrl-s", "save"}}
+			return []footerHint{{"h/l", "choose", 0}, {"enter/esc", "done", 0}, {"ctrl-s", "save", 0}}
 		default:
-			return []footerHint{{"enter/esc", "done"}, {"ctrl-s", "save"}}
+			return []footerHint{{"enter/esc", "done", 0}, {"ctrl-s", "save", 0}}
 		}
 	}
 	hints := []footerHint{
-		{"h/l", "tabs"}, {"j/k", "fields"}, {"enter", "edit/toggle"},
+		{"h/l", "tabs", 2}, {"j/k", "fields", 3}, {"enter", "edit", 0},
 	}
 	if field != nil && field.membership() && field.boolValue {
-		hints = append(hints, footerHint{"e", "password"})
+		hints = append(hints, footerHint{"e", "password", 0})
 	}
-	return append(hints, footerHint{"ctrl-s", "save"}, footerHint{"esc", "close"})
+	return append(hints, footerHint{"ctrl-s", "save", 0}, footerHint{"esc", "close", 0})
 }
 
 func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {

@@ -422,7 +422,7 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	plain := ansi.Strip(model.footerView(120))
 	for _, wanted := range []string{
-		"[tab/S-tab] tabs", "[h/l] folders/devices", "[j/k] select",
+		"[tab] tabs", "[hjkl] moves",
 		"[/] filter", "[enter] details", "[a] actions", "[?] help", "[q] quit",
 	} {
 		if !strings.Contains(plain, wanted) {
@@ -430,41 +430,55 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 		}
 	}
 	styled := model.footerView(120)
-	if !strings.Contains(styled, model.styles.accent.Render("[h/l]")) ||
-		!strings.Contains(styled, model.styles.text.Render("folders/devices")) {
+	if !strings.Contains(styled, model.styles.accent.Render("[hjkl]")) ||
+		!strings.Contains(styled, model.styles.text.Render("moves")) {
 		t.Fatalf("footer styles = %q", styled)
 	}
-	if !strings.Contains(ansi.Strip(styled), "tabs   [h/l]") {
+	if !strings.Contains(ansi.Strip(styled), "tabs   [hjkl]") {
 		t.Fatalf("footer hint spacing = %q", ansi.Strip(styled))
 	}
 }
 
-func TestFooterWrapsHintsAndReservesScreenRows(t *testing.T) {
+// One line at every size, in every view: the most important keys stay.
+func TestFooterIsOneLine(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
-	model.width, model.height = 80, 24
 	model.link = linkOnline
 	model.updatedAt = time.Now()
-	footer := model.footerView(model.width)
-	lines := strings.Split(ansi.Strip(footer), "\n")
-	if len(lines) < 2 {
-		t.Fatalf("footer did not wrap: %q", ansi.Strip(footer))
+	form := &formState{}
+	footers := map[string]func(width int) string{
+		"form": func(width int) string {
+			return renderFooterHints(model.styles, width, append(form.footerHints(),
+				footerHint{"e", "password", 0}, footerHint{"q", "quit", 4})...)
+		},
+		"menu": model.taskFooterView,
 	}
-	for index, line := range lines {
-		if width := ansi.StringWidth(line); width != model.width {
-			t.Fatalf("footer line %d width = %d", index, width)
+	keep := map[string][]string{
+		"form": {"[enter] edit", "[ctrl-s] save", "[esc] close", "[e] password"},
+		"menu": {"[esc] back", "[enter] choose"},
+	}
+	for tab, name := range map[int]string{
+		overviewTab: "overview", conflictsTab: "conflicts", notificationsTab: "notifications",
+	} {
+		view := model
+		view.activeTab = tab
+		footers[name] = view.footerView
+		keep[name] = []string{"[tab] tabs", "moves", "[a] actions", "[?] help", "[q] quit"}
+	}
+	for name, footer := range footers {
+		for width := minimumWidth; width <= 200; width++ {
+			line := ansi.Strip(footer(width))
+			if strings.Contains(line, "\n") || ansi.StringWidth(line) != width {
+				t.Fatalf("%s at %d columns: %q", name, width, line)
+			}
+			for _, wanted := range keep[name] {
+				if !strings.Contains(line, wanted) {
+					t.Fatalf("%s at %d columns lost %q: %q", name, width, wanted, line)
+				}
+			}
 		}
 	}
-	for _, wanted := range []string{"[tab] tabs", "[?] help", "[q] quit"} {
-		if !strings.Contains(ansi.Strip(footer), wanted) {
-			t.Fatalf("wrapped footer lost %q: %q", wanted, ansi.Strip(footer))
-		}
-	}
-	base := computeLayout(model.width, model.height, true)
-	layout := model.screenLayout(true)
-	if layout.bodyHeight != base.bodyHeight-len(lines)+1 {
-		t.Fatalf("wrapped layout = %#v, footer lines = %d", layout, len(lines))
-	}
+	model.width, model.height = 80, 24
 	assertFrameGeometry(t, model.View().Content, model.width, model.height)
 }
 

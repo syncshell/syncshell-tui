@@ -4,14 +4,18 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
 )
 
+// footerHint is one key in the footer. When the line gets too long, the hints
+// with the highest spare number go first; those without one always stay.
 type footerHint struct {
 	key   string
 	label string
+	spare int
 }
 
 func (m Model) footerView(width int) string {
@@ -30,99 +34,62 @@ func (m Model) footerView(width int) string {
 	if m.task != nil {
 		return m.taskFooterView(width)
 	}
-	if m.activeTab == overviewTab {
-		if width < 100 {
-			return renderFooterHints(m.styles, width,
-				footerHint{"tab", "tabs"},
-				footerHint{"h/l", "view"},
-				footerHint{"j/k", "select"},
-				footerHint{"/", "filter"},
-				footerHint{"a", "actions"},
-				footerHint{"?", "help"},
-				footerHint{"q", "quit"},
-			)
-		}
-		return renderFooterHints(m.styles, width,
-			footerHint{"tab/S-tab", "tabs"},
-			footerHint{"h/l", "folders/devices"},
-			footerHint{"j/k", "select"},
-			footerHint{"/", "filter"},
-			footerHint{"enter", "details"},
-			footerHint{"a", "actions"},
-			footerHint{"?", "help"},
-			footerHint{"q", "quit"},
-		)
+	hints := []footerHint{{"tab", "tabs", 0}, {"hjkl", "moves", 0}}
+	if m.activeTab != overviewTab {
+		hints[1].key = "j/k" // the others have nothing to the left or right
 	}
-	hints := []footerHint{{"tab/S-tab", "workspaces"}, {"j/k", "select"}}
-	// Only the conflicts tab has a filter; on notifications the letters would
-	// act as commands.
-	if m.activeTab == conflictsTab {
-		hints = append(hints, footerHint{"/", "filter"})
+	// Notifications have no filter: the letters would act as commands.
+	if m.activeTab != notificationsTab {
+		hints = append(hints, footerHint{"/", "filter", 1})
 	}
-	hints = append(hints, footerHint{"enter", "details"}, footerHint{"a", "actions"},
-		footerHint{"?", "help"}, footerHint{"q", "quit"})
-	return renderFooterHints(m.styles, width, hints...)
+	return renderFooterHints(m.styles, width, append(hints,
+		footerHint{"enter", "details", 2}, footerHint{"a", "actions", 0},
+		footerHint{"?", "help", 0}, footerHint{"q", "quit", 0})...)
 }
 
 func (m Model) taskFooterView(width int) string {
 	hints := []footerHint{
-		{"esc", "back"}, {"j/k", "select"}, {"enter", "choose"}, {"q", "quit"},
+		{"esc", "back", 0}, {"j/k", "select", 0}, {"enter", "choose", 0}, {"q", "quit", 1},
 	}
 	switch task := m.task.(type) {
 	case *editorState:
 		if task.saving {
-			hints = []footerHint{{"esc/q", "wait"}}
+			hints = []footerHint{{"esc/q", "wait", 0}}
 		} else if task.discardConfirm {
 			// The question takes the keys; the form's do nothing meanwhile.
-			hints = []footerHint{{"y", "discard"}, {"n/esc", "keep editing"}}
+			hints = []footerHint{{"y", "discard", 0}, {"n/esc", "keep editing", 0}}
 		} else if task.form != nil {
-			hints = append(task.form.footerHints(), footerHint{"q", "quit"})
+			hints = append(task.form.footerHints(), footerHint{"q", "quit", 4})
 		}
 	case *confirmState:
-		hints = []footerHint{{"y", "confirm"}, {"n/esc", "cancel"}, {"q", "quit"}}
+		hints = []footerHint{{"y", "confirm", 0}, {"n/esc", "cancel", 0}, {"q", "quit", 1}}
 	case *viewerState:
 		hints = []footerHint{
-			{"j/k", "scroll"}, {"r", "refresh"}, {"esc", "close"}, {"q", "quit"},
+			{"j/k", "scroll", 0}, {"r", "refresh", 0}, {"esc", "close", 0}, {"q", "quit", 1},
 		}
 	}
 	return renderFooterHints(m.styles, width, hints...)
 }
 
+// renderFooterHints keeps the footer on one line: it narrows the gaps, then
+// leaves out spare hints, which the help lists as well.
 func renderFooterHints(styles styleSet, width int, hints ...footerHint) string {
-	const gap = "   "
-	rows := make([][]string, 0, 2)
-	current := make([]string, 0, len(hints))
-	for _, hint := range hints {
-		key := styles.accent.Render("[" + hint.key + "]")
-		label := styles.text.Render(hint.label)
-		part := key + " " + label
-		candidate := append(append([]string(nil), current...), part)
-		if len(current) > 0 && footerRowWidth(candidate, gap) > width {
-			rows = append(rows, current)
-			current = []string{part}
-			continue
+	for {
+		parts, spare := make([]string, len(hints)), 0
+		for index, hint := range hints {
+			parts[index] = styles.accent.Render("["+hint.key+"]") + " " + styles.text.Render(hint.label)
+			if hint.spare > hints[spare].spare {
+				spare = index
+			}
 		}
-		current = candidate
-	}
-	if len(current) > 0 {
-		rows = append(rows, current)
-	}
-	if len(rows) > 1 && len(rows[len(rows)-1]) == 1 {
-		previous := rows[len(rows)-2]
-		last := rows[len(rows)-1]
-		balanced := append([]string{previous[len(previous)-1]}, last...)
-		if footerRowWidth(balanced, gap) <= width {
-			rows[len(rows)-2] = previous[:len(previous)-1]
-			rows[len(rows)-1] = balanced
+		for _, gap := range []string{"   ", "  "} {
+			if line := " " + strings.Join(parts, gap); ansi.StringWidth(line) <= width {
+				return fitCell(line, width)
+			}
 		}
+		if len(hints) == 0 || hints[spare].spare == 0 {
+			return fitCell(" "+strings.Join(parts, "  "), width)
+		}
+		hints = slices.Delete(slices.Clone(hints), spare, spare+1)
 	}
-	lines := make([]string, len(rows))
-	for index, row := range rows {
-		lines[index] = fitCell(" "+strings.Join(row, gap), width)
-	}
-	return strings.Join(lines, "\n")
-}
-
-func footerRowWidth(parts []string, gap string) int {
-	return ansi.StringWidth(" " + strings.Join(parts, gap))
 }

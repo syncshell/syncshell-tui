@@ -3,8 +3,6 @@
 
 package tui
 
-import "strings"
-
 const (
 	minimumWidth  = 60
 	minimumHeight = 16
@@ -60,11 +58,5 @@ func (m Model) tooSmall() bool {
 }
 
 func (m Model) screenLayout(tabs bool) screenLayout {
-	layout := computeLayout(m.width, m.height, tabs)
-	if layout.mode == layoutTooSmall {
-		return layout
-	}
-	footerHeight := strings.Count(m.footerView(layout.width), "\n") + 1
-	layout.bodyHeight = max(1, layout.bodyHeight-footerHeight+1)
-	return layout
+	return computeLayout(m.width, m.height, tabs)
 }
