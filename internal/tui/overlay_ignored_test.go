@@ -28,7 +28,7 @@ func TestStopIgnoringSurvivesLeavingTheView(t *testing.T) {
 		t.Fatal("esc does not leave the view")
 	}
 	m = sendAll(m, command())
-	if len(client.writes) != 1 || client.writes[0] != "unignore device/OLD" {
+	if len(client.writes) != 1 || client.writes[0] != "unignore OLD" {
 		t.Errorf("written: %q", client.writes)
 	}
 	if !strings.Contains(m.feedback.text, "old laptop") {
