@@ -8,7 +8,10 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
@@ -149,4 +152,57 @@ func TestSavedConfigurationShowsAtOnce(t *testing.T) {
 			t.Fatalf("an event with %q emptied the list", data)
 		}
 	}
+}
+
+// reloadComes runs the commands and returns after how long one of them starts a
+// reload that m still wants; the time is simulated.
+func reloadComes(m Model, commands ...tea.Cmd) time.Duration {
+	start := time.Now()
+	arrived := make(chan tea.Msg, 20)
+	var run func(tea.Cmd)
+	run = func(command tea.Cmd) {
+		if command == nil {
+			return
+		}
+		message := command()
+		if batch, ok := message.(tea.BatchMsg); ok {
+			for _, one := range batch {
+				go run(one)
+			}
+			return
+		}
+		arrived <- message
+	}
+	for _, command := range commands {
+		go run(command)
+	}
+	for message := range arrived {
+		if reload, ok := message.(reconcileMsg); ok && reload.id == m.reconcileID {
+			break
+		}
+	}
+	return time.Since(start)
+}
+
+// A change that Syncthing reported while a reload ran was planned to be read
+// two seconds later, but the end of that reload put its own half minute there.
+func TestChangeDuringAReloadIsReadSoon(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		m := slotModel()
+		m.polling, m.hostCheckStarted = true, true
+		m, _ = m.startHydration()
+		m, planned := m.updateEvents(eventsMsg{generation: m.generation, cursor: 1,
+			events: []syncthing.Event{{ID: 1, Type: "PendingFoldersChanged"}}})
+		m, after := m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID, snapshot: m.snapshot})
+		if delay := reloadComes(m, planned, after); delay > eventRefreshInterval {
+			t.Errorf("the change is read after %v, want %v", delay, eventRefreshInterval)
+		}
+		// Once it was read, the routine interval is enough again.
+		m, _ = m.startHydration()
+		m, after = m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID, snapshot: m.snapshot})
+		if delay := reloadComes(m, after); delay != reconcileInterval {
+			t.Errorf("then the next reload comes after %v, want %v", delay, reconcileInterval)
+		}
+	})
 }

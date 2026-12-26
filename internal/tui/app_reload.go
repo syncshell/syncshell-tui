@@ -72,7 +72,7 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 		m.linkErr = nil
 		hydrate = hydrateCmd
 	}
-	m.loading = true
+	m.loading, m.refreshDue = true, false
 	m.hydrationID++
 	return m, hydrate(m.ctx, m.client, m.generation, m.hydrationID)
 }
@@ -158,6 +158,9 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 			pollEventsCmd(m.ctx, m.client, m.generation, m.snapshot.Cursor))
 	}
 	reconcileDelay := reconcileInterval
+	if m.refreshDue {
+		reconcileDelay = eventRefreshInterval // this read may be older than the event
+	}
 	if m.restart != nil {
 		reconcileDelay = restartPollInterval
 	}
@@ -192,6 +195,7 @@ func (m *Model) expireRestart() {
 // has passed since the last one.
 func (m Model) refreshSoon() (Model, tea.Cmd) {
 	if wait := time.Until(m.updatedAt.Add(eventRefreshInterval)); wait > 0 {
+		m.refreshDue = true
 		return m.scheduleReconcile(wait)
 	}
 	return m.startHydration()
