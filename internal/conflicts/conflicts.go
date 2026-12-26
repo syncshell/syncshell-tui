@@ -72,53 +72,28 @@ func OriginalPath(value string) string {
 	return directory + original
 }
 
-// List discovers conflicts across folders with bounded concurrent index reads.
+// List discovers conflicts across folders, reading a few of them at a time. A
+// folder that could not be read, also for lack of time, is named in Errors.
 func List(ctx context.Context, client Client, folders []syncthing.Folder) Result {
-	type folderResult struct {
-		index  int
-		groups []Group
-		err    error
-	}
-	workers := min(4, len(folders))
-	jobs := make(chan int)
-	results := make(chan folderResult, len(folders))
+	groups, errs := make([][]Group, len(folders)), make([]error, len(folders))
+	slots := make(chan struct{}, 4)
 	var wait sync.WaitGroup
-	wait.Add(workers)
-	for range workers {
-		go func() {
-			defer wait.Done()
-			for index := range jobs {
-				groups, err := listFolder(ctx, client, folders[index])
-				results <- folderResult{index: index, groups: groups, err: err}
-			}
-		}()
+	for index, folder := range folders {
+		slots <- struct{}{}
+		wait.Go(func() {
+			defer func() { <-slots }()
+			groups[index], errs[index] = listFolder(ctx, client, folder)
+		})
 	}
-	go func() {
-		defer close(jobs)
-		for index := range folders {
-			select {
-			case jobs <- index:
-			case <-ctx.Done():
-				return
-			}
-		}
-	}()
-	go func() {
-		wait.Wait()
-		close(results)
-	}()
+	wait.Wait()
 
 	var result Result
-	for value := range results {
-		if value.err != nil {
-			name := folders[value.index].Label
-			if name == "" {
-				name = folders[value.index].ID
-			}
-			result.Errors = append(result.Errors, name+": "+value.err.Error())
+	for index, folder := range folders {
+		if errs[index] != nil {
+			result.Errors = append(result.Errors, cmp.Or(folder.Label, folder.ID)+": "+errs[index].Error())
 			continue
 		}
-		result.Groups = append(result.Groups, value.groups...)
+		result.Groups = append(result.Groups, groups[index]...)
 	}
 	slices.Sort(result.Errors)
 	slices.SortFunc(result.Groups, func(left, right Group) int {

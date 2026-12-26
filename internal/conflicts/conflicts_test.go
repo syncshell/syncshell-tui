@@ -5,6 +5,7 @@ package conflicts
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -73,13 +74,27 @@ func TestListGroupsConflictCopiesAndMissingOriginal(t *testing.T) {
 	}
 }
 
+// A folder that was not reached in time must not look like one without conflicts.
+func TestListNamesEveryFolderItCouldNotCheck(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	folders := make([]syncthing.Folder, 20)
+	for index := range folders {
+		folders[index].ID = fmt.Sprintf("folder-%02d", index)
+	}
+	if result := List(ctx, &fakeClient{}, folders); len(result.Errors) != len(folders) {
+		t.Fatalf("%d of %d folders named: %q", len(result.Errors), len(folders), result.Errors)
+	}
+}
+
 type fakeClient struct {
 	entries []syncthing.BrowseEntry
 	files   map[string]syncthing.FileInfo
 }
 
-func (f *fakeClient) Browse(context.Context, string, string) ([]syncthing.BrowseEntry, error) {
-	return f.entries, nil
+func (f *fakeClient) Browse(ctx context.Context, _, _ string) ([]syncthing.BrowseEntry, error) {
+	return f.entries, ctx.Err()
 }
 
 func (f *fakeClient) FileInfo(_ context.Context, _ string, path string) (syncthing.FileInfo, error) {
