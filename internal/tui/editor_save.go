@@ -40,7 +40,7 @@ func (m Model) saveEditor() (Model, tea.Cmd) {
 		return m, nil
 	}
 	m.editor().saving = true
-	m.editor().requestID++
+	m.editor().requestID = m.nextRequestID()
 	requestID := m.editor().requestID
 	ctx := m.currentViewContext()
 	reconnect := save.editor.fullConfig() &&

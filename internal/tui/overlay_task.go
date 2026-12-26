@@ -107,6 +107,11 @@ func (m *Model) closeViewContext() {
 	m.viewCancel = nil
 }
 
+func (m *Model) nextRequestID() int64 {
+	m.requestID++
+	return m.requestID
+}
+
 // closeOverlay leaves the open task and stops what it still reads.
 func (m *Model) closeOverlay() {
 	m.closeViewContext()

@@ -52,7 +52,7 @@ func (m Model) openFolderItems(kind syncthing.ItemKind) (Model, tea.Cmd) {
 		page:      1,
 		perPage:   max(5, m.height-11),
 		loading:   true,
-		requestID: 1,
+		requestID: m.nextRequestID(),
 	}
 	return m, m.loadItemsCmd()
 }
@@ -84,7 +84,7 @@ func (m Model) openRemoteItems() (Model, tea.Cmd) {
 		page:      1,
 		perPage:   max(5, m.height-11),
 		loading:   true,
-		requestID: 1,
+		requestID: m.nextRequestID(),
 	}
 	return m, m.loadItemsCmd()
 }
@@ -161,7 +161,7 @@ func (m Model) switchItemsFolder(delta int) (Model, tea.Cmd) {
 
 func (m Model) reloadItems() (Model, tea.Cmd) {
 	m.items().loading = true
-	m.items().requestID++
+	m.items().requestID = m.nextRequestID()
 	return m, m.loadItemsCmd()
 }
 
@@ -174,10 +174,9 @@ func (m Model) prioritizeItem() (Model, tea.Cmd) {
 	if item.Category != "queued" {
 		return m, nil
 	}
-	state := *m.items()
-	state.requestID++
 	m.items().loading = true
-	m.items().requestID = state.requestID
+	m.items().requestID = m.nextRequestID()
+	state := *m.items()
 	folderID := state.folderIDs[state.folderIndex]
 	ctx := m.currentViewContext()
 	return m, func() tea.Msg {

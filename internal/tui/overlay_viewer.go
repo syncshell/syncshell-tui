@@ -58,7 +58,7 @@ func (m Model) openViewer(kind viewerKind, target string) (Model, tea.Cmd) {
 		title:     viewerTitles[kind],
 		viewport:  viewport.New(viewport.WithWidth(max(20, m.width-2)), viewport.WithHeight(max(5, m.height-10))),
 		loading:   true,
-		requestID: 1,
+		requestID: m.nextRequestID(),
 		target:    target,
 	}
 	viewer.viewport.SoftWrap = true
@@ -168,7 +168,7 @@ func (m Model) updateViewerKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 
 func (m Model) reloadViewer() (Model, tea.Cmd) {
 	m.viewer().loading = true
-	m.viewer().requestID++
+	m.viewer().requestID = m.nextRequestID()
 	return m, m.loadViewerCmd()
 }
 

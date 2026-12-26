@@ -56,7 +56,8 @@ type Model struct {
 	generation  int64
 	hydrationID int64
 	reconcileID int64
-	refreshDue  bool // an event asked for a reload that has not started yet
+	requestID   int64 // last one of a view, so that the next view cannot take its answer
+	refreshDue  bool  // an event asked for a reload that has not started yet
 
 	// Daemon state and connection health.
 	snapshot         syncthing.Snapshot

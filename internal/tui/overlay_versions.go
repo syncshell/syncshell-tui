@@ -78,7 +78,7 @@ func (m Model) openVersions() (Model, tea.Cmd) {
 	m.task = &versionsState{
 		folderID: folder.ID, filter: filter, fromInput: fromInput, toInput: toInput,
 		selection: make(syncthing.RestoreSelection),
-		loading:   true, requestID: 1,
+		loading:   true, requestID: m.nextRequestID(),
 	}
 	m.resizeFilters()
 	return m, m.loadVersionsCmd()
@@ -192,7 +192,7 @@ func (m Model) updateVersionsKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 	case "r":
 		if !state.loading {
 			state.loading = true
-			state.requestID++
+			state.requestID = m.nextRequestID()
 			return m, m.loadVersionsCmd()
 		}
 	}
@@ -354,7 +354,7 @@ func (m Model) restoreSelectedVersions() (Model, tea.Cmd) {
 	state := m.versions()
 	state.confirm = false
 	state.restoring = true
-	state.requestID++
+	state.requestID = m.nextRequestID()
 	requestID := state.requestID
 	selection := maps.Clone(state.selection)
 	viewCtx := m.currentViewContext()

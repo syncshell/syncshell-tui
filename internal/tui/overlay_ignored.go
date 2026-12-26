@@ -40,7 +40,7 @@ type ignoredMsg struct {
 
 func (m Model) openIgnored() (Model, tea.Cmd) {
 	m.beginViewContext()
-	m.task = &ignoredState{loading: true, requestID: 1}
+	m.task = &ignoredState{loading: true, requestID: m.nextRequestID()}
 	return m, m.loadIgnoredCmd()
 }
 
@@ -110,7 +110,7 @@ func (m Model) updateIgnoredKey(message tea.KeyPressMsg) (Model, tea.Cmd) {
 
 func (m Model) reloadIgnored() (Model, tea.Cmd) {
 	m.ignored().loading = true
-	m.ignored().requestID++
+	m.ignored().requestID = m.nextRequestID()
 	return m, m.loadIgnoredCmd()
 }
 

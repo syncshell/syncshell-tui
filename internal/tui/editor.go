@@ -49,7 +49,7 @@ type editorState struct {
 // openEditor shows an editor and starts to read its document.
 func (m Model) openEditor(editor editorState) (Model, tea.Cmd) {
 	m.beginViewContext()
-	editor.loading, editor.requestID = true, 1
+	editor.loading, editor.requestID = true, m.nextRequestID()
 	m.task = &editor
 	return m, m.loadEditorCmd()
 }
