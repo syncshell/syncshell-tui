@@ -131,8 +131,10 @@ func (f *formField) value() (any, error) {
 	}
 }
 
+// newFormField takes a null like a value left out: it shows as empty, and stays
+// null unless it is changed.
 func newFormField(spec fieldSpec, value any, present bool) *formField {
-	field := &formField{spec: spec, input: newInput(lipgloss.Style{}), area: newArea(), present: present}
+	field := &formField{spec: spec, input: newInput(lipgloss.Style{}), area: newArea(), present: present && value != nil}
 	switch spec.kind {
 	case fieldBoolean:
 		field.boolValue, _ = value.(bool)
@@ -179,7 +181,9 @@ func newFormField(spec fieldSpec, value any, present bool) *formField {
 			}
 		}
 	default:
-		field.input.SetValue(fmt.Sprint(value))
+		if value != nil {
+			field.input.SetValue(fmt.Sprint(value))
+		}
 	}
 	if spec.kind == fieldMultiline {
 		field.initialText = field.area.Value()

@@ -12,6 +12,8 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func secretField(kind fieldKind) (*formState, *formField) {
@@ -92,5 +94,30 @@ func TestTextAreaSetsNoColors(t *testing.T) {
 	field.focusArea()
 	if view := field.area.View(); regexp.MustCompile(`\x1b\[[0-9;]*[34][0-9][0-9;]*m`).MatchString(view) {
 		t.Errorf("the text area has its own colors: %q", view)
+	}
+}
+
+// Texts that Syncthing leaves out or sends as null showed as "<nil>", and null
+// made an untouched form ask whether to discard changes.
+func TestMissingValuesShowAsEmpty(t *testing.T) {
+	t.Parallel()
+	for _, document := range []string{`{"id":"docs","path":"/data"}`, `{"id":"docs","path":"/data","label":null,"fsWatcherEnabled":null,"order":null,"rescanIntervalS":null}`} {
+		form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, document, formContext{})
+		for _, tab := range form.tabs {
+			for _, field := range tab.fields {
+				if strings.Contains(field.displayValue(), "nil") {
+					t.Errorf("%s: %s shows %q", document, field.spec.label, field.displayValue())
+				}
+			}
+		}
+		if form.dirty() {
+			t.Errorf("%s: an untouched form counts as changed", document)
+		}
+		label := findFormField(t, form, "label")
+		label.input.SetValue("Docs")
+		label.changed = true
+		if saved, err := form.document(); err != nil || !strings.Contains(string(saved), `"label":"Docs"`) {
+			t.Errorf("%s: saved as %s, %v", document, saved, err)
+		}
 	}
 }
