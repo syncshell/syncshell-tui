@@ -64,7 +64,6 @@ func (f *fakeClient) write(what string, body any) error {
 	return nil
 }
 
-func (f *fakeClient) Endpoint() string { return "http://127.0.0.1:8384" }
 // apply keeps what was written, so that a later read answers like the real one:
 // change gets the item of configDocument with that ID, or the section.
 func (f *fakeClient) apply(section, id string, change func(map[string]any)) {
@@ -94,6 +93,7 @@ func patched(fields map[string]json.RawMessage) func(map[string]any) {
 	}
 }
 
+func (f *fakeClient) Endpoint() string { return "http://127.0.0.1:8384" }
 
 func (f *fakeClient) ConfigPath() string { return "" }
 

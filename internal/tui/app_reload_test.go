@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -165,14 +166,44 @@ func TestHydrationEndsRefreshingFeedbackOnly(t *testing.T) {
 	}
 }
 
-func failedFirstConnection(t *testing.T) (Model, bool) {
+// failedFirstConnection could not reach Syncthing; the command is what follows.
+func failedFirstConnection(t *testing.T) (Model, tea.Cmd) {
 	t.Helper()
 	m := New(context.Background(), &fakeClient{}, Options{})
 	m.width, m.height = 100, 30
-	m.loading = true
-	next, command := m.Update(hydrationMsg{generation: m.generation, id: m.hydrationID,
+	return m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID,
 		err: errors.New("connection refused")})
-	return next.(Model), command != nil
+}
+
+// Whatever fails, the next try comes by itself, and until then the header does
+// not say "CONNECTED".
+func TestEveryFailureIsRetried(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		refused := errors.New("connection refused")
+		online := slotModel()
+		online.polling, online.hostCheckStarted = true, true
+		for name, fail := range map[string]func() (Model, tea.Cmd){
+			"first connection": func() (Model, tea.Cmd) { return failedFirstConnection(t) },
+			"reload": func() (Model, tea.Cmd) {
+				m, _ := online.startHydration()
+				return m.updateHydration(hydrationMsg{generation: m.generation, id: m.hydrationID, err: refused})
+			},
+			"events": func() (Model, tea.Cmd) {
+				return online.updateEvents(eventsMsg{generation: online.generation, err: refused})
+			},
+		} {
+			m, command := fail()
+			if header := ansi.Strip(m.headerView(100)); strings.Contains(header, "CONNECTED") {
+				t.Errorf("%s: the header says %q", name, header)
+			}
+			if command == nil {
+				t.Errorf("%s: nothing brings the next try", name)
+			} else if delay := reloadComes(m, command); delay > retryInterval {
+				t.Errorf("%s: the next try comes after %v, want %v", name, delay, retryInterval)
+			}
+		}
+	})
 }
 
 // The retry must not flip the screen to "Loading" and back.

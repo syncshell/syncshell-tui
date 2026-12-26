@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -127,10 +128,19 @@ func TestFirstStartConnectsOnceTheConfigurationAppears(t *testing.T) {
 
 func TestFirstStartGivesUpAfterThirtySeconds(t *testing.T) {
 	t.Parallel()
-	m := pressS(firstStartModel(&firstStartFake{}, true))
-	m.first.deadline = time.Now().Add(-time.Second)
-	next, _ := m.Update(firstStartMsg{})
-	if m = next.(Model); m.first.phase != firstStartError || !strings.Contains(screen(m), firstStartTimedOut) {
-		t.Fatalf("after the wait:\n%s", screen(m))
-	}
+	synctest.Test(t, func(t *testing.T) {
+		m := firstStartModel(&firstStartFake{}, true)
+		m, command := m.updateFirstStartKey("s")
+		start := time.Now()
+		for m.first.phase == firstStartRunning && command != nil && time.Since(start) < 2*firstStartWaitLimit {
+			m, command, _ = m.updateFirstStart(command())
+		}
+		waited := time.Since(start)
+		if m.first.phase != firstStartError || !strings.Contains(screen(m), firstStartTimedOut) {
+			t.Fatalf("after %v:\n%s", waited, screen(m))
+		}
+		if waited < firstStartWaitLimit || waited > firstStartWaitLimit+2*time.Second || command != nil {
+			t.Errorf("gave up after %v, still looking: %t", waited, command != nil)
+		}
+	})
 }
