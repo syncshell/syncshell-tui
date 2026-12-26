@@ -5,8 +5,6 @@ package tui
 
 import (
 	"encoding/json"
-	"fmt"
-	"slices"
 	"strings"
 	"testing"
 
@@ -149,53 +147,6 @@ func TestFormPasswordPlaceholderRestoresSecret(t *testing.T) {
 	}
 }
 
-func TestFolderSharingPreservesSecretsByDeviceIdentity(t *testing.T) {
-	t.Parallel()
-	baseline := json.RawMessage(`{
-		"id":"folder","path":"/data","devices":[
-			{"deviceID":"LOCAL"},
-			{"deviceID":"FIRST","encryptionPassword":"first-secret"},
-			{"deviceID":"SECOND","encryptionPassword":"second-secret"}
-		]
-	}`)
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, baseline, formContext{
-		myID: "LOCAL",
-		devices: []syncthing.Device{
-			{DeviceID: "LOCAL"}, {DeviceID: "FIRST"}, {DeviceID: "SECOND"},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	first := findFormField(t, form, "devices")
-	first.boolValue = false
-	first.changed = true
-	masked, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	restored, err := restoreSecrets(masked, baseline)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded struct {
-		Devices []syncthing.FolderDevice `json:"devices"`
-	}
-	if err := json.Unmarshal(restored, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if hasMember(decoded.Devices, "FIRST") || !hasMember(decoded.Devices, "SECOND") {
-		t.Fatalf("members = %#v", decoded.Devices)
-	}
-	for _, member := range decoded.Devices {
-		if member.DeviceID == "SECOND" && member.EncryptionPassword != "second-secret" {
-			t.Fatalf("second member = %#v", member)
-		}
-	}
-}
-
 func TestFolderFormUsesWebUITabOrder(t *testing.T) {
 	t.Parallel()
 	form, err := newDocumentForm(editorState{
@@ -313,65 +264,6 @@ func TestSettingsFormRemovesOnlySelectedIgnoredEntries(t *testing.T) {
 	}
 }
 
-func TestDeviceSharingWritesOneCompleteConfig(t *testing.T) {
-	t.Parallel()
-	baseline := json.RawMessage(`{
-		"future":"keep",
-		"devices":[{"deviceID":"REMOTE","name":"Old"}],
-		"folders":[
-			{"id":"alpha","devices":[{"deviceID":"REMOTE","encryptionPassword":"secret"}]},
-			{"id":"beta","devices":[]}
-		]
-	}`)
-	maskedConfig, err := transformSecrets(baseline, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var config map[string]any
-	if err := json.Unmarshal(maskedConfig, &config); err != nil {
-		t.Fatal(err)
-	}
-	device := json.RawMessage(`{"deviceID":"REMOTE","name":"Old"}`)
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceDevice,
-	}, device, formContext{config: config})
-	if err != nil {
-		t.Fatal(err)
-	}
-	alpha := findFolderMembership(t, form, "alpha")
-	alpha.boolValue = false
-	alpha.changed = true
-	beta := findFolderMembership(t, form, "beta")
-	beta.boolValue = true
-	beta.input.SetValue("new-secret")
-	beta.changed = true
-	name := findFormField(t, form, "name")
-	name.input.SetValue("New")
-	name.changed = true
-	maskedDevice, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	document, err := form.deviceConfigDocument(baseline, maskedDevice, "REMOTE")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var decoded map[string]any
-	if err := json.Unmarshal(document, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	folders := anySlice(decoded["folders"])
-	alphaFolder, _ := folders[0].(map[string]any)
-	betaFolder, _ := folders[1].(map[string]any)
-	devices := anySlice(decoded["devices"])
-	updatedDevice, _ := devices[0].(map[string]any)
-	betaPassword := memberEntry(betaFolder, "REMOTE")["encryptionPassword"]
-	if decoded["future"] != "keep" || updatedDevice["name"] != "New" ||
-		len(anySlice(alphaFolder["devices"])) != 0 || betaPassword != "new-secret" {
-		t.Fatalf("configuration = %s", document)
-	}
-}
-
 func findFormField(t *testing.T, form *formState, path string) *formField {
 	t.Helper()
 	for _, tab := range form.tabs {
@@ -396,33 +288,6 @@ func findFolderMembership(t *testing.T, form *formState, folderID string) *formF
 	}
 	t.Fatalf("folder membership %q not found", folderID)
 	return nil
-}
-
-func TestSharedDeviceWithoutPasswordStaysClean(t *testing.T) {
-	t.Parallel()
-	form, err := newDocumentForm(editorState{
-		resourceKind: syncthing.ResourceFolder,
-	}, json.RawMessage(`{"id":"folder","path":"/data","devices":[
-		{"deviceID":"LOCAL"},{"deviceID":"REMOTE"}
-	]}`), formContext{
-		myID:    "LOCAL",
-		devices: []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "REMOTE"}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	member := findFormField(t, form, "devices")
-	if member.input.Value() != "" || member.displayValue() != "[x]" || form.dirty() {
-		t.Fatalf("password = %q, display = %q, dirty = %t",
-			member.input.Value(), member.displayValue(), form.dirty())
-	}
-	document, err := form.document()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(document), "nil") {
-		t.Fatalf("missing password became text: %s", document)
-	}
 }
 
 func TestPasswordEditingShowsTheRowAndHowToFinish(t *testing.T) {
@@ -469,51 +334,28 @@ func hasHint(hints []footerHint, key string) bool {
 	return false
 }
 
-// A-18: the ignore editor opened at line 1 with the cursor behind line 14,
-// so typing went where nobody looked; in a small terminal lines beyond the
-// shown ones were typed blind.
-func TestTextAreaShowsWhereTypingGoes(t *testing.T) {
-	t.Parallel()
-	patterns := make([]any, 14)
-	for index := range patterns {
-		patterns[index] = fmt.Sprintf("pattern-%02d", index+1)
+func setFormField(t *testing.T, form *formState, path, value string) {
+	t.Helper()
+	if form == nil {
+		t.Fatal("editor form is unavailable")
 	}
-	for _, size := range [][2]int{{120, 40}, {60, 16}} {
-		field := newFormField(fieldSpec{path: "ignore", label: "Ignore patterns", kind: fieldMultiline}, patterns, true)
-		form := &formState{tabs: []formTab{{name: "Ignore Patterns", fields: []*formField{field}}}, editing: true}
-		form.resize(max(24, size[0]-4), max(5, size[1]-9))
-		field.focusArea()
-		view := ansi.Strip(form.view(newStyleSet(palette{}), size[0]-2, max(5, size[1]-9)))
-		if !strings.Contains(view, "pattern-14") {
-			t.Errorf("%dx%d: the line with the cursor is not shown:\n%s", size[0], size[1], view)
+	for _, tab := range form.tabs {
+		for _, field := range tab.fields {
+			if field.spec.path == path {
+				field.input.SetValue(value)
+				field.changed = true
+				return
+			}
 		}
 	}
+	t.Fatalf("form field %q not found", path)
 }
 
-// A click on a checkbox ends the editing of another field. The form took no
-// more keys, as if the checkbox were being edited.
-func TestClickOnACheckboxEndsEditing(t *testing.T) {
-	t.Parallel()
-	form, err := newDocumentForm(editorState{resourceKind: syncthing.ResourceFolder},
-		json.RawMessage(`{"id":"folder","path":"/data","rescanIntervalS":60,"fsWatcherEnabled":true}`), formContext{})
-	if err != nil {
-		t.Fatal(err)
+func hasMember(devices []syncthing.FolderDevice, deviceID string) bool {
+	for _, device := range devices {
+		if device.DeviceID == deviceID {
+			return true
+		}
 	}
-	form.selectTab("Advanced")
-	row := func(path string) int {
-		return slices.IndexFunc(form.activeFields(), func(field *formField) bool { return field.spec.path == path })
-	}
-	interval, watcher := row("rescanIntervalS"), row("fsWatcherEnabled")
-	form.click(4, interval+2)
-	if !form.inputFocused() {
-		t.Fatal("the click did not start editing the interval")
-	}
-	form.click(4, watcher+2)
-	if form.editing || form.activeFields()[interval].input.Focused() || form.activeFields()[watcher].boolValue {
-		t.Fatalf("after a click on the checkbox: editing %v, checked %v", form.editing, form.activeFields()[watcher].boolValue)
-	}
-	form.update(keyPress('j'))
-	if form.selected == watcher {
-		t.Fatal("the form takes no more keys")
-	}
+	return false
 }

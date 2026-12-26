@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -89,5 +90,34 @@ func TestVersioningWithoutOptionalParametersIsValid(t *testing.T) {
 		"params": map[string]any{"keep": "5", "cleanoutDays": "-1"}}}
 	if validateVersioning(bad) == nil {
 		t.Error("a negative cleanoutDays that is present still has to fail")
+	}
+}
+
+// One rule for where a folder syncs: a full path, not the default folder
+// path, not another folder's directory, and nothing above them. A remote
+// label such as "." or ".." must not widen the suggested directory either.
+func TestFolderPathCheck(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.System.Tilde = "/home/me"
+	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Path: "/data/docs"}, {ID: "inner", Path: "/data/docs/inner"},
+		{ID: "documents", Path: "/home/me/Documents"}, {ID: "videos", Path: "~/Videos"}}
+	editor := editorState{add: true, defaultPath: "~"}
+	for path, ok := range map[string]bool{
+		"~/Music": true, `C:\Sync\Music`: true, "D:/Music": true, `\\server\share`: true, "/data/docs ": true,
+		"/data/other": true, "Music": false, "./Music": false, "~": false, "~/": false, "~/.": false,
+		"~/..": false, "/data/docs": false, "/data/docs/": false, "/data": false, "/": false,
+		"~/Documents": false, "/home/me/Videos": false, "/home/me": false, "/home/me/Music": true,
+	} {
+		if err := model.checkFolderPath(editor, "new", path); (err == nil) != ok {
+			t.Errorf("path %q: %v", path, err)
+		}
+	}
+	// "docs" holds another folder already; only a new location is checked.
+	edit := editorState{baseline: json.RawMessage(`{"id":"docs","path":"/data/docs"}`)}
+	for path, ok := range map[string]bool{"/data/docs": true, "/data": false} {
+		if err := model.validateFolderFields(edit, map[string]any{"id": "docs", "path": path}); (err == nil) != ok {
+			t.Errorf("editing docs at %q: %v", path, err)
+		}
 	}
 }

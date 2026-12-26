@@ -1,0 +1,238 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+func TestOverviewSelectorUsesWarningBrackets(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	selector := segmented(model.styles, "View", []string{"Folders", "Devices"},
+		[]string{"2/4", "3"}, 0, false)
+	if !strings.Contains(selector, model.styles.warning.Render("[")) ||
+		!strings.Contains(selector, model.styles.warning.Render("]")) {
+		t.Fatalf("selector brackets are not warning-colored: %q", selector)
+	}
+	if !strings.Contains(selector, model.styles.info.Bold(true).Render("(2/4)")) ||
+		!strings.Contains(selector, model.styles.info.Bold(true).Render("(3)")) {
+		t.Fatalf("selector counts are not info-colored: %q", selector)
+	}
+}
+
+func TestOverviewMasterStatesLeaveDividerPadding(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.System.MyID = "LOCAL"
+	model.snapshot.Config.Devices = []syncthing.Device{{
+		DeviceID: "LOCAL", Name: "Local",
+	}}
+	for _, row := range model.deviceMasterRows(40) {
+		if row.id != "LOCAL" {
+			continue
+		}
+		plain := ansi.Strip(row.text)
+		if ansi.StringWidth(plain) != 40 || !strings.HasSuffix(plain, "LOCAL  ") {
+			t.Fatalf("local device row = %q", plain)
+		}
+		return
+	}
+	t.Fatal("local device row is missing")
+}
+
+func TestDeviceGroupsHaveBlankSeparator(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.System.MyID = "LOCAL"
+	model.snapshot.Config.Devices = []syncthing.Device{
+		{DeviceID: "LOCAL", Name: "Local"},
+		{DeviceID: "REMOTE", Name: "Remote"},
+	}
+	rows := model.deviceMasterRows(40)
+	if len(rows) < 4 || rows[2] != (masterRow{}) {
+		t.Fatalf("device rows = %#v", rows)
+	}
+}
+
+// A-09, B-07: a filter that matched nothing said "No configured folders".
+func TestFilterWithoutMatchSaysSo(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	if got := m.emptyListText("folders"); got != "No configured folders" {
+		t.Errorf("without a filter: %q", got)
+	}
+	m.overviewFilter.SetValue("zzz")
+	for _, noun := range []string{"folders", "devices"} {
+		if got := m.emptyListText(noun); got != "No "+noun+" match the filter" {
+			t.Errorf("with a filter: %q", got)
+		}
+	}
+	if view := ansi.Strip(m.View().Content); !strings.Contains(view, "No folders match the filter") {
+		t.Errorf("screen:\n%s", view)
+	}
+}
+
+func TestDisclosureMarkersAreFullSizeAndProfileAware(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		profile IconProfile
+		closed  string
+		open    string
+	}{
+		{IconUnicode, "▶", "▼"},
+		{IconNerd, "▶", "▼"},
+		{IconASCII, ">", "v"},
+	}
+	for _, test := range tests {
+		model := New(context.Background(), &fakeClient{}, Options{Icons: test.profile})
+		closed := ansi.Strip(model.sectionTitle("Configuration", false, false))
+		open := ansi.Strip(model.sectionTitle("Configuration", true, false))
+		if !strings.Contains(closed, test.closed) || !strings.Contains(open, test.open) {
+			t.Errorf("%s markers = %q, %q", test.profile, closed, open)
+		}
+	}
+}
+
+func TestDetailRowsExposeTheirHierarchyThroughIndentation(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	ordinary := ansi.Strip(model.fieldRow("i", "Field", "value", 30))
+	nested := ansi.Strip(model.fieldRow("  i", "Nested", "value", 30))
+	topLevel := ansi.Strip(model.topLevelFieldRow("i", "Field", "value", 30))
+	if !strings.HasPrefix(ordinary, "   i Field") {
+		t.Fatalf("ordinary detail row = %q", ordinary)
+	}
+	if !strings.HasPrefix(nested, "     i Nested") {
+		t.Fatalf("nested detail row = %q", nested)
+	}
+	if !strings.HasPrefix(topLevel, " i Field") {
+		t.Fatalf("top-level row = %q", topLevel)
+	}
+}
+
+func TestOverviewDetailDisclosuresUseSpatialKeys(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.loading = false
+	model.link = linkOnline
+	model.updatedAt = time.Now()
+	model.width, model.height = 120, 40
+	model.snapshot.Config.Folders = []syncthing.Folder{{
+		ID: "docs", Label: "Documents", RescanIntervalS: 3600,
+	}}
+	model.keepSelections()
+	model.region = focusDetail
+	model.detailSection = 1
+
+	before := ansi.Strip(model.View().Content)
+	if strings.Contains(before, "watch disabled") {
+		t.Fatalf("closed section rendered its fields:\n%s", before)
+	}
+	updated, _ := model.updateKey(keyPress('l'))
+	model = updated
+	after := ansi.Strip(model.View().Content)
+	if !strings.Contains(after, "Rescans") || !strings.Contains(after, "watch disabled") {
+		t.Fatalf("opened section did not render its fields:\n%s", after)
+	}
+	updated, _ = model.updateKey(keyPress('h'))
+	if strings.Contains(ansi.Strip(updated.View().Content), "watch disabled") {
+		t.Fatal("left did not close the focused section")
+	}
+}
+
+func TestDeviceIconsDescribeConnectionPath(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.System.MyID = "LOCAL"
+	model.snapshot.Connections.Connections = map[string]syncthing.Connection{
+		"LAN":     {Connected: true, Type: "tcp-client", IsLocal: true},
+		"WAN":     {Connected: true, Type: "quic-client"},
+		"RELAY":   {Connected: true, Type: "relay-client"},
+		"OFFLINE": {},
+	}
+	tests := []struct {
+		id   string
+		want string
+	}{
+		{"LOCAL", "house"},
+		{"LAN", "lan"},
+		{"WAN", "internet"},
+		{"RELAY", "relay"},
+		{"OFFLINE", "remote"},
+	}
+	for _, test := range tests {
+		device := syncthing.Device{DeviceID: test.id}
+		if got := model.deviceIconName(device); got != test.want {
+			t.Errorf("device %s icon = %q", test.id, got)
+		}
+	}
+}
+
+func TestRemoteGUIAddressRequiresDirectConnection(t *testing.T) {
+	t.Parallel()
+	device := syncthing.Device{RemoteGUIPort: 8384}
+	direct := syncthing.Connection{
+		Connected: true, Type: "tcp-client", Address: "tcp://192.0.2.10:22000",
+	}
+	if got := remoteGUIAddress(device, direct); got != "http://192.0.2.10:8384" {
+		t.Fatalf("remote GUI address = %q", got)
+	}
+	direct.Type = "relay-client"
+	if got := remoteGUIAddress(device, direct); got != "" {
+		t.Fatalf("relayed remote GUI address = %q", got)
+	}
+}
+
+func TestDeviceStatusRolesFollowOmarchy(t *testing.T) {
+	t.Parallel()
+	model := New(context.Background(), &fakeClient{}, Options{})
+	model.snapshot.System.MyID = "local"
+	model.snapshot.Connections.Connections = map[string]syncthing.Connection{
+		"synced": {Connected: true}, "syncing": {Connected: true},
+	}
+	model.snapshot.Completion = map[string]map[string]syncthing.Completion{
+		"syncing": {"f": {GlobalBytes: 10, NeedBytes: 5}},
+	}
+	model.snapshot.DeviceStats = map[string]syncthing.DeviceStats{
+		"inactive": {LastSeen: time.Now().Add(-30 * 24 * time.Hour)},
+	}
+	for _, test := range []struct {
+		device syncthing.Device
+		want   statusRole
+	}{
+		{syncthing.Device{DeviceID: "local"}, roleSuccess},
+		{syncthing.Device{DeviceID: "synced"}, roleSuccess},
+		{syncthing.Device{DeviceID: "syncing"}, roleWarning},
+		{syncthing.Device{DeviceID: "synced", Paused: true}, roleWarning},
+		{syncthing.Device{DeviceID: "gone"}, roleMuted},
+		{syncthing.Device{DeviceID: "inactive"}, roleMuted},
+	} {
+		if got := model.deviceStatus(test.device).role; got != test.want {
+			t.Errorf("%+v role = %d, want %d", test.device, got, test.want)
+		}
+	}
+}
+
+// Syncthing gives the Unix epoch for a device it never met.
+func TestNeverSeenDeviceSaysNever(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	device := syncthing.Device{DeviceID: "NEW"}
+	m.snapshot.DeviceStats = map[string]syncthing.DeviceStats{"NEW": {LastSeen: time.Unix(0, 0)}}
+	m.snapshot.Connections.Connections = map[string]syncthing.Connection{}
+	if rows := ansi.Strip(strings.Join(m.remoteConnectivityRows(device, 60), "\n")); !strings.Contains(rows, "never") {
+		t.Errorf("rows:\n%s", rows)
+	}
+	if got := m.deviceStatus(device).label; got != "Disconnected" {
+		t.Errorf("status %q", got)
+	}
+}
