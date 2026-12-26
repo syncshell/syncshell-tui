@@ -372,3 +372,32 @@ func (m *Model) resizeEditor() {
 		editor.form.resize(max(24, m.width-4), max(5, m.height-9))
 	}
 }
+
+func (m Model) editorView() string {
+	lines := []string{m.styles.selected.Render(sanitize(m.editor().title)), ""}
+	if m.editor().loading {
+		return strings.Join(append(lines, "Loading configuration..."), "\n")
+	}
+	if m.editor().err != nil {
+		lines = append(lines, m.styles.danger.Render(sanitize(m.editor().err.Error())), "")
+	}
+	if m.editor().discardConfirm {
+		lines = append(lines,
+			m.styles.warning.Render("Discard unsaved changes?"),
+			"Press y to discard or n to continue editing.")
+		return strings.Join(lines, "\n")
+	}
+	if m.editor().form == nil {
+		lines = append(lines, "No editable form is available.", "",
+			m.styles.muted.Render("Esc close"))
+		return strings.Join(lines, "\n")
+	}
+	lines = append(lines, m.editor().form.view(m.styles,
+		max(24, m.width-2), max(5, m.height-9)))
+	lines = append(lines, "", "Secret values shown as "+secretPlaceholder+
+		" remain unchanged.")
+	if len(m.editor().hints) > 0 {
+		lines = append(lines, "Hints: "+strings.Join(m.editor().hints, " | "))
+	}
+	return strings.Join(lines, "\n")
+}

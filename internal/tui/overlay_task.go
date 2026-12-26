@@ -3,7 +3,12 @@
 
 package tui
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"context"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // task is the transient surface that replaces the workspace. Model holds at
 // most one, so two surfaces can never be open together.
@@ -67,3 +72,53 @@ func (m Model) items() *itemsState       { t, _ := m.task.(*itemsState); return 
 func (m Model) versions() *versionsState { t, _ := m.task.(*versionsState); return t }
 func (m Model) viewer() *viewerState     { t, _ := m.task.(*viewerState); return t }
 func (m Model) ignored() *ignoredState   { t, _ := m.task.(*ignoredState); return t }
+
+func (m Model) helpView() string {
+	return strings.Join([]string{
+		m.styles.accent.Render("Keyboard help"),
+		"  1 / 2 / 3     select workspace",
+		"  Tab / S-Tab   next / previous workspace",
+		"  h / l         move through horizontal choices",
+		"  j / k         move through vertical choices",
+		"  Enter         open details or choose",
+		"  Esc           return one level",
+		"  /             filter the current list",
+		"  p             pause or resume selection",
+		"  s             scan selected folder",
+		"  r             refresh",
+		"  a             selected item actions",
+		"  Ctrl-P        global commands",
+		"  ? / Esc       close help",
+		"  q / Ctrl-C    quit",
+	}, "\n")
+}
+
+func (m *Model) beginViewContext() {
+	if m.conflicts.loading {
+		m.conflicts.loading = false
+		m.conflicts.requestID++
+	}
+	m.closeViewContext()
+	m.viewCtx, m.viewCancel = context.WithCancel(m.ctx)
+}
+
+func (m *Model) closeViewContext() {
+	if m.viewCancel != nil {
+		m.viewCancel()
+	}
+	m.viewCtx = nil
+	m.viewCancel = nil
+}
+
+// closeOverlay leaves the open task and stops what it still reads.
+func (m *Model) closeOverlay() {
+	m.closeViewContext()
+	m.task = nil
+}
+
+func (m Model) currentViewContext() context.Context {
+	if m.viewCtx != nil {
+		return m.viewCtx
+	}
+	return m.ctx
+}

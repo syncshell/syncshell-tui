@@ -3,8 +3,6 @@
 
 package tui
 
-import "context"
-
 // actionKind identifies one menu command. Display labels stay free to change
 // because no behavior depends on them.
 type actionKind uint8
@@ -88,17 +86,4 @@ type actionMenu struct {
 	// refresh can move the selection while the menu is open; the menu then
 	// refuses rather than act on another item. Empty for global menus.
 	subject string
-}
-
-type confirmState struct {
-	title  string
-	detail string
-	kind   actionKind
-	verb   string
-	write  func(context.Context) error
-	busy   bool
-
-	// The conflict copy to restore: its group and its path in there.
-	target string
-	path   string
 }

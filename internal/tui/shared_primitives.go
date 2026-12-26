@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -104,4 +105,28 @@ func segmented(
 		}
 	}
 	return styles.accent.Render(label+": ") + strings.Join(parts, " ")
+}
+
+// moveSelected returns the identity delta rows from selected, wrapping around.
+// A selection no longer listed moves relative to the first row; an empty list
+// selects nothing.
+func moveSelected[T any](items []T, selected string, delta int, identity func(T) string) string {
+	if len(items) == 0 {
+		return ""
+	}
+	index := max(0, slices.IndexFunc(items, func(item T) bool {
+		return identity(item) == selected
+	}))
+	return identity(items[wrapIndex(index+delta, len(items))])
+}
+
+func wrapIndex(index, length int) int {
+	if length == 0 {
+		return 0
+	}
+	index %= length
+	if index < 0 {
+		index += length
+	}
+	return index
 }

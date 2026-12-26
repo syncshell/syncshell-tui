@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"charm.land/lipgloss/v2"
+
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -317,4 +318,44 @@ func (m Model) deviceIconName(device syncthing.Device) string {
 		return "internet"
 	}
 	return "remote"
+}
+
+func (m *Model) moveSelection(delta int) {
+	if m.activeTab != overviewTab {
+		return
+	}
+	if m.focus == foldersFocus {
+		m.folderID = moveSelected(m.filteredFolders(), m.folderID, delta, folderIdentity)
+		return
+	}
+	m.deviceID = moveSelected(m.filteredDevices(), m.deviceID, delta, deviceIdentity)
+}
+
+func (m *Model) keepSelections() {
+	m.folderID = moveSelected(m.filteredFolders(), m.folderID, 0, folderIdentity)
+	m.deviceID = moveSelected(m.filteredDevices(), m.deviceID, 0, deviceIdentity)
+}
+
+func folderIdentity(folder syncthing.Folder) string { return folder.ID }
+
+func deviceIdentity(device syncthing.Device) string { return device.DeviceID }
+
+func (m Model) selectedFolder() (syncthing.Folder, bool) {
+	index := slices.IndexFunc(m.snapshot.Config.Folders, func(folder syncthing.Folder) bool {
+		return folder.ID == m.folderID
+	})
+	if index < 0 {
+		return syncthing.Folder{}, false
+	}
+	return m.snapshot.Config.Folders[index], true
+}
+
+func (m Model) selectedDevice() (syncthing.Device, bool) {
+	index := slices.IndexFunc(m.snapshot.Config.Devices, func(device syncthing.Device) bool {
+		return device.DeviceID == m.deviceID
+	})
+	if index < 0 {
+		return syncthing.Device{}, false
+	}
+	return m.snapshot.Config.Devices[index], true
 }

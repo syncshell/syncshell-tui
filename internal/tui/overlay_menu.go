@@ -5,7 +5,6 @@ package tui
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"strings"
 
@@ -260,196 +259,28 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m Model) pauseAllFolders(paused bool) (Model, tea.Cmd) {
-	ids := make([]string, 0, len(m.snapshot.Config.Folders))
-	for _, folder := range m.snapshot.Config.Folders {
-		ids = append(ids, folder.ID)
+func (m Model) menuView() string {
+	lines := []string{m.styles.selected.Render(sanitize(m.menu().title)), ""}
+	visible := max(3, m.height-14)
+	start := max(0, m.menu().index-visible/2)
+	end := min(len(m.menu().entries), start+visible)
+	start = max(0, end-visible)
+	if start > 0 {
+		lines = append(lines, m.styles.muted.Render("  ..."))
 	}
-	return m.startBulkPause(syncthing.ResourceFolder, ids, paused)
-}
-
-func (m Model) pauseAllDevices(paused bool) (Model, tea.Cmd) {
-	var ids []string
-	for _, device := range m.snapshot.Config.Devices {
-		if device.DeviceID != m.snapshot.System.MyID {
-			ids = append(ids, device.DeviceID)
+	for index, entry := range m.menu().entries[start:end] {
+		index += start
+		marker := "  "
+		line := entry.label
+		if index == m.menu().index {
+			marker = "> "
+			line = m.styles.selected.Render(line)
 		}
+		lines = append(lines, marker+line)
 	}
-	return m.startBulkPause(syncthing.ResourceDevice, ids, paused)
-}
-
-// askConfirmation opens the prompt for a write acting on the current selection,
-// or leaves m unchanged when that selection no longer exists.
-func (m Model) askConfirmation(kind actionKind) Model {
-	folder, folderOK := m.selectedFolder()
-	device, deviceOK := m.selectedDevice()
-	confirm := &confirmState{kind: kind}
-	switch {
-	case kind == actionRemoveFolder && folderOK:
-		confirm.title = "Remove folder " + folderName(folder) + "?"
-		confirm.detail = "The Syncthing folder record will be removed. Files remain on disk."
-		confirm.verb = "remove-folder"
-		confirm.write = func(ctx context.Context) error {
-			return m.client.DeleteResource(ctx, syncthing.ResourceFolder, folder.ID)
-		}
-	case kind == actionRemoveDevice && deviceOK:
-		confirm.title = "Remove device " + cmp.Or(device.Name, shortID(device.DeviceID)) + "?"
-		confirm.detail = "Device " + device.DeviceID +
-			" and all of its folder-sharing memberships will be removed."
-		confirm.verb = "remove-device"
-		confirm.write = func(ctx context.Context) error {
-			return m.client.DeleteResource(ctx, syncthing.ResourceDevice, device.DeviceID)
-		}
-	case kind == actionOverride && folderOK:
-		confirm.title = "Override remote changes for " + folder.ID + "?"
-		confirm.detail = "Other devices will be overwritten to match this device; remote-only files may be deleted."
-		confirm.verb = "override"
-		confirm.write = func(ctx context.Context) error { return m.client.Override(ctx, folder.ID) }
-	case kind == actionRevert && folderOK:
-		confirm.title = "Revert local changes for " + folder.ID + "?"
-		confirm.detail = "Local content will be overwritten to match peers; local-only files may be deleted."
-		confirm.verb = "revert"
-		confirm.write = func(ctx context.Context) error { return m.client.Revert(ctx, folder.ID) }
-	case kind == actionRestart:
-		confirm.title = "Restart Syncthing?"
-		confirm.detail = "The selected daemon will restart."
-		confirm.verb, confirm.write = "restart", m.client.Restart
-	case kind == actionShutdown:
-		confirm.title = "Shutdown Syncthing?"
-		confirm.detail = "The selected daemon will shutdown."
-		confirm.verb, confirm.write = "shutdown", m.client.Shutdown
-	default:
-		return m
+	if end < len(m.menu().entries) {
+		lines = append(lines, m.styles.muted.Render("  ..."))
 	}
-	m.task = confirm
-	return m
-}
-
-// slotTaken refuses a new tracked write while another runs: only one may run,
-// and the running one's result must still be the one that frees the slot.
-func (m Model) slotTaken() (Model, bool) {
-	if m.operation == "" {
-		return m, false
-	}
-	m.feedback = footerNote{text: "Another change is still running: " + m.operation, role: roleWarning}
-	return m, true
-}
-
-// startWrite runs write as the one tracked write; result is what it reports.
-func (m Model) startWrite(result operationMsg, write func(context.Context) error) (Model, tea.Cmd) {
-	if refused, busy := m.slotTaken(); busy {
-		return refused, nil
-	}
-	m.operation = result.name
-	return m, func() tea.Msg {
-		result.generation = m.generation
-		result.err = write(m.ctx)
-		return result
-	}
-}
-
-func (m Model) startOperation(name string, write func(context.Context) error) (Model, tea.Cmd) {
-	return m.startWrite(operationMsg{name: name, success: name + " complete"}, write)
-}
-
-type bulkMsg struct {
-	generation int64
-	name       string
-	done       string
-	failures   syncthing.BulkFailures
-}
-
-func (m Model) startBulkPause(
-	kind syncthing.ResourceKind,
-	ids []string,
-	paused bool,
-) (Model, tea.Cmd) {
-	noun, verb, done := "folders", "resuming", "resumed"
-	if kind == syncthing.ResourceDevice {
-		noun = "remote devices"
-	}
-	if paused {
-		verb, done = "pausing", "paused"
-	}
-	return m.startBulk(verb+" all "+noun, "All "+noun+" "+done, func(ctx context.Context) syncthing.BulkFailures {
-		return m.client.SetResourcesPaused(ctx, kind, ids, paused)
-	})
-}
-
-// startBulk runs action under the operation name; done is the footer text
-// once every item succeeded.
-func (m Model) startBulk(
-	name string,
-	done string,
-	action func(context.Context) syncthing.BulkFailures,
-) (Model, tea.Cmd) {
-	if refused, busy := m.slotTaken(); busy {
-		return refused, nil
-	}
-	m.operation = name
-	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
-		defer cancel()
-		return bulkMsg{m.generation, name, done, action(ctx)}
-	}
-}
-
-func (m Model) updateBulk(msg bulkMsg) (Model, tea.Cmd) {
-	if msg.generation != m.generation || msg.name != m.operation {
-		return m, nil
-	}
-	m.operation = ""
-	if len(msg.failures) == 0 {
-		m.feedback = footerNote{text: msg.done, role: roleSuccess}
-	} else {
-		parts := make([]string, 0, len(msg.failures))
-		for _, id := range sortedKeys(msg.failures) {
-			parts = append(parts, id+": "+msg.failures[id])
-		}
-		m.feedback = footerNote{text: "Partial failure: " + strings.Join(parts, "; "), role: roleDanger}
-	}
-	return m.startHydration()
-}
-
-func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
-	confirm := m.confirm()
-	if confirm.busy {
-		return m, nil
-	}
-	switch message.String() {
-	case "n", "N", "esc":
-		m.task = nil
-	case "y", "Y":
-		if confirm.kind == actionRestoreConflict {
-			m.task = nil
-			return m.restoreConflictAction(confirm.target, confirm.path)
-		}
-		started, command := m.startWrite(operationMsg{
-			name:    "confirm " + confirm.verb,
-			success: strings.ReplaceAll(confirm.verb, "-", " ") + " requested",
-			kind:    confirm.kind,
-		}, func(ctx context.Context) error {
-			ctx, cancel := context.WithTimeout(ctx, longOperation)
-			defer cancel()
-			return confirm.write(ctx)
-		})
-		if command == nil {
-			started.task = nil // refused
-			return started, nil
-		}
-		confirm.busy = true
-		return started, command
-	}
-	return m, nil
-}
-
-func wrapIndex(index, length int) int {
-	if length == 0 {
-		return 0
-	}
-	index %= length
-	if index < 0 {
-		index += length
-	}
-	return index
+	lines = append(lines, "", m.styles.muted.Render("Enter choose  Esc close"))
+	return strings.Join(lines, "\n")
 }

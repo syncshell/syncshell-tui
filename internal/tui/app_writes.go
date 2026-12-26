@@ -1,0 +1,241 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+// longOperation bounds daemon work that outlasts one ordinary request, such as
+// scans, saves with restarts, and restores. Shorter requests rely on the
+// client's default deadline.
+const longOperation = 2 * time.Minute
+
+type operationMsg struct {
+	generation int64
+	name       string
+	success    string
+	kind       actionKind // of a confirmed write
+	err        error
+}
+
+// slotTaken refuses a new tracked write while another runs: only one may run,
+// and the running one's result must still be the one that frees the slot.
+func (m Model) slotTaken() (Model, bool) {
+	if m.operation == "" {
+		return m, false
+	}
+	m.feedback = footerNote{text: "Another change is still running: " + m.operation, role: roleWarning}
+	return m, true
+}
+
+// startWrite runs write as the one tracked write; result is what it reports.
+func (m Model) startWrite(result operationMsg, write func(context.Context) error) (Model, tea.Cmd) {
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
+	}
+	m.operation = result.name
+	return m, func() tea.Msg {
+		result.generation = m.generation
+		result.err = write(m.ctx)
+		return result
+	}
+}
+
+func (m Model) startOperation(name string, write func(context.Context) error) (Model, tea.Cmd) {
+	return m.startWrite(operationMsg{name: name, success: name + " complete"}, write)
+}
+
+func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation || msg.name != m.operation {
+		return m, nil
+	}
+	m.operation = ""
+	// Only the confirm whose write this is closes; one the user has not
+	// answered yet stays open.
+	if confirm := m.confirm(); confirm != nil && confirm.busy && msg.kind == confirm.kind {
+		m.task = nil
+	}
+	if msg.err != nil {
+		m.err = msg.err
+		m.feedback = footerNote{text: msg.name + " failed", role: roleDanger}
+		return m, nil
+	}
+	switch msg.kind {
+	case actionShutdown:
+		m.link = linkShutdown
+		m.feedback = footerNote{text: "Syncthing shutdown completed", role: roleSuccess}
+		m.generation++
+		return m, nil
+	case actionRestart:
+		m.restart = &restartWait{
+			start:    m.snapshot.System.StartTime,
+			deadline: time.Now().Add(restartWaitLimit),
+		}
+		m.operation = "waiting for Syncthing restart"
+		return m.startHydration()
+	}
+	m.feedback = footerNote{text: msg.success, role: roleSuccess}
+	m.err = nil
+	return m.startHydration()
+}
+
+type bulkMsg struct {
+	generation int64
+	name       string
+	done       string
+	failures   syncthing.BulkFailures
+}
+
+// startBulk runs action under the operation name; done is the footer text
+// once every item succeeded.
+func (m Model) startBulk(
+	name string,
+	done string,
+	action func(context.Context) syncthing.BulkFailures,
+) (Model, tea.Cmd) {
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
+	}
+	m.operation = name
+	return m, func() tea.Msg {
+		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
+		defer cancel()
+		return bulkMsg{m.generation, name, done, action(ctx)}
+	}
+}
+
+func (m Model) updateBulk(msg bulkMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation || msg.name != m.operation {
+		return m, nil
+	}
+	m.operation = ""
+	if len(msg.failures) == 0 {
+		m.feedback = footerNote{text: msg.done, role: roleSuccess}
+	} else {
+		parts := make([]string, 0, len(msg.failures))
+		for _, id := range sortedKeys(msg.failures) {
+			parts = append(parts, id+": "+msg.failures[id])
+		}
+		m.feedback = footerNote{text: "Partial failure: " + strings.Join(parts, "; "), role: roleDanger}
+	}
+	return m.startHydration()
+}
+
+func (m Model) pauseSelected() (Model, tea.Cmd) {
+	if m.activeTab != overviewTab || m.link != linkOnline {
+		return m, nil
+	}
+	if m.focus == foldersFocus {
+		folder, ok := m.selectedFolder()
+		if !ok {
+			return m, nil
+		}
+		return m.startWrite(operationMsg{name: "folder pause", success: "Folder " + pausedWord(!folder.Paused)},
+			func(ctx context.Context) error {
+				return m.client.SetFolderPaused(ctx, folder.ID, !folder.Paused)
+			})
+	}
+	device, ok := m.selectedDevice()
+	if !ok || device.DeviceID == m.snapshot.System.MyID {
+		return m, nil
+	}
+	return m.startWrite(operationMsg{name: "device pause", success: "Device " + pausedWord(!device.Paused)},
+		func(ctx context.Context) error {
+			return m.client.SetDevicePaused(ctx, device.DeviceID, !device.Paused)
+		})
+}
+
+func pausedWord(paused bool) string {
+	if paused {
+		return "paused"
+	}
+	return "resumed"
+}
+
+func (m Model) pauseAllFolders(paused bool) (Model, tea.Cmd) {
+	ids := make([]string, 0, len(m.snapshot.Config.Folders))
+	for _, folder := range m.snapshot.Config.Folders {
+		ids = append(ids, folder.ID)
+	}
+	return m.startBulkPause(syncthing.ResourceFolder, ids, paused)
+}
+
+func (m Model) pauseAllDevices(paused bool) (Model, tea.Cmd) {
+	var ids []string
+	for _, device := range m.snapshot.Config.Devices {
+		if device.DeviceID != m.snapshot.System.MyID {
+			ids = append(ids, device.DeviceID)
+		}
+	}
+	return m.startBulkPause(syncthing.ResourceDevice, ids, paused)
+}
+
+func (m Model) startBulkPause(
+	kind syncthing.ResourceKind,
+	ids []string,
+	paused bool,
+) (Model, tea.Cmd) {
+	noun, verb, done := "folders", "resuming", "resumed"
+	if kind == syncthing.ResourceDevice {
+		noun = "remote devices"
+	}
+	if paused {
+		verb, done = "pausing", "paused"
+	}
+	return m.startBulk(verb+" all "+noun, "All "+noun+" "+done, func(ctx context.Context) syncthing.BulkFailures {
+		return m.client.SetResourcesPaused(ctx, kind, ids, paused)
+	})
+}
+
+func (m Model) scanSelected() (Model, tea.Cmd) {
+	if m.activeTab != overviewTab || m.focus != foldersFocus || m.link != linkOnline {
+		return m, nil
+	}
+	folder, ok := m.selectedFolder()
+	if !ok {
+		return m, nil
+	}
+	if folder.Paused && m.operation == "" {
+		m.feedback = footerNote{text: sanitize(folderName(folder)) + " is paused; resume it with p to scan", role: roleWarning}
+		return m, nil
+	}
+	return m.startScan("Folder scan requested", folder.ID)
+}
+
+// startScan scans one folder, or all with an empty folderID.
+func (m Model) startScan(success, folderID string) (Model, tea.Cmd) {
+	return m.startWrite(operationMsg{name: "folder scan", success: success}, func(ctx context.Context) error {
+		return requestScan(ctx, m.client, folderID)
+	})
+}
+
+// scanAnswerWait is how long a scan request may take to fail. Syncthing answers
+// db/scan only once the scan ends, so a request still open after this has been
+// accepted; folder state events report the rest.
+const scanAnswerWait = 3 * time.Second
+
+// requestScan returns early errors, such as an unknown folder, and otherwise
+// leaves the request running so the scan never holds the operation slot.
+// An empty folderID scans all folders.
+func requestScan(ctx context.Context, client Client, folderID string) error {
+	done := make(chan error, 1)
+	go func() {
+		requestCtx, cancel := context.WithTimeout(ctx, longOperation)
+		defer cancel()
+		done <- client.Scan(requestCtx, folderID, "")
+	}()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(scanAnswerWait):
+		return nil
+	}
+}

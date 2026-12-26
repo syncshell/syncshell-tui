@@ -4,10 +4,91 @@
 package tui
 
 import (
+	"context"
 	"encoding/json"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
+
+// eventPollSeconds is how long the daemon holds a poll open without events.
+const eventPollSeconds = 30
+
+// eventLimit bounds one poll; a full page means the TUI may have fallen behind.
+const eventLimit = 256
+
+// eventTypes are the events the TUI renders; others are filtered by the daemon.
+var eventTypes = []string{
+	"ConfigSaved", "DeviceConnected", "DeviceDisconnected", "DevicePaused",
+	"DeviceResumed", "DownloadProgress", "FolderCompletion", "FolderPaused",
+	"FolderResumed", "FolderSummary", "PendingDevicesChanged",
+	"PendingFoldersChanged", "StateChanged",
+}
+
+type eventsMsg struct {
+	generation int64
+	events     []syncthing.Event
+	cursor     int64
+	gap        bool
+	err        error
+}
+
+func pollEventsCmd(
+	ctx context.Context,
+	client Client,
+	generation int64,
+	cursor int64,
+) tea.Cmd {
+	return func() tea.Msg {
+		pollCtx, cancel := context.WithTimeout(ctx, (eventPollSeconds+10)*time.Second)
+		defer cancel()
+		events, err := client.Events(pollCtx, cursor, eventLimit, eventPollSeconds, eventTypes)
+		if err != nil {
+			return eventsMsg{generation: generation, cursor: cursor, err: err}
+		}
+		for _, event := range events {
+			if event.ID > cursor {
+				cursor = event.ID
+			}
+		}
+		return eventsMsg{
+			generation: generation, events: events, cursor: cursor,
+			gap: len(events) == eventLimit,
+		}
+	}
+}
+
+func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
+	if msg.generation != m.generation {
+		return m, nil
+	}
+	m.polling = false
+	if msg.err != nil {
+		m.link = linkDown
+		m.linkErr = msg.err
+		return m.scheduleReconcile(retryInterval)
+	}
+	cursor := msg.cursor
+	if cursor < m.snapshot.Cursor {
+		return m.startHydration()
+	}
+	m.snapshot.Cursor = cursor
+	reload := m.applyEvents(msg.events)
+	m.polling = true
+	poll := pollEventsCmd(m.ctx, m.client, m.generation, cursor)
+	var refresh tea.Cmd
+	switch {
+	case msg.gap:
+		m.downloadProgress = make(map[string]map[string]transferProgress)
+		m.feedback = footerNote{text: "Event gap detected; rebuilding current state", role: roleWarning}
+		m, refresh = m.startHydration()
+	case reload:
+		m, refresh = m.refreshSoon()
+	}
+	return m, tea.Batch(poll, refresh)
+}
 
 type transferProgress struct {
 	BytesTotal int64 `json:"bytesTotal"`
