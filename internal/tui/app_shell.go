@@ -11,8 +11,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
+// drawnScreen is the last rendered view; it is current until a message changes
+// something. Bubble Tea need not call View after every message.
+type drawnScreen struct {
+	view    tea.View
+	current bool
+}
+
 // View renders the current terminal state.
 func (m Model) View() tea.View {
+	if m.unchanged && m.screen.current {
+		return m.screen.view
+	}
 	hasTabs := m.task == nil
 	layout := m.screenLayout(hasTabs)
 	content := m.renderScreen(layout, hasTabs)
@@ -22,6 +32,7 @@ func (m Model) View() tea.View {
 	view.WindowTitle = "Syncshell"
 	view.ReportFocus = true // to ask for the terminal's colors again
 	view.MouseMode = tea.MouseModeCellMotion
+	*m.screen = drawnScreen{view: view, current: true}
 	return view
 }
 

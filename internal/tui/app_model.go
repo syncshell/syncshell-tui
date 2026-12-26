@@ -62,12 +62,18 @@ type Model struct {
 	rates            syncthing.TransferRates
 	connectionRates  map[string]syncthing.TransferRates
 	downloadProgress map[string]map[string]transferProgress
-	updatedAt        time.Time
-	loading          bool
-	dirty            bool
-	polling          bool
-	link             linkState
-	restart          *restartWait
+	// unchanged: the last message left the screen as it was, so View returns
+	// the one it has. At the start that saves two of three redraws, most of
+	// them for the terminal's answers about its colors.
+	unchanged bool
+	screen    *drawnScreen
+
+	updatedAt time.Time
+	loading   bool
+	dirty     bool
+	polling   bool
+	link      linkState
+	restart   *restartWait
 
 	// Workspace selection and layout.
 	activeTab      int
@@ -146,6 +152,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		preferredColor:   options.PreferredColorProfile,
 		colorLocked:      options.ColorLocked,
 		downloadProgress: make(map[string]map[string]transferProgress),
+		screen:           &drawnScreen{},
 	}
 	m.restyle()
 	return m
@@ -165,7 +172,11 @@ func (m Model) Init() tea.Cmd {
 
 // Update applies terminal input and asynchronous operation results.
 func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	m.unchanged = false
 	updated, command := m.update(message)
+	if !updated.unchanged {
+		updated.screen.current = false
+	}
 	return updated.reportProgramStatus(command)
 }
 
@@ -212,6 +223,7 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 			m.loadingSpinner, command = m.loadingSpinner.Update(msg)
 			return m, command
 		}
+		m.unchanged = true
 		return m, nil
 	case hydrationMsg:
 		return m.updateHydration(msg)
@@ -251,6 +263,7 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 			return m.startHydration()
 		}
 	}
+	m.unchanged = true
 	return m, nil
 }
 

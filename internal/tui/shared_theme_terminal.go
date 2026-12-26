@@ -47,17 +47,21 @@ func (m Model) updateTerminalColors(message tea.Msg) (updated Model, command tea
 			return m, nil, false
 		}
 		m.terminal.ansi[slot] = ansi.XParseColor(value)
+		m.unchanged = true // until the background closes the set
 	case tea.ForegroundColorMsg:
 		m.terminal.text = msg.Color
+		m.unchanged = true
 	case tea.BackgroundColorMsg:
 		m.terminal.background = msg.Color
 		m.restyle()
 	case uv.DarkColorSchemeEvent, uv.LightColorSchemeEvent:
+		m.unchanged = true
 		return m, tea.Tick(paletteSettleTime, func(time.Time) tea.Msg {
 			return terminalColorsChangedMsg{}
 		}), true
 	case terminalColorsChangedMsg, tea.FocusMsg:
 		// Terminals without such reports are asked again when the user is back.
+		m.unchanged = true
 		return m, requestTerminalColors(), true
 	case tea.ColorProfileMsg:
 		m.outputProfile = msg.Profile
