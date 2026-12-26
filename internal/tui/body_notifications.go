@@ -54,14 +54,7 @@ type notice struct {
 	offer    syncthing.FolderOffer
 }
 
-type noticeDefinition struct {
-	title    string
-	severity severity
-	detail   string
-	actions  []actionEntry
-}
-
-var notificationDefinitions = map[string]noticeDefinition{
+var notificationDefinitions = map[string]notice{
 	"channelNotification": {
 		title: "Automatic upgrades", severity: severityInfo,
 		detail:  "Syncshell leaves Syncthing updates to your package manager or the Syncthing web GUI.",
@@ -160,14 +153,14 @@ func (m Model) persistedNotices(authenticated bool, options noticeOptions) []not
 		}
 		definition, ok := notificationDefinitions[id]
 		if !ok {
-			definition = noticeDefinition{
+			definition = notice{
 				title: notificationTitle(id), severity: severityInfo,
 				detail:  "Syncthing has an informational notice that requires acknowledgement.",
 				actions: []actionEntry{answerAcknowledge},
 			}
 		}
-		result = append(result, notice{id: id, title: definition.title,
-			severity: definition.severity, detail: definition.detail, actions: definition.actions})
+		definition.id = id
+		result = append(result, definition)
 	}
 	if options.URAccepted > -1 && options.URSeen < m.snapshot.System.URVersionMax &&
 		options.URAccepted < m.snapshot.System.URVersionMax {
@@ -236,11 +229,7 @@ func (m Model) runtimeNotices() []notice {
 	for _, folder := range m.snapshot.Config.Folders {
 		status := m.snapshot.FolderStatus[folder.ID]
 		if folder.FSWatcherEnabled && !folder.Paused && status.WatchError != "" {
-			name := folder.Label
-			if name == "" {
-				name = folder.ID
-			}
-			watcherNames = append(watcherNames, name+": "+status.WatchError)
+			watcherNames = append(watcherNames, folderName(folder)+": "+status.WatchError)
 		}
 	}
 	if len(watcherNames) > 0 {
