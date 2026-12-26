@@ -6,6 +6,7 @@
 package localfiles
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -80,5 +81,38 @@ func TestRestoreRejectsIntermediateSymlink(t *testing.T) {
 	}
 	if _, err := openDirectory(root, "redirect"); err == nil {
 		t.Fatal("followed an intermediate symlink")
+	}
+}
+
+// The file manager may be a process that already runs, so it must get a path
+// that means the same there.
+func TestOpenDirectoryPassesARealPath(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "sub dir"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("/etc", filepath.Join(root, "link")); err != nil {
+		t.Fatal(err)
+	}
+	opened := filepath.Join(bin, "opened")
+	script := "#!/bin/sh\nprintf '%s' \"$1\" > " + opened + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "xdg-open"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	if err := OpenDirectory(context.Background(), "~/sub dir", root, "notes.txt"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(opened); string(got) != filepath.Join(root, "sub dir") {
+		t.Errorf("opened %q, want the directory of the file", got)
+	}
+	for _, path := range []string{"link/passwd", "../notes.txt"} {
+		_ = os.Remove(opened)
+		if err := OpenDirectory(context.Background(), root, root, path); err == nil {
+			t.Errorf("%s: opened something outside the folder", path)
+		}
+		if _, err := os.Stat(opened); err == nil {
+			t.Errorf("%s: the file manager was called", path)
+		}
 	}
 }

@@ -132,15 +132,14 @@ func OpenDirectory(ctx context.Context, root, home, relativePath string) error {
 	if err != nil {
 		return fmt.Errorf("conflict directory is unavailable: %w", err)
 	}
-	directory := os.NewFile(uintptr(fd), "conflict-directory")
-	if directory == nil {
-		unix.Close(fd)
-		return errors.New("could not retain the verified conflict directory")
+	defer unix.Close(fd)
+	// The real path, not the descriptor: a file manager that already runs is
+	// another process, where "/proc/self/fd/3" is something else or nothing.
+	directory, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(fd))
+	if err != nil {
+		return fmt.Errorf("conflict directory is unavailable: %w", err)
 	}
-	defer directory.Close()
-	command := exec.CommandContext(ctx, "xdg-open", "/proc/self/fd/3")
-	command.ExtraFiles = []*os.File{directory}
-	if err := command.Run(); err != nil {
+	if err := exec.CommandContext(ctx, "xdg-open", directory).Run(); err != nil {
 		return fmt.Errorf("could not open conflict directory: %w", err)
 	}
 	return nil
