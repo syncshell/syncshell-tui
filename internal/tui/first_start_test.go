@@ -87,7 +87,7 @@ func TestFirstStartStartsOnlyOnTheKey(t *testing.T) {
 	if fake.starts.Load() != 1 || !strings.Contains(screen(m), firstStartStarting) || strings.Contains(screen(m), "Start Syncthing ") {
 		t.Fatalf("after s, %d starts:\n%s", fake.starts.Load(), screen(m))
 	}
-	if m = pressS(m); fake.starts.Load() != 1 {
+	if pressS(m); fake.starts.Load() != 1 {
 		t.Fatal("s started Syncthing a second time while it was starting")
 	}
 }

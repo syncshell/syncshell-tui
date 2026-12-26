@@ -42,6 +42,7 @@ func Start() error {
 	go func() { ended <- command.Wait() }()
 	select {
 	case <-ended:
+		//lint:ignore ST1005 shown as a sentence, in the words of the GUI
 		return errors.New("It stopped right away.")
 	case <-time.After(2 * time.Second):
 		return nil

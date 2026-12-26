@@ -68,6 +68,8 @@ type configXML struct {
 
 // ErrConfigNotFound means local discovery found no configuration in the
 // default places; Syncthing has then never run for this user.
+//
+//lint:ignore ST1005 Syncthing is a name
 var ErrConfigNotFound = errors.New("Syncthing configuration was not found")
 
 // Discover applies explicit config, explicit endpoint, then local discovery.
