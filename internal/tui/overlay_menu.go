@@ -6,6 +6,7 @@ package tui
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -49,7 +50,7 @@ func (m Model) openFolderMenu() Model {
 	}
 	if (folder.Type == "receiveonly" || folder.Type == "receiveencrypted") &&
 		status.ReceiveOnlyTotalItems > 0 &&
-		(state == "outofsync" || state == "faileditems" || state == "localadditions") {
+		slices.Contains([]string{"outofsync", "faileditems", "localadditions", "localunencrypted"}, state) {
 		entries = append(entries, actionEntry{label: "Revert local changes", kind: actionRevert})
 	}
 	entries = append(entries, actionEntry{label: "Remove folder", kind: actionRemoveFolder})

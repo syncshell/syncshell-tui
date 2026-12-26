@@ -144,6 +144,7 @@ func TestFolderMenuOffersOverwritingOnlyWhereItApplies(t *testing.T) {
 		{"receiveonly", needs, 0},
 		{"receiveonly", busy, 0},
 		{"receiveencrypted", changedAndNeeds, actionRevert},
+		{"receiveencrypted", changed, actionRevert},
 	} {
 		m := slotModel()
 		m.snapshot.Config.Folders[0].Type = test.folderType
