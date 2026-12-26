@@ -49,3 +49,13 @@ func TestTerminalThemeKeepsTheTerminalsTextColor(t *testing.T) {
 		t.Errorf("text is colored: %q", got)
 	}
 }
+
+// The line being typed was black on black in a white terminal.
+func TestTextAreaSetsNoColors(t *testing.T) {
+	t.Parallel()
+	field := newFormField(fieldSpec{path: "ignore", kind: fieldMultiline}, []any{"*.tmp", "/build"}, true)
+	field.focusArea()
+	if view := field.area.View(); regexp.MustCompile(`\x1b\[[0-9;]*[34][0-9][0-9;]*m`).MatchString(view) {
+		t.Errorf("the text area has its own colors: %q", view)
+	}
+}

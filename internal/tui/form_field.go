@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // secretState hides a secret's value: "[unchanged]" while it is the hidden
@@ -140,6 +141,7 @@ func newFormField(spec fieldSpec, value any, present bool) *formField {
 	area := textarea.New()
 	area.Prompt = ""
 	area.ShowLineNumbers = true
+	area.SetStyles(plainAreaStyles())
 	field := &formField{spec: spec, input: input, area: area, present: present}
 	switch spec.kind {
 	case fieldBoolean:
@@ -245,6 +247,19 @@ func (f *formField) enter(message tea.Msg, text string) (command tea.Cmd) {
 		f.input.SetValue(text)
 	}
 	return command
+}
+
+// plainAreaStyles drops the text area's own colors. They are made for a dark
+// background: on a white terminal the line being typed was black on black.
+func plainAreaStyles() textarea.Styles {
+	styles := textarea.DefaultStyles(true)
+	styles.Cursor.Color = lipgloss.NoColor{}
+	faint := lipgloss.NewStyle().Faint(true)
+	for _, state := range []*textarea.StyleState{&styles.Focused, &styles.Blurred} {
+		*state = textarea.StyleState{LineNumber: faint, CursorLineNumber: lipgloss.NewStyle(), Placeholder: faint,
+			Selection: lipgloss.NewStyle().Reverse(true)}
+	}
+	return styles
 }
 
 // focusArea starts editing a text area with its view on the cursor, where
