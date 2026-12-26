@@ -44,3 +44,17 @@ Left out:
 - Prioritizing a file. It only changes the order of a queue, and leaving the list
   cancels it silently.
 - A form may be saved while a pause still runs. R10 protects it.
+
+## Random use
+
+`TestRandomUse` in `internal/tui` uses the TUI at random: keys, clicks, sizes,
+pastes, changes made elsewhere, and answers of Syncthing in any order, also
+errors. After every step it checks R1 to R10, and that the screen fills the
+window and shows no `<nil>` or similar.
+
+```sh
+go test -run TestRandomUse ./internal/tui -use 1m
+```
+
+What it finds is shortened and kept in `internal/tui/testdata/random`. Give the
+file a name that says what happened. `go test ./...` repeats only these.

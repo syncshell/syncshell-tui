@@ -1,0 +1,6 @@
+# crash: runtime error: invalid memory address or nil pointer dereference
+key /
+click 38 2
+key ctrl+p
+key enter
+paste

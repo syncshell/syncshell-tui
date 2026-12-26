@@ -17,7 +17,7 @@ bddba9fa39ab writes updateConflictRestored
 ccff2e757124 writes startLocalAction
 7d7862fed188 writes updateLocalAction
 d7ebb529f3aa writes unignoreSelected
-0c12b3b720f0 writes saveEditor
+5326a0122dd5 writes saveEditor
 8927746296ed writes persistEditor
 4776872653e2 writes writeEditorDocument
 91f928a7a628 writes writeConfigChanges
@@ -26,8 +26,8 @@ f636d930a355 writes updateEditorSaved
 bd066e797676 writes updateEditor
 4ffa8fbb8a40 writes saveSteps.do
 aa92ad755309 writes saveSteps.err
-29c66f45c967 writes updateVersionsKey
-0218ac775e1d writes restoreSelectedVersions
+429331fb070a writes updateVersionsKey
+8b564a6cf432 writes restoreSelectedVersions
 114ac29db358 writes updateVersionsRestored
 a294c880b8a8 link startHydration
 5505177b207e link firstHydrationCmd

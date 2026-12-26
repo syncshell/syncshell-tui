@@ -1,0 +1,622 @@
+// Copyright (C) 2026 The Syncshell Authors.
+// SPDX-License-Identifier: MPL-2.0
+
+package tui
+
+import (
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"maps"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"charm.land/bubbles/v2/spinner"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/localfiles"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+var useFor = flag.Duration("use", 0, "how long TestRandomUse uses the TUI at random")
+
+// TestRandomUse uses the TUI at random: keys, clicks, sizes, pastes, changes
+// made elsewhere, and answers of Syncthing in any order, some of them errors.
+// After every step it checks the rules of verification/README.md.
+//
+//	go test -run TestRandomUse ./internal/tui -use 1m
+//
+// It shortens what it finds and keeps it in testdata/random, where every later
+// run repeats it.
+func TestRandomUse(t *testing.T) {
+	kept, err := filepath.Glob("testdata/random/*.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range kept {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			t.Parallel()
+			text, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if use := replay(t, parseSteps(t, string(text))); use.problem != "" {
+				t.Error(use.report())
+			}
+		})
+	}
+	if *useFor == 0 {
+		return
+	}
+	end := time.Now().Add(*useFor)
+	var sessions, steps atomic.Int64
+	used := &chosen{times: map[string]int{}}
+	t.Cleanup(func() { t.Logf("%d sessions, %d steps", sessions.Load(), steps.Load()) })
+	for worker := range runtime.GOMAXPROCS(0) {
+		t.Run(fmt.Sprintf("worker %d", worker), func(t *testing.T) {
+			t.Parallel()
+			for time.Now().Before(end) {
+				seed := uint64(sessions.Add(1))
+				use := explore(t, rand.New(rand.NewPCG(seed, uint64(end.UnixNano()))), used)
+				steps.Add(int64(len(use.steps)))
+				if use.problem == "" {
+					continue
+				}
+				use = shorten(t, use)
+				text := use.text()
+				path := fmt.Sprintf("testdata/random/%.8x.txt", sha256.Sum256([]byte(text)))
+				if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), 0o644)); err != nil {
+					t.Error(err)
+				}
+				t.Fatalf("%s\nkept in %s", use.report(), path)
+			}
+		})
+	}
+}
+
+// step is one thing that happens, as it stands in testdata/random.
+type step struct {
+	what string // key, answer, fail, click, size, paste, elsewhere, event, wait
+	key  string
+	a, b int
+}
+
+func (s step) String() string {
+	if s.what == "key" {
+		return "key " + s.key
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(fmt.Sprintf("%s %d %d", s.what, s.a, s.b), " 0"), " 0")
+}
+
+func parseSteps(t *testing.T, text string) []step {
+	t.Helper()
+	var steps []step
+	for line := range strings.Lines(text) {
+		what, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+		one := step{what: what}
+		if what == "key" {
+			one.key = rest
+		} else {
+			_, _ = fmt.Sscan(rest, &one.a, &one.b) // left out means 0
+		}
+		if what != "" && what != "#" {
+			steps = append(steps, one)
+		}
+	}
+	return steps
+}
+
+var namedKeys = map[string]tea.KeyPressMsg{
+	"enter": {Code: tea.KeyEnter}, "esc": {Code: tea.KeyEscape}, "tab": {Code: tea.KeyTab}, "backspace": {Code: tea.KeyBackspace},
+	"up": {Code: tea.KeyUp}, "down": {Code: tea.KeyDown}, "space": {Code: tea.KeySpace, Text: " "},
+	"ctrl+p": {Code: 'p', Mod: tea.ModCtrl}, "ctrl+s": {Code: 's', Mod: tea.ModCtrl}, "ctrl+c": {Code: 'c', Mod: tea.ModCtrl},
+}
+
+// replay does the steps again; steps that no longer fit do nothing.
+func replay(t *testing.T, steps []step) *randomUse {
+	t.Helper()
+	return session(t, func(u *randomUse) {
+		for _, one := range steps {
+			u.do(one)
+		}
+	})
+}
+
+// explore does up to 120 random steps, mostly such that do something here.
+func explore(t *testing.T, random *rand.Rand, used *chosen) *randomUse {
+	t.Helper()
+	return session(t, func(u *randomUse) {
+		u.chosen = used
+		for range 20 + random.IntN(100) {
+			u.do(u.anyStep(random))
+		}
+	})
+}
+
+// session starts the TUI with simulated time, uses it and leaves it.
+func session(t *testing.T, use func(*randomUse)) (u *randomUse) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		u = newRandomUse(t)
+		defer func() {
+			switch problem := recover().(type) {
+			case nil, brokenRule:
+			default:
+				u.problem = fmt.Sprintf("crash: %v", problem)
+			}
+			defer func() { _ = recover() }() // a broken model may not draw either
+			u.screen = ansi.Strip(u.m.View().Content)
+		}()
+		use(u)
+		if !u.m.quitting {
+			u.leave()
+		}
+	})
+	return u
+}
+
+// shorten leaves out steps as long as the same rule still breaks.
+func shorten(t *testing.T, broken *randomUse) *randomUse {
+	t.Helper()
+	rule := func(u *randomUse) string { name, _, _ := strings.Cut(u.problem, ":"); return name }
+	for size := len(broken.steps) / 2; size > 0; {
+		smaller := false
+		for at := 0; at+size <= len(broken.steps); {
+			less := replay(t, slices.Delete(slices.Clone(broken.steps), at, at+size))
+			if rule(less) == rule(broken) {
+				broken, smaller = less, true
+			} else {
+				at += size
+			}
+		}
+		if !smaller || size > 1 {
+			size /= 2
+		}
+	}
+	return broken
+}
+
+type randomUse struct {
+	t       *testing.T
+	client  *fakeClient
+	m       Model
+	due     []tea.Cmd         // requests and timers whose answer has not come
+	allowed []string          // what the user has said yes to
+	asks    map[string]string // the open question and what a yes to it changes
+	renamed int               // changes made elsewhere
+	formSaw int               // changes that the open form was read after
+	good    bool              // the last read or poll worked
+	idle    bool              // nobody uses it any more, only the end counts
+	steps   []step
+	planned []step // the way to an entry of a menu
+	chosen  *chosen
+	problem string // the rule that broke
+	screen  string // when it did
+}
+
+type brokenRule struct{}
+
+func newRandomUse(t *testing.T) *randomUse {
+	client := &fakeClient{
+		configDocument: json.RawMessage(`{
+			"folders":[
+				{"id":"docs","label":"Docs","path":"/data/docs","type":"sendonly","devices":[{"deviceID":"LOCAL"},{"deviceID":"REMOTE"}],
+					"versioning":{"type":"trashcan","params":{"cleanoutDays":"0"}}},
+				{"id":"music","label":"Music","path":"/data/music","type":"receiveonly","devices":[{"deviceID":"LOCAL"}],
+					"versioning":{"type":"simple","params":{"keep":"5"}}}],
+			"devices":[{"deviceID":"LOCAL","name":"here"},{"deviceID":"REMOTE","name":"laptop"}],
+			"options":{"unackedNotificationIDs":["authenticationUserAndPassword","crAutoEnabled","fsWatcherNotification"],
+				"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":0,"urSeen":0},
+			"gui":{"address":"127.0.0.1:8384","apiKey":"key"}}`),
+		quiet:    eventPollSeconds * time.Second,
+		defaults: json.RawMessage(`{"id":"","label":"","path":"~","devices":[]}`),
+		ignores:  []string{"*.tmp"},
+		versions: syncthing.Versions{
+			"a.txt": {{VersionTime: time.Unix(10, 0)}, {VersionTime: time.Unix(20, 0)}}, "b.txt": {{VersionTime: time.Unix(5, 0)}},
+		},
+		ignored: syncthing.IgnoredEntries{Devices: []syncthing.IgnoredDevice{{DeviceID: "OLD", Name: "old"}}},
+		snapshot: syncthing.Snapshot{
+			System:         syncthing.SystemStatus{MyID: "LOCAL", StartTime: time.Now().Add(-time.Hour), URVersionMax: 3},
+			FolderStatus:   map[string]syncthing.FolderStatus{"docs": {State: "idle", NeedTotalItems: 2}, "music": {State: "idle", ReceiveOnlyTotalItems: 1}},
+			Connections:    syncthing.Connections{Total: syncthing.ConnectionTotals{At: time.Unix(5, 0)}},
+			PendingDevices: map[string]syncthing.PendingDevice{"NEWDEV": {Name: "new"}},
+			PendingFolders: map[string]syncthing.PendingFolder{"offer": {OfferedBy: map[string]syncthing.FolderOffer{"REMOTE": {Label: "Offer"}}}},
+			Errors:         []syncthing.SystemError{{When: time.Unix(5, 0), Message: "disk full"}}, RestartRequired: true,
+		},
+	}
+	u := &randomUse{t: t, client: client, m: New(t.Context(), client, Options{})}
+	u.request(u.m.Init())
+	u.update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	for u.m.updatedAt.IsZero() || u.m.loading {
+		u.answer(0, 0)
+	}
+	// What the disk and an earlier search would tell.
+	u.m.host = localfiles.Capabilities{Restore: true, Open: true}
+	u.m.conflicts.loaded = true
+	u.m.conflicts.groups = []conflictdomain.Group{{ID: "notes", FolderID: "docs", FolderName: "Docs", Root: "/data/docs", Path: "notes.txt",
+		Copies: []conflictdomain.File{{Path: "notes.copy.txt", Name: "notes.copy.txt", Available: true}}}}
+	u.m.keepConflictSelection()
+	return u
+}
+
+// chosen counts the menu entries used in a run, so that none is left out.
+type chosen struct {
+	mu    sync.Mutex
+	times map[string]int
+}
+
+func (c *chosen) rarest(random *rand.Rand, entries []actionEntry) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	best := random.IntN(len(entries))
+	for index, entry := range entries {
+		if c.times[entry.label] < c.times[entries[best].label] {
+			best = index
+		}
+	}
+	c.times[entries[best].label]++
+	return best
+}
+
+// anyStep picks a step, most often a key that means something in this view.
+func (u *randomUse) anyStep(random *rand.Rand) step {
+	if len(u.planned) > 0 {
+		one := u.planned[0]
+		u.planned = u.planned[1:]
+		return one
+	}
+	if u.m.versions() != nil && random.IntN(12) == 0 {
+		return step{what: "elsewhere", a: 1 + random.IntN(2)}
+	}
+	switch n := random.IntN(100); {
+	case n < 22 && len(u.due) > 0:
+		return step{what: "answer", a: random.IntN(len(u.due))}
+	case n < 27 && len(u.due) > 0:
+		return step{what: "fail", a: random.IntN(len(u.due)), b: 1 + random.IntN(4)}
+	case n < 33:
+		return step{what: "click", a: random.IntN(u.m.width), b: random.IntN(u.m.height)}
+	case n < 35:
+		return step{what: "size", a: random.IntN(len(randomSizes))}
+	case n < 36:
+		return step{what: "paste"}
+	case n < 38:
+		return step{what: "elsewhere", a: random.IntN(3)}
+	case n < 40:
+		return step{what: "event", a: random.IntN(len(randomEvents))}
+	case n < 41:
+		return step{what: "wait", a: random.IntN(200)}
+	case n < 46:
+		every := strings.Fields("a c e f h j k l n p q r s t u y N O S X 1 2 3 / ? [ ] space tab backspace up down ctrl+c ctrl+p ctrl+s enter esc")
+		return step{what: "key", key: every[random.IntN(len(every))]}
+	}
+	if menu, ok := u.m.task.(*actionMenu); ok {
+		for range u.chosen.rarest(random, menu.entries) {
+			u.planned = append(u.planned, step{what: "key", key: "j"})
+		}
+		u.planned = append(u.planned, step{what: "key", key: "enter"}, step{what: "answer"}, step{what: "answer"})
+		return u.anyStep(random)
+	}
+	keys := "a a ctrl+p ctrl+p p s 1 2 3 3 tab j j k h l enter r / ? S"
+	switch u.m.task.(type) {
+	case *confirmState:
+		keys = "y y n"
+	case *editorState:
+		keys = "j j k h l enter enter esc x 1 backspace ctrl+s ctrl+s y n"
+	case *versionsState:
+		keys = "j j k l h space space enter enter y y n N O X / f t r r esc"
+	case helpTask:
+		keys = "j esc"
+	case *itemsState, *viewerState, *ignoredState:
+		keys = "j k h l p u enter r esc"
+	}
+	likely := strings.Fields(keys)
+	return step{what: "key", key: likely[random.IntN(len(likely))]}
+}
+
+var (
+	randomSizes  = [][2]int{{60, 16}, {80, 24}, {100, 30}, {160, 45}, {50, 10}}
+	randomEvents = []string{"ConfigSaved", "PendingFoldersChanged", "StateChanged"}
+)
+
+func (u *randomUse) do(one step) {
+	if u.m.quitting {
+		return
+	}
+	u.steps = append(u.steps, one)
+	switch one.what {
+	case "key":
+		u.press(one.key)
+	case "answer":
+		u.answer(one.a, 0)
+	case "fail":
+		u.answer(one.a, one.b)
+	case "click":
+		u.update(tea.MouseClickMsg{X: one.a, Y: one.b, Button: tea.MouseLeft})
+	case "size":
+		size := randomSizes[one.a%len(randomSizes)]
+		u.update(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+	case "paste":
+		u.update(tea.PasteMsg{Content: "ctrl+s\npasted"})
+	case "elsewhere":
+		switch one.a {
+		case 1: // Syncthing cleans up old versions
+			delete(u.client.versions, slices.Max(append(slices.Collect(maps.Keys(u.client.versions)), "")))
+			return
+		case 2:
+			u.client.failures = syncthing.RestoreFailures{"a.txt": "permission denied"}
+			return
+		}
+		u.renamed++
+		u.client.editItem(syncthing.ResourceFolder, "docs", func(folder map[string]any) {
+			folder["label"] = fmt.Sprintf("elsewhere %d", u.renamed)
+		})
+	case "event":
+		u.client.events = []syncthing.Event{{ID: u.m.snapshot.Cursor + 1, Type: randomEvents[one.a%len(randomEvents)], Data: u.client.configDocument}}
+	case "wait":
+		time.Sleep(time.Duration(one.a) * time.Second)
+	default:
+		u.t.Fatalf("unknown step %q", one.what)
+	}
+}
+
+func (u *randomUse) press(name string) {
+	key, named := namedKeys[name]
+	if !named {
+		key = keyPress([]rune(name)[0])
+	}
+	before := u.m
+	if name == "y" {
+		u.allow()
+	}
+	u.update(key)
+	if u.m.quitting && (before.editor() != nil && before.editor().saving ||
+		before.versions() != nil && before.versions().restoring || before.operation == conflictRestore) {
+		u.fail("R6: %s quit in the middle of a save or restore", name)
+	}
+}
+
+// allow notes the change that the question on the screen stands for.
+func (u *randomUse) allow() {
+	if versions := u.m.versions(); versions != nil && versions.confirm {
+		u.allowed = append(u.allowed, "restore "+versions.folderID)
+	}
+	if question := u.m.confirm(); question != nil && !question.busy {
+		u.allowed = append(u.allowed, u.asks[question.title])
+	}
+}
+
+// questions are the changes by the question that asks for them, in the words
+// of the screen. A name can change while the question is open.
+func questions(config syncthing.Config) map[string]string {
+	asks := map[string]string{"Restart Syncthing?": "restart", "Shutdown Syncthing?": "shutdown"}
+	for _, folder := range config.Folders {
+		asks["Remove folder "+folderName(folder)+"?"] = "delete folder/" + folder.ID
+		asks["Override remote changes for "+folder.ID+"?"] = "override " + folder.ID
+		asks["Revert local changes for "+folder.ID+"?"] = "revert " + folder.ID
+	}
+	for _, device := range config.Devices {
+		asks["Remove device "+device.Name+"?"] = "delete device/" + device.DeviceID
+	}
+	return asks
+}
+
+// update hands one message to the TUI and checks what must hold after each.
+func (u *randomUse) update(message tea.Msg) {
+	before := u.m
+	next, command := u.m.Update(message)
+	u.m = next.(Model)
+	u.request(command)
+	if before.confirm() == nil && u.m.confirm() != nil {
+		u.asks = questions(u.m.snapshot.Config)
+	}
+	if question := before.confirm(); question != nil && !question.busy && u.m.confirm() == nil {
+		if _, pressed := message.(tea.KeyPressMsg); !pressed {
+			u.fail("R4: %T closed the question %q", message, question.title)
+		}
+	}
+	if before.operation != "" && u.m.operation != "" && u.m.operation != before.operation && u.m.restart == nil {
+		u.fail("R1: %q took the place of %q", u.m.operation, before.operation)
+	}
+	// Drawing takes most of the time, so the search looks less often.
+	if searching := u.chosen != nil; !u.m.unchanged && !u.idle && (!searching || len(u.steps)%3 == 0) {
+		u.look()
+	}
+}
+
+// look checks the screen.
+func (u *randomUse) look() {
+	content := u.m.View().Content
+	lines, plain := strings.Split(content, "\n"), ansi.Strip(content)
+	if len(lines) != u.m.height {
+		u.fail("%d rows in a window of %d", len(lines), u.m.height)
+	}
+	for _, line := range lines {
+		if width := ansi.StringWidth(line); width != u.m.width {
+			u.fail("a row of %d columns in a window of %d: %q", width, u.m.width, ansi.Strip(line))
+		}
+	}
+	for _, wrong := range []string{"<nil>", "%!", "map[", "unknown action", "0001-01-01"} {
+		if strings.Contains(plain, wrong) {
+			u.fail("the screen shows %q", wrong)
+		}
+	}
+	if strings.Contains(plain, "● CONNECTED") && !u.good {
+		u.fail("R7: connected, but the last answer was an error")
+	}
+	if versions := u.m.versions(); versions != nil && versions.selected > max(0, len(u.m.filteredVersionFiles())-1) {
+		u.fail("R8: the cursor stands behind the last version")
+	}
+	if editor := u.m.editor(); editor != nil && editor.form != nil && editor.form.editing {
+		field := editor.form.activeFields()[editor.form.selected]
+		if field.spec.kind != fieldSelect && !editor.form.inputFocused() {
+			u.fail("R8: the form edits %q, which takes no text, and no key ends it", field.spec.label)
+		}
+	}
+}
+
+func (u *randomUse) request(command tea.Cmd) {
+	if command != nil {
+		u.due = append(u.due, command)
+	}
+}
+
+// answer lets one of the due commands run now: Syncthing gets the request, and
+// the TUI its answer. The call with the number failing fails, 0 for none.
+func (u *randomUse) answer(which, failing int) {
+	if len(u.due) == 0 {
+		return
+	}
+	which %= len(u.due)
+	command := u.due[which]
+	u.due = slices.Delete(slices.Clone(u.due), which, which+1)
+	writes, renamed, cutOff := len(u.client.writes), u.renamed, len(u.client.cutOff)
+	var baseline json.RawMessage
+	if u.m.editor() != nil {
+		baseline = u.m.editor().baseline
+	}
+	u.client.failIn = failing
+	message := command()
+	u.client.failIn = 0
+	if value := reflect.ValueOf(message); value.IsValid() && value.Kind() == reflect.Slice && value.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
+		for index := range value.Len() {
+			u.request(value.Index(index).Interface().(tea.Cmd))
+		}
+		return
+	}
+	switch message.(type) {
+	case nil, tea.RawMsg, tea.QuitMsg, spinner.TickMsg:
+		return
+	}
+	u.checkWrites(u.client.writes[writes:], baseline, renamed)
+	for _, write := range u.client.cutOff[cutOff:] {
+		// A scan belongs to the search for conflicts and ends with it,
+		// prioritizing only changes an order, new access data ends everything.
+		if !strings.HasPrefix(write, "scan") && !strings.HasPrefix(write, "prioritize") && !u.m.link.ended() {
+			u.fail("R6: %q was cut off", write)
+		}
+	}
+	generation := u.m.generation
+	switch message := message.(type) {
+	case editorLoadedMsg:
+		if editor := u.m.editor(); editor != nil && message.requestID == editor.requestID {
+			u.formSaw = len(u.client.writes) + u.renamed
+		}
+	case hydrationMsg:
+		u.good = message.err == nil
+	case eventsMsg:
+		u.good = message.err == nil
+		u.client.events = nil
+	}
+	u.update(message)
+	switch message := message.(type) {
+	case operationMsg:
+		u.told(message.generation == generation)
+	case bulkMsg:
+		u.told(message.generation == generation)
+	case conflictRestoredMsg:
+		u.told(message.generation == generation)
+	case versionsRestoredMsg:
+		u.told(message.generation == generation)
+	case editorSavedMsg:
+		u.told(message.generation == generation)
+		if message.err != nil && writes+u.renamed == u.formSaw && strings.Contains(message.err.Error(), errConfigChanged.Error()) {
+			u.fail("R3: %v, but nobody else changed anything", message.err)
+		}
+	}
+}
+
+// told checks that the user learns what became of a change.
+func (u *randomUse) told(current bool) {
+	if !current || u.m.feedback.text != "" || u.m.err != nil || u.m.restart != nil {
+		return
+	}
+	if editor := u.m.editor(); editor != nil && editor.err != nil {
+		return
+	}
+	if versions := u.m.versions(); versions != nil && (versions.err != nil || len(versions.failures) > 0) {
+		return
+	}
+	u.fail("R2: nothing on the screen says what became of the change")
+}
+
+func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, renamed int) {
+	for _, write := range writes {
+		for _, needsYes := range []string{"delete", "override", "revert", "restart", "shutdown", "restore"} {
+			if strings.HasPrefix(write, needsYes) && !slices.Contains(u.allowed, write) {
+				u.fail("R5: %q without a yes to it; said yes to %q", write, u.allowed)
+			}
+		}
+		newest := fmt.Sprintf(`"elsewhere %d"`, renamed)
+		if renamed > 0 && strings.HasPrefix(write, "replace folder/docs") && !strings.Contains(string(baseline), newest) &&
+			!strings.Contains(write, newest) && u.m.editor() != nil && u.m.editor().resourceKind == syncthing.ResourceFolder {
+			u.fail("R10: %s overwrites the newer name %s", write, newest)
+		}
+	}
+}
+
+// leave lets every answer come and presses esc: the main view must be there.
+func (u *randomUse) leave() {
+	u.update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	for range len(u.due) {
+		u.answer(0, 0)
+	}
+	for range 4 {
+		u.press("esc")
+		if editor := u.m.editor(); editor != nil && editor.discardConfirm {
+			u.press("y")
+		}
+	}
+	if u.m.task != nil {
+		u.fail("R8: esc does not leave %T", u.m.task)
+	}
+	if u.m.link.ended() {
+		if u.m.operation != "" && len(u.due) == 0 {
+			u.fail("R9: %q does not end", u.m.operation)
+		}
+		return
+	}
+	// Some minutes without a key: nothing hangs, and the TUI is still connected.
+	u.idle = true
+	for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); {
+		if len(u.due) == 0 {
+			u.fail("R8: nothing brings the next try")
+		}
+		u.answer(0, 0)
+	}
+	if u.m.operation != "" {
+		u.fail("R9: %q does not end", u.m.operation)
+	}
+	if u.m.link != linkOnline {
+		u.fail("R8: not connected again")
+	}
+	u.look()
+}
+
+func (u *randomUse) fail(format string, values ...any) {
+	u.problem = fmt.Sprintf(format, values...)
+	panic(brokenRule{})
+}
+
+func (u *randomUse) text() string {
+	lines := "# " + strings.ReplaceAll(u.problem, "\n", " ") + "\n"
+	for _, one := range u.steps {
+		lines += one.String() + "\n"
+	}
+	return lines
+}
+
+func (u *randomUse) report() string { return u.text() + "\nscreen:\n" + u.screen }

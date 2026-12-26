@@ -1,0 +1,22 @@
+# R3: the configuration is not the one this form started from; close it and open it again, but nobody else changed anything
+answer
+key ctrl+p
+key k
+key enter
+key y
+answer 1
+answer
+answer 3
+answer
+key tab
+key tab
+key a
+key enter
+key esc
+answer
+key enter
+key enter
+answer 2
+elsewhere
+answer 1
+key ctrl+s
