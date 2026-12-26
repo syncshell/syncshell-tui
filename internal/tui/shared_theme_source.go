@@ -143,7 +143,7 @@ func (s themeSource) basicPalette() palette {
 		}
 	}
 	quiet := pick(basicContrast, slotGray, 7)
-	if slot, ok := quiet.(ansi.BasicColor); ok && s.text != nil && s.ansi[slot] != nil &&
+	if slot, ok := quiet.(ansi.BasicColor); ok && s.text != nil &&
 		contrast(s.ansi[slot], s.background) > contrast(s.text, s.background) {
 		quiet = nil // stronger than the text itself
 	}

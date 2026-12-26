@@ -204,8 +204,6 @@ func yesNo(value bool) string {
 
 func pullOrderLabel(value string) string {
 	labels := map[string]string{
-		"random":        "Random",
-		"alphabetic":    "Alphabetic",
 		"smallestFirst": "Smallest First",
 		"largestFirst":  "Largest First",
 		"oldestFirst":   "Oldest First",
@@ -218,16 +216,8 @@ func pullOrderLabel(value string) string {
 }
 
 func versioningLabel(value string) string {
-	switch value {
-	case "trashcan":
+	if value == "trashcan" {
 		return "Trash Can"
-	case "simple":
-		return "Simple"
-	case "staggered":
-		return "Staggered"
-	case "external":
-		return "External"
-	default:
-		return titleCase(value)
 	}
+	return titleCase(value)
 }

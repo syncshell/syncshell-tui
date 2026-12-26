@@ -45,8 +45,7 @@ func formatTimestamp(value time.Time) string {
 
 func sanitize(value string) string {
 	return strings.Map(func(character rune) rune {
-		if character == '\n' || character == '\r' || character == '\t' ||
-			unicode.IsControl(character) {
+		if unicode.IsControl(character) {
 			return ' '
 		}
 		return character
