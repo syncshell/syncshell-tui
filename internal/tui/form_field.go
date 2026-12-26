@@ -246,3 +246,11 @@ func (f *formField) enter(message tea.Msg, text string) (command tea.Cmd) {
 	}
 	return command
 }
+
+// focusArea starts editing a text area with its view on the cursor, where
+// typing goes; the area scrolls to it only once it has seen a message.
+func (f *formField) focusArea() tea.Cmd {
+	cmd := f.area.Focus()
+	f.area, _ = f.area.Update(nil)
+	return cmd
+}

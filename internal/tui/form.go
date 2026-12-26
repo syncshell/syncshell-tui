@@ -288,7 +288,7 @@ func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {
 		default:
 			f.editing = true
 			if field.spec.kind == fieldMultiline {
-				return field.area.Focus()
+				return field.focusArea()
 			}
 			return field.input.Focus()
 		}
@@ -396,12 +396,14 @@ func (f *formState) selectTab(name string) {
 	}
 }
 
-func (f *formState) resize(width int) {
+// resize fits the fields into the form's width and height; a text area gets
+// the rows left after the tabs, its label and the help line.
+func (f *formState) resize(width, height int) {
 	for _, tab := range f.tabs {
 		for _, field := range tab.fields {
 			field.input.SetWidth(max(12, width/2))
 			field.area.SetWidth(max(24, width-2))
-			field.area.SetHeight(10)
+			field.area.SetHeight(max(3, height-5))
 		}
 	}
 }
