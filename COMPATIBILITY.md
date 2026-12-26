@@ -81,18 +81,31 @@ Nerd Font, while `-icons ascii` draws every icon in ASCII; frames and
 separators still use line-drawing characters. Syncshell does not try
 to detect the active terminal font.
 
-`-theme auto` is the default and emits semantic ANSI roles, allowing the
-terminal to own appearance on every operating system. Omarchy's current state
-is read only to label the active choice. Fixed themes are discovered from
-`/usr/share/omarchy/themes`, `~/.config/omarchy/themes`, and
-`~/.config/syncshell/themes`. The last location makes the same `colors.toml`
-format portable to other distributions.
+Every theme goes through one calculation. It starts from a background, a text
+color and hues, and gives each role a color with a contrast of at least 4.5:1 on
+what is behind it, measured as the terminal will show it:
 
-Named themes use exact RGB values and paint the complete TUI background. They
-work best in a true-color terminal and degrade through the terminal's color
-profile when fewer colors are available. Fixed themes do not change when the
-desktop theme changes. Auto mode follows live terminal palette changes by
-itself; `SIGUSR2`, Omarchy's redraw hint, is caught and needs no answer.
+- `-theme auto`, the default, asks the terminal (OSC 4, 10 and 11). Most
+  terminals answer, on Windows from Windows Terminal 1.22. Text keeps the
+  terminal's own color. Omarchy's current state is read only to label the
+  choice.
+- `-theme dark` and `-theme light` say what the background is, for a terminal
+  that does not answer or answers wrong.
+- Named themes come from `/usr/share/omarchy/themes`, `~/.config/omarchy/themes`
+  and `~/.config/syncshell/themes`. The last location makes the same
+  `colors.toml` format portable to other distributions. The TUI then paints the
+  background and the text itself, and does not follow the desktop.
+
+With only 16 colors the TUI chooses among the terminal's own by their measured
+contrast, shows the selection in reverse and leaves out bold on colored text,
+which many terminals would turn into another color. Named themes need more
+colors, so the TUI follows the terminal there. Without an answer it uses the
+terminal's text color and its plain colors, and guesses no black or white.
+
+Changes arrive through mode 2031 (Ghostty, kitty, Contour, VTE 0.82, tmux 3.6
+and others) or when the window gets the focus; in tmux this needs
+`set -g focus-events on`. `SIGUSR2`, Omarchy's redraw hint, is caught and needs
+no answer.
 
 Bubble Tea normally detects and downsamples the terminal color profile.
 `-color auto` honors `NO_COLOR`; `-color always` is the per-application
@@ -100,7 +113,7 @@ override, and `-color never` locks styling to monochrome. This follows the
 `NO_COLOR` convention that command-line and application configuration may
 override the environment default.
 
-Status and notification colors use the terminal's native ANSI roles. Success,
-warning, danger, and cyan/teal therefore follow the terminal theme rather than
-hard-coded RGB values. Text and symbols remain present when colors are muted or
-unavailable, and without colors the active tab is shown in reverse video.
+Success, warning, danger and info keep the hue that the terminal or theme gives
+to green, yellow, red and cyan. Text and symbols remain present when colors are
+muted or unavailable, and without colors the active tab is shown in reverse
+video.

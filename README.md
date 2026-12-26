@@ -46,16 +46,20 @@ go run ./cmd/syncshell-tui -icons nerd
 
 The default is `unicode`. Font detection is intentionally not guessed.
 
-The default `auto` TUI theme uses semantic ANSI colors from the active
-terminal. On Omarchy this follows the current theme immediately because the
-theme switcher updates running terminal palettes. Choose a fixed discovered
-palette without changing the desktop theme:
+The default theme `auto` follows your terminal, light or dark. The TUI asks it
+for its background, text and palette, keeps its hues, and makes a color lighter
+or darker only where it could not be read otherwise. It asks again when the
+terminal reports a change and when its window gets the focus, so it follows
+Omarchy and a day and night switch while it runs.
+
+If your terminal does not answer or the colors look wrong, say what the
+background is with `-theme light` or `-theme dark`. Or choose a fixed theme:
 
 ```sh
 go run ./cmd/syncshell-tui -theme nord
 ```
 
-`Ctrl-P` -> `TUI theme` switches between Follow terminal and every discovered
+`Ctrl-P` -> `TUI theme` switches between these and every discovered
 `colors.toml` theme for the current run. Themes may live in Omarchy's stock or
 user directories, or in `~/.config/syncshell/themes/<name>/colors.toml` on any
 distribution. `SIGUSR2`, the redraw hint Omarchy sends to terminal apps, does
