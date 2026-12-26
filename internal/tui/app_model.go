@@ -424,8 +424,7 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 	m.operation = ""
 	// Only the confirm whose write this is closes; one the user has not
 	// answered yet stays open.
-	if confirm := m.confirm(); confirm != nil && confirm.busy &&
-		msg.name == "confirm "+confirmVerbs[confirm.kind] {
+	if confirm := m.confirm(); confirm != nil && confirm.busy && msg.kind == confirm.kind {
 		m.task = nil
 	}
 	if msg.err != nil {
@@ -433,13 +432,13 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 		m.feedback = footerNote{text: msg.name + " failed", role: roleDanger}
 		return m, nil
 	}
-	switch msg.lifecycle {
-	case "shutdown":
+	switch msg.kind {
+	case actionShutdown:
 		m.link = linkShutdown
 		m.feedback = footerNote{text: "Syncthing shutdown completed", role: roleSuccess}
 		m.generation++
 		return m, nil
-	case "restart":
+	case actionRestart:
 		m.restart = &restartWait{
 			start:    m.snapshot.System.StartTime,
 			deadline: time.Now().Add(restartWaitLimit),
@@ -484,50 +483,53 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 	if m.activeTab != overviewTab || m.link != linkOnline {
 		return m, nil
 	}
-	if refused, busy := m.slotTaken(); busy {
-		return refused, nil
-	}
 	if m.focus == foldersFocus {
 		folder, ok := m.selectedFolder()
 		if !ok {
 			return m, nil
 		}
-		paused := !folder.Paused
-		m.operation = "folder pause"
-		return m, pauseCmd(m.ctx, m.generation, m.operation, "Folder", paused,
+		return m.startWrite(operationMsg{name: "folder pause", success: "Folder " + pausedWord(!folder.Paused)},
 			func(ctx context.Context) error {
-				return m.client.SetFolderPaused(ctx, folder.ID, paused)
+				return m.client.SetFolderPaused(ctx, folder.ID, !folder.Paused)
 			})
 	}
 	device, ok := m.selectedDevice()
 	if !ok || device.DeviceID == m.snapshot.System.MyID {
 		return m, nil
 	}
-	paused := !device.Paused
-	m.operation = "device pause"
-	return m, pauseCmd(m.ctx, m.generation, m.operation, "Device", paused,
+	return m.startWrite(operationMsg{name: "device pause", success: "Device " + pausedWord(!device.Paused)},
 		func(ctx context.Context) error {
-			return m.client.SetDevicePaused(ctx, device.DeviceID, paused)
+			return m.client.SetDevicePaused(ctx, device.DeviceID, !device.Paused)
 		})
+}
+
+func pausedWord(paused bool) string {
+	if paused {
+		return "paused"
+	}
+	return "resumed"
 }
 
 func (m Model) scanSelected() (Model, tea.Cmd) {
 	if m.activeTab != overviewTab || m.focus != foldersFocus || m.link != linkOnline {
 		return m, nil
 	}
-	if refused, busy := m.slotTaken(); busy {
-		return refused, nil
-	}
 	folder, ok := m.selectedFolder()
 	if !ok {
 		return m, nil
 	}
-	if folder.Paused {
+	if folder.Paused && m.operation == "" {
 		m.feedback = footerNote{text: sanitize(folderName(folder)) + " is paused; resume it with p to scan", role: roleWarning}
 		return m, nil
 	}
-	m.operation = "folder scan"
-	return m, scanCmd(m.ctx, m.client, m.generation, folder.ID)
+	return m.startScan("Folder scan requested", folder.ID)
+}
+
+// startScan scans one folder, or all with an empty folderID.
+func (m Model) startScan(success, folderID string) (Model, tea.Cmd) {
+	return m.startWrite(operationMsg{name: "folder scan", success: success}, func(ctx context.Context) error {
+		return requestScan(ctx, m.client, folderID)
+	})
 }
 
 func (m *Model) moveSelection(delta int) {

@@ -66,7 +66,7 @@ func TestSecondRestartIsRefusedWhileTheFirstIsAwaited(t *testing.T) {
 	t.Parallel()
 	m := restartFromNotice(t, slotModel())
 	m = sendAll(m, operationMsg{generation: m.generation, name: "confirm restart",
-		success: "restart requested", lifecycle: "restart"})
+		success: "restart requested", kind: actionRestart})
 	if m.restart == nil {
 		t.Fatal("the first restart is not awaited")
 	}
@@ -146,7 +146,7 @@ func TestConfirmClosesOnItsOwnResult(t *testing.T) {
 	if m.confirm() == nil || !m.confirm().busy {
 		t.Fatalf("restart confirm is not working: %#v", m.task)
 	}
-	m = sendAll(m, operationMsg{generation: m.generation, name: m.operation, success: "restart requested"})
+	m = sendAll(m, operationMsg{generation: m.generation, name: m.operation, success: "restart requested", kind: actionRestart})
 	if m.confirm() != nil {
 		t.Fatal("the restart result left its confirm open")
 	}

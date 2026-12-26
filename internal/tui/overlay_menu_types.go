@@ -3,6 +3,8 @@
 
 package tui
 
+import "context"
+
 // actionKind identifies one menu command. Display labels stay free to change
 // because no behavior depends on them.
 type actionKind uint8
@@ -92,7 +94,11 @@ type confirmState struct {
 	title  string
 	detail string
 	kind   actionKind
-	target string
-	path   string // conflict copy to restore, within the target group
+	verb   string
+	write  func(context.Context) error
 	busy   bool
+
+	// The conflict copy to restore: its group and its path in there.
+	target string
+	path   string
 }

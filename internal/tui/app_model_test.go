@@ -595,7 +595,7 @@ func TestRestartRequiresNewDaemonStartEvidence(t *testing.T) {
 	model.snapshot.System.StartTime = started
 	updated, command := model.updateOperation(operationMsg{
 		generation: model.generation, name: "confirm restart", success: "requested",
-		lifecycle: "restart",
+		kind: actionRestart,
 	})
 	model = updated
 	if command == nil || model.restart == nil || model.operation == "" {

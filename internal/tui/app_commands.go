@@ -51,7 +51,7 @@ type operationMsg struct {
 	generation int64
 	name       string
 	success    string
-	lifecycle  string // restart or shutdown when the daemon itself was asked
+	kind       actionKind // of a confirmed write
 	err        error
 }
 
@@ -124,44 +124,6 @@ func reconcileAfterCmd(generation, id int64, delay time.Duration) tea.Cmd {
 	})
 }
 
-func pauseCmd(
-	ctx context.Context,
-	generation int64,
-	name string,
-	noun string,
-	paused bool,
-	apply func(context.Context) error,
-) tea.Cmd {
-	return func() tea.Msg {
-		verb := "resumed"
-		if paused {
-			verb = "paused"
-		}
-		return operationMsg{
-			generation: generation,
-			name:       name,
-			success:    noun + " " + verb,
-			err:        apply(ctx),
-		}
-	}
-}
-
-// scanCmd requests a scan of one folder, or of all with an empty folderID.
-func scanCmd(ctx context.Context, client Client, generation int64, folderID string) tea.Cmd {
-	success := "Folder scan requested"
-	if folderID == "" {
-		success = "Scan of all folders requested"
-	}
-	return func() tea.Msg {
-		return operationMsg{
-			generation: generation,
-			name:       "folder scan",
-			success:    success,
-			err:        requestScan(ctx, client, folderID),
-		}
-	}
-}
-
 // scanAnswerWait is how long a scan request may take to fail. Syncthing answers
 // db/scan only once the scan ends, so a request still open after this has been
 // accepted; folder state events report the rest.
@@ -169,6 +131,7 @@ const scanAnswerWait = 3 * time.Second
 
 // requestScan returns early errors, such as an unknown folder, and otherwise
 // leaves the request running so the scan never holds the operation slot.
+// An empty folderID scans all folders.
 func requestScan(ctx context.Context, client Client, folderID string) error {
 	done := make(chan error, 1)
 	go func() {

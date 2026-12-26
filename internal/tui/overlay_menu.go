@@ -14,16 +14,6 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-// confirmVerbs names each confirmed write in prompts and progress text.
-var confirmVerbs = map[actionKind]string{
-	actionRemoveFolder: "remove-folder",
-	actionRemoveDevice: "remove-device",
-	actionOverride:     "override",
-	actionRevert:       "revert",
-	actionRestart:      "restart",
-	actionShutdown:     "shutdown",
-}
-
 func (m Model) openContextMenu() Model {
 	switch m.activeTab {
 	case notificationsTab:
@@ -252,11 +242,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionPauseDevices, actionResumeDevices:
 		return m.pauseAllDevices(entry.kind == actionPauseDevices)
 	case actionScanAll:
-		if m.operation != "" {
-			return m, nil
-		}
-		m.operation = "folder scan"
-		return m, scanCmd(m.ctx, m.client, m.generation, "")
+		return m.startScan("Scan of all folders requested", "")
 
 	case actionRemoveFolder, actionRemoveDevice, actionOverride, actionRevert,
 		actionRestart, actionShutdown:
@@ -300,52 +286,45 @@ func (m Model) pauseAllDevices(paused bool) (Model, tea.Cmd) {
 func (m Model) askConfirmation(kind actionKind) Model {
 	folder, folderOK := m.selectedFolder()
 	device, deviceOK := m.selectedDevice()
-	switch kind {
-	case actionRemoveFolder:
-		if folderOK {
-			m.task = &confirmState{
-				title:  "Remove folder " + folderName(folder) + "?",
-				detail: "The Syncthing folder record will be removed. Files remain on disk.",
-				kind:   kind,
-				target: folder.ID,
-			}
+	confirm := &confirmState{kind: kind}
+	switch {
+	case kind == actionRemoveFolder && folderOK:
+		confirm.title = "Remove folder " + folderName(folder) + "?"
+		confirm.detail = "The Syncthing folder record will be removed. Files remain on disk."
+		confirm.verb = "remove-folder"
+		confirm.write = func(ctx context.Context) error {
+			return m.client.DeleteResource(ctx, syncthing.ResourceFolder, folder.ID)
 		}
-	case actionRemoveDevice:
-		if deviceOK {
-			m.task = &confirmState{
-				title: "Remove device " + cmp.Or(device.Name, shortID(device.DeviceID)) + "?",
-				detail: "Device " + device.DeviceID +
-					" and all of its folder-sharing memberships will be removed.",
-				kind:   kind,
-				target: device.DeviceID,
-			}
+	case kind == actionRemoveDevice && deviceOK:
+		confirm.title = "Remove device " + cmp.Or(device.Name, shortID(device.DeviceID)) + "?"
+		confirm.detail = "Device " + device.DeviceID +
+			" and all of its folder-sharing memberships will be removed."
+		confirm.verb = "remove-device"
+		confirm.write = func(ctx context.Context) error {
+			return m.client.DeleteResource(ctx, syncthing.ResourceDevice, device.DeviceID)
 		}
-	case actionOverride:
-		if folderOK {
-			m.task = &confirmState{
-				title:  "Override remote changes for " + folder.ID + "?",
-				detail: "Other devices will be overwritten to match this device; remote-only files may be deleted.",
-				kind:   kind,
-				target: folder.ID,
-			}
-		}
-	case actionRevert:
-		if folderOK {
-			m.task = &confirmState{
-				title:  "Revert local changes for " + folder.ID + "?",
-				detail: "Local content will be overwritten to match peers; local-only files may be deleted.",
-				kind:   kind,
-				target: folder.ID,
-			}
-		}
-	case actionRestart, actionShutdown:
-		verb := confirmVerbs[kind]
-		m.task = &confirmState{
-			title:  strings.ToUpper(verb[:1]) + verb[1:] + " Syncthing?",
-			detail: "The selected daemon will " + verb + ".",
-			kind:   kind,
-		}
+	case kind == actionOverride && folderOK:
+		confirm.title = "Override remote changes for " + folder.ID + "?"
+		confirm.detail = "Other devices will be overwritten to match this device; remote-only files may be deleted."
+		confirm.verb = "override"
+		confirm.write = func(ctx context.Context) error { return m.client.Override(ctx, folder.ID) }
+	case kind == actionRevert && folderOK:
+		confirm.title = "Revert local changes for " + folder.ID + "?"
+		confirm.detail = "Local content will be overwritten to match peers; local-only files may be deleted."
+		confirm.verb = "revert"
+		confirm.write = func(ctx context.Context) error { return m.client.Revert(ctx, folder.ID) }
+	case kind == actionRestart:
+		confirm.title = "Restart Syncthing?"
+		confirm.detail = "The selected daemon will restart."
+		confirm.verb, confirm.write = "restart", m.client.Restart
+	case kind == actionShutdown:
+		confirm.title = "Shutdown Syncthing?"
+		confirm.detail = "The selected daemon will shutdown."
+		confirm.verb, confirm.write = "shutdown", m.client.Shutdown
+	default:
+		return m
 	}
+	m.task = confirm
 	return m
 }
 
@@ -359,22 +338,21 @@ func (m Model) slotTaken() (Model, bool) {
 	return m, true
 }
 
-func (m Model) startOperation(
-	name string,
-	action func(context.Context) error,
-) (Model, tea.Cmd) {
+// startWrite runs write as the one tracked write; result is what it reports.
+func (m Model) startWrite(result operationMsg, write func(context.Context) error) (Model, tea.Cmd) {
 	if refused, busy := m.slotTaken(); busy {
 		return refused, nil
 	}
-	m.operation = name
+	m.operation = result.name
 	return m, func() tea.Msg {
-		return operationMsg{
-			generation: m.generation,
-			name:       name,
-			success:    name + " complete",
-			err:        action(m.ctx),
-		}
+		result.generation = m.generation
+		result.err = write(m.ctx)
+		return result
 	}
+}
+
+func (m Model) startOperation(name string, write func(context.Context) error) (Model, tea.Cmd) {
+	return m.startWrite(operationMsg{name: name, success: name + " complete"}, write)
 }
 
 type bulkMsg struct {
@@ -449,48 +427,23 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.task = nil
 			return m.restoreConflictAction(confirm.target, confirm.path)
 		}
-		if refused, busy := m.slotTaken(); busy {
-			refused.task = nil
-			return refused, nil
+		started, command := m.startWrite(operationMsg{
+			name:    "confirm " + confirm.verb,
+			success: strings.ReplaceAll(confirm.verb, "-", " ") + " requested",
+			kind:    confirm.kind,
+		}, func(ctx context.Context) error {
+			ctx, cancel := context.WithTimeout(ctx, longOperation)
+			defer cancel()
+			return confirm.write(ctx)
+		})
+		if command == nil {
+			started.task = nil // refused
+			return started, nil
 		}
 		confirm.busy = true
-		m.operation = "confirm " + confirmVerbs[confirm.kind]
-		return m, m.confirmedActionCmd(*confirm)
+		return started, command
 	}
 	return m, nil
-}
-
-func (m Model) confirmedActionCmd(confirm confirmState) tea.Cmd {
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, longOperation)
-		defer cancel()
-		var err error
-		lifecycle := ""
-		switch confirm.kind {
-		case actionRemoveFolder:
-			err = m.client.DeleteResource(ctx, syncthing.ResourceFolder, confirm.target)
-		case actionRemoveDevice:
-			err = m.client.DeleteResource(ctx, syncthing.ResourceDevice, confirm.target)
-		case actionOverride:
-			err = m.client.Override(ctx, confirm.target)
-		case actionRevert:
-			err = m.client.Revert(ctx, confirm.target)
-		case actionRestart:
-			lifecycle = "restart"
-			err = m.client.Restart(ctx)
-		case actionShutdown:
-			lifecycle = "shutdown"
-			err = m.client.Shutdown(ctx)
-		}
-		verb := confirmVerbs[confirm.kind]
-		return operationMsg{
-			generation: m.generation,
-			name:       "confirm " + verb,
-			success:    strings.ReplaceAll(verb, "-", " ") + " requested",
-			lifecycle:  lifecycle,
-			err:        err,
-		}
-	}
 }
 
 func wrapIndex(index, length int) int {

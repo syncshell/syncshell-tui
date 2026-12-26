@@ -174,13 +174,13 @@ func TestDestructiveActionsAskFirst(t *testing.T) {
 		model.deviceID = "REMOTE"
 		asked, command := model.dispatchAction(actionEntry{kind: kind})
 		if command != nil {
-			t.Errorf("%s was sent without a question", confirmVerbs[kind])
+			t.Errorf("action %d was sent without a question", kind)
 		}
 		if confirm := asked.confirm(); confirm == nil || confirm.kind != kind || confirm.busy {
-			t.Errorf("%s does not ask: %+v", confirmVerbs[kind], confirm)
+			t.Errorf("action %d does not ask: %+v", kind, confirm)
 		}
 		if refused := sendAll(asked, keyPress('n')); refused.task != nil || refused.operation != "" {
-			t.Errorf("%s goes on after n", confirmVerbs[kind])
+			t.Errorf("action %d goes on after n", kind)
 		}
 	}
 }
