@@ -132,3 +132,26 @@ func TestClicksDoNotEditAFormWhileItSaves(t *testing.T) {
 		t.Fatal("a click changed the form while it was saving")
 	}
 }
+
+// A narrow terminal shows either the list or the details. A click on the
+// details selected an item in the list behind them.
+func TestClickOnNarrowDetailsStaysInTheDetails(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.width, m.height = 80, 24
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}, {ID: "music"}, {ID: "photos"}}
+	click := func(y int) tea.Msg { return tea.MouseClickMsg{X: 10, Y: y, Button: tea.MouseLeft} }
+	if m = sendAll(m, click(7)); m.folderID != "music" || m.region != focusMaster {
+		t.Fatalf("a click in the list: folder %q, region %d", m.folderID, m.region)
+	}
+	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	open := m.sectionOpen("folder:music", 0)
+	if m = sendAll(m, click(5)); m.sectionOpen("folder:music", 0) == open {
+		t.Error("a click on a heading does not open or close its section")
+	}
+	for y := 4; y < 22; y++ {
+		if clicked := sendAll(m, click(y)); clicked.folderID != "music" || clicked.focus != foldersFocus || clicked.region != focusDetail {
+			t.Fatalf("a click on row %d of the details: folder %q, list %d, region %d", y, clicked.folderID, clicked.focus, clicked.region)
+		}
+	}
+}

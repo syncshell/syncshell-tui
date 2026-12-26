@@ -29,19 +29,19 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	}
 	layout := m.screenLayout(true)
 	bodyY := message.Y - 4
-	masterWidth := layout.width
+	onDetail := m.region == focusDetail // the only pane in a narrow terminal
 	if layout.mode == layoutWide {
-		masterWidth = layout.masterWidth
-		if message.X > layout.masterWidth {
-			m.region = focusDetail
-			if section, ok := m.detailSectionAt(bodyY, layout.detailWidth); ok {
-				m.detailSection = section
-				m.toggleSection()
-			}
-			return m, nil
-		}
+		onDetail = message.X > layout.masterWidth
 	}
-	if message.X >= masterWidth {
+	if onDetail {
+		m.region = focusDetail
+		if section, ok := m.detailSectionAt(bodyY, layout.detailWidth); ok {
+			m.detailSection = section
+			m.toggleSection()
+		}
+		return m, nil
+	}
+	if message.X >= layout.masterWidth {
 		return m, nil
 	}
 	if bodyY == 0 {
@@ -50,10 +50,10 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	if bodyY == 1 {
 		return m, nil
 	}
-	rows := m.folderMasterRows(masterWidth)
+	rows := m.folderMasterRows(layout.masterWidth)
 	selected := m.folderID
 	if m.focus == devicesFocus {
-		rows = m.deviceMasterRows(masterWidth)
+		rows = m.deviceMasterRows(layout.masterWidth)
 		selected = m.deviceID
 	}
 	rows = visibleMasterRows(rows, selected, max(1, layout.bodyHeight-2))

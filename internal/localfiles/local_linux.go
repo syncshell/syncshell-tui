@@ -20,8 +20,9 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/syncshell/syncshell-tui/internal/conflicts"
 	"golang.org/x/sys/unix"
+
+	"github.com/syncshell/syncshell-tui/internal/conflicts"
 )
 
 // Verify proves that the selected API belongs to a same-user local daemon.
