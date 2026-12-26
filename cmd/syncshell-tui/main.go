@@ -133,6 +133,8 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 	programOptions := []tea.ProgramOption{
 		tea.WithInput(input),
 		tea.WithOutput(output),
+		// The first screen waits for a frame of this clock.
+		tea.WithFPS(120),
 	}
 	if colorPolicy.force {
 		programOptions = append(programOptions,
