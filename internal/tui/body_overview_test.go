@@ -410,3 +410,18 @@ func TestStateDotHasTheColorOfTheState(t *testing.T) {
 		t.Error("an amount of files looks like a healthy state")
 	}
 }
+
+// A long path cut the end of "Folder Path".
+func TestLongValuesKeepTheirLabel(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	for value, want := range map[string]string{
+		"/home/someone/with/a/long/way/to/Photos": "…ong/way/to/Photos ", "a rather long value without an end": "a rather long val… ", "short": "short ",
+		"cannot open: /home/someone/with/a/way": "cannot open: /ho… ",
+	} {
+		row := ansi.Strip(m.fieldRow("i", "Folder Path", value, 36))
+		if !strings.HasPrefix(row, "   i Folder Path ") || !strings.HasSuffix(row, want) || ansi.StringWidth(row) != 36 {
+			t.Errorf("%q", row)
+		}
+	}
+}

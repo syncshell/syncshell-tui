@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -157,12 +159,24 @@ func (m Model) sectionTitle(title string, open, selected bool) string {
 }
 
 func (m Model) fieldRow(icon, label, value string, width int) string {
-	left := "   " + icon + " " + m.styles.info.Render(label)
-	return edgeCell(left, value+" ", width)
+	return m.fieldCell("   "+icon+" "+m.styles.info.Render(label), value, width)
 }
 
 func (m Model) topLevelFieldRow(icon, label, value string, width int) string {
-	left := " " + icon + " " + m.styles.info.Render(label)
+	return m.fieldCell(" "+icon+" "+m.styles.info.Render(label), value, width)
+}
+
+// fieldCell cuts a value that is too long, not the label that says what it is.
+// Of a path the end says the most.
+func (m Model) fieldCell(left, value string, width int) string {
+	room := max(8, width-ansi.StringWidth(left)-2)
+	if over := ansi.StringWidth(value) - room; over > 0 {
+		if strings.ContainsAny(value, `/\`) && !strings.Contains(value, " · ") && !strings.Contains(value, ": ") {
+			value = "…" + ansi.TruncateLeft(value, over+1, "")
+		} else {
+			value = truncate(value, room)
+		}
+	}
 	return edgeCell(left, value+" ", width)
 }
 

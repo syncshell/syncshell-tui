@@ -69,6 +69,8 @@ to start it.
 - press `Tab` to switch between **Files**, **Folders** and **Devices**
 - press `j` / `k` to select and `l` / `h` to go to the details and back; in the
   file tree they unfold and fold
+- press `Enter` on a heading of the details to fold it; that is kept in
+  `~/.local/state/syncshell-tui` for the next start
 - press `Ctrl-Enter` or `o` on a folder to see its files, and on a file to open
   it in its program
 - press `a` for everything the selected folder or device can do: edit, share,
@@ -216,6 +218,8 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
+| 0.1.3   | next       | tab for the views, a footer in two rows            |
+|         |            | panes that can be resized, unfolded details        |
 | 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
 |         |            | say in the corner how syncing stands               |
 |         |            | use Nerd Font icons where they are available       |
