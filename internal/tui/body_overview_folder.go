@@ -5,6 +5,7 @@ package tui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -166,6 +167,23 @@ func (m Model) topLevelFieldRow(icon, label, value string, width int) string {
 
 func stateCounts(files int, bytes int64) string {
 	return formatCount(files) + " files · " + formatBytes(bytes)
+}
+
+// shortCount rounds to four characters at most. It changes to the next unit a
+// little early: 0.9M is easier to grasp than 912k.
+func shortCount(value int) string {
+	if value < 1000 {
+		return strconv.Itoa(value)
+	}
+	amount, unit := float64(value)/1000, 0
+	for ; amount >= 900 && unit < 2; unit++ {
+		amount /= 1000
+	}
+	digits := 0
+	if amount < 9.95 {
+		digits = 1
+	}
+	return strings.TrimSuffix(strconv.FormatFloat(amount, 'f', digits, 64), ".0") + "kMB"[unit:unit+1]
 }
 
 func formatCount(value int) string {

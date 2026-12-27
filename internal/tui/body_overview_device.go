@@ -46,12 +46,17 @@ func (m Model) deviceSections(device syncthing.Device, width int) [sectionCount]
 	}
 }
 
-func (m Model) localActivityRows(width int) []string {
-	files, bytes := 0, int64(0)
+// localTotal is what this computer has of all folders.
+func (m Model) localTotal() (files int, bytes int64) {
 	for _, status := range m.snapshot.FolderStatus {
 		files += status.LocalFiles
 		bytes += status.LocalBytes
 	}
+	return files, bytes
+}
+
+func (m Model) localActivityRows(width int) []string {
+	files, bytes := m.localTotal()
 	total := loadingStatus.label
 	if m.snapshot.FolderStatus != nil {
 		total = stateCounts(files, bytes)

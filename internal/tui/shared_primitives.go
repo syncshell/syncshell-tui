@@ -82,6 +82,9 @@ func (m Model) selectedRow(row string, width int) string {
 		m.styles.selected.Render(fitCell(strings.TrimLeft(ansi.Strip(row), " "), width-3))
 }
 
+// viewGap keeps the views apart, now that each has a number.
+const viewGap = "   "
+
 func segmented(
 	styles styleSet,
 	label string,
@@ -97,7 +100,10 @@ func segmented(
 			)
 		}
 	}
-	return styles.accent.Render(label) + strings.Join(parts, " ")
+	if name, _, found := strings.Cut(label, ":"); found {
+		label = styles.accent.Underline(true).Render(name) + styles.accent.Render(": ")
+	}
+	return label + strings.Join(parts, viewGap)
 }
 
 // bracketed marks the option that has the keys.

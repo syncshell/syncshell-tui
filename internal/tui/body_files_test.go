@@ -337,3 +337,17 @@ func TestDetailsSayWhereAFileIs(t *testing.T) {
 		}
 	}
 }
+
+// The sign compares the versions, not only their sizes.
+func TestSignStandsBetweenTheVersions(t *testing.T) {
+	t.Parallel()
+	m, _ := filesModel()
+	for width := 44; width <= 120; width++ {
+		for _, line := range m.versionLines(width) {
+			line = ansi.Strip(line)
+			if strings.ContainsAny(line, "=≠") != strings.Contains(line, "All devices") || ansi.StringWidth(line) > width {
+				t.Fatalf("%d columns: %q", width, line)
+			}
+		}
+	}
+}

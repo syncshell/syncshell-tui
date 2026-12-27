@@ -113,7 +113,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 			m.keepSelections()
 			return m, nil
 		}
-		column += width + 1
+		column += width + len(viewGap)
 	}
 	return m, nil
 }

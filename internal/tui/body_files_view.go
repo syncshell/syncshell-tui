@@ -224,10 +224,13 @@ func (m Model) versionLines(width int) []string {
 	}
 	const label = 9
 	column := max(12, min(24, (width-label-5)/2))
-	line := func(name, left, middle, right string, style lipgloss.Style) string {
+	line := func(name, left, right string, style lipgloss.Style) string {
 		return " " + m.styles.info.Render(fitCell(name, label)) + style.Render(fitCell(left, column)) +
-			m.entryStyle(signRole).Render(middle) + "  " + style.Render(fitCell(right, column))
+			"   " + style.Render(fitCell(right, column))
 	}
+	// The sign is about the versions as a whole, so it stands between the two.
+	here := truncate("This computer", column)
+	gap := column + 2 - ansi.StringWidth(here)
 	size := func(one fileVersion) string {
 		if !one.there {
 			return "Not there"
@@ -235,11 +238,12 @@ func (m Model) versionLines(width int) []string {
 		return one.size
 	}
 	lines := []string{
-		line("", "Local", " ", "Global", m.styles.strong(m.styles.text)),
-		line("", "This computer", " ", "All devices", m.styles.muted),
-		line("Size", size(local), sign, size(global), m.styles.text),
-		line("Changed", local.when, " ", global.when, m.styles.text),
-		line("By", local.by, " ", global.by, m.styles.text),
+		line("", "Local", "Global", m.styles.strong(m.styles.text)),
+		" " + strings.Repeat(" ", label) + m.styles.muted.Render(here) + strings.Repeat(" ", gap/2) +
+			m.styles.strong(m.entryStyle(signRole)).Render(sign) + strings.Repeat(" ", gap-gap/2) + m.styles.muted.Render("All devices"),
+		line("Size", size(local), size(global), m.styles.text),
+		line("Changed", local.when, global.when, m.styles.text),
+		line("By", local.by, global.by, m.styles.text),
 		"", " " + m.styles.strong(m.styles.text).Render("Can be fetched from"),
 	}
 	var from []string

@@ -27,9 +27,10 @@ const (
 var overviewViews = []string{"Files", "Folders", "Devices"}
 
 // viewsWidth is what the row of the views needs with everything in it. A filter
-// does not count, or the list would grow and shrink with every letter.
+// does not count, and the files take their longest number, or the list would
+// grow and shrink all the time.
 func (m Model) viewsWidth() int {
-	counts := []string{"", strconv.Itoa(len(m.snapshot.Config.Folders)), strconv.Itoa(len(m.snapshot.Config.Devices))}
+	counts := []string{"999k", strconv.Itoa(len(m.snapshot.Config.Folders)), strconv.Itoa(len(m.snapshot.Config.Devices))}
 	return ansi.StringWidth(segmented(m.styles, "View: ", overviewViews, counts, foldersFocus)) + 2
 }
 
@@ -132,10 +133,19 @@ func filteredCount(visible, total int, filtered bool) string {
 	return fmt.Sprintf("%d", total)
 }
 
+// fileCount is how many files are on this computer, empty until it is known.
+func (m Model) fileCount() string {
+	if m.snapshot.FolderStatus == nil {
+		return ""
+	}
+	files, _ := m.localTotal()
+	return shortCount(files)
+}
+
 func (m Model) overviewCountLabels() []string {
 	filtered := m.overviewFilter.Value() != ""
 	return []string{
-		"", // nobody has counted the files that are not unfolded
+		m.fileCount(),
 		filteredCount(len(m.filteredFolders()), len(m.snapshot.Config.Folders), filtered),
 		filteredCount(len(m.filteredDevices()), len(m.snapshot.Config.Devices), filtered),
 	}

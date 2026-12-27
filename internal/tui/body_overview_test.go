@@ -5,6 +5,7 @@ package tui
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -154,7 +155,7 @@ func TestDeviceStatesStandInLine(t *testing.T) {
 	m.keepSelections()
 	m.snapshot.Config.Devices[0].Name = "syncshell-server"
 	m.overviewFilter.SetValue("")
-	if shown := screen(m); !strings.Contains(shown, "syncshell-server  DISCONNECTED ") || !strings.Contains(shown, "Chronos (Windows)") {
+	if shown := screen(m); !regexp.MustCompile(`syncshell-server +DISCONNECTED  `).MatchString(shown) || !strings.Contains(shown, "Chronos (Windows)") {
 		t.Errorf("a name was cut although there is room:\n%s", shown)
 	}
 }
@@ -296,5 +297,17 @@ func TestAFailedWatcherIsNotShownAsEnabled(t *testing.T) {
 				t.Errorf("does not say %q:\n%s", test.want, view)
 			}
 		})
+	}
+}
+
+func TestShortCountTakesFourCharacters(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[int]string{
+		0: "0", 999: "999", 1000: "1k", 1234: "1.2k", 9949: "9.9k", 9960: "10k", 12345: "12k", 811234: "811k",
+		899499: "899k", 912000: "0.9M", 1_000_000: "1M", 1_250_000: "1.2M", 34_000_000: "34M", 950_000_000: "0.9B", 2_100_000_000: "2.1B",
+	} {
+		if got := shortCount(value); got != want {
+			t.Errorf("%d: %s, want %s", value, got, want)
+		}
 	}
 }

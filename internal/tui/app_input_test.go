@@ -166,6 +166,7 @@ func TestEveryViewShowsAtEveryWidth(t *testing.T) {
 	m := slotModel()
 	m.snapshot.Config.Folders = make([]syncthing.Folder, 91)
 	m.snapshot.Config.Devices = make([]syncthing.Device, 107)
+	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {LocalFiles: 811_234}}
 	row := func() string {
 		line, _, _ := strings.Cut(ansi.Strip(m.overviewMasterView(m.screenLayout(true).masterWidth, 20)), "\n")
 		return line
@@ -174,7 +175,7 @@ func TestEveryViewShowsAtEveryWidth(t *testing.T) {
 		for m.focus = filesFocus; m.focus <= devicesFocus; m.focus++ {
 			for _, m.region = range []focusRegion{focusMaster, focusDetail} {
 				row := row()
-				if !strings.Contains(row, "View: ") || !strings.Contains(row, "(91)") || !strings.Contains(row, "(107)") {
+				if !strings.Contains(row, "View: ") || !strings.Contains(row, "(811k)") || !strings.Contains(row, "(91)") || !strings.Contains(row, "(107)") {
 					t.Fatalf("%d columns: %q", m.width, row)
 				}
 				for view, name := range overviewViews {

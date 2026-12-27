@@ -81,7 +81,7 @@ func TestShellRendersInitialAndConnectedStates(t *testing.T) {
 	connected := model.View().Content
 	plain := ansi.Strip(connected)
 	if !strings.Contains(plain, "OVERVIEW") ||
-		!strings.Contains(plain, "[Files] Folders (1) Devices (0)") ||
+		!strings.Contains(plain, "[Files]   Folders (1)   Devices (0)") ||
 		!strings.Contains(plain, "Documents") || strings.Contains(plain, "0 B") {
 		t.Fatalf("connected frame:\n%s", connected)
 	}

@@ -49,7 +49,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	model.keepSelections()
 
 	updated, _ := model.updateMouseClick(tea.MouseClickMsg{
-		X: 29, Y: 4, Button: tea.MouseLeft,
+		X: 34, Y: 4, Button: tea.MouseLeft,
 	})
 	model = updated
 	if model.focus != devicesFocus || model.region != focusMaster {
@@ -170,7 +170,7 @@ func TestKeysMoveInTheListAfterAClick(t *testing.T) {
 	if tab := sendAll(m, click(14, 2), click(2, 2), keyPress('j')); tab.activeTab != overviewTab || tab.folderID != "music" {
 		t.Errorf("after a click on a tab: tab %d, folder %q", tab.activeTab, tab.folderID)
 	}
-	if devices := sendAll(m, click(29, 4), keyPress('j')); devices.focus != devicesFocus || devices.deviceID != "REMOTE" {
+	if devices := sendAll(m, click(34, 4), keyPress('j')); devices.focus != devicesFocus || devices.deviceID != "REMOTE" {
 		t.Errorf("after a click on Devices: list %d, device %q", devices.focus, devices.deviceID)
 	}
 }
