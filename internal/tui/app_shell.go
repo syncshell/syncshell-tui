@@ -16,6 +16,8 @@ import (
 type drawnScreen struct {
 	view    tea.View
 	current bool
+	headed  bool   // the view starts with the header
+	below   string // what is under the header, or empty once that has changed
 }
 
 // View renders the current terminal state.
@@ -23,16 +25,24 @@ func (m Model) View() tea.View {
 	if m.unchanged && m.screen.current {
 		return m.screen.view
 	}
-	hasTabs := m.task == nil
-	layout := m.screenLayout(hasTabs)
-	content := m.renderScreen(layout, hasTabs)
-	content = m.styles.render(content)
+	content := ""
+	if m.headerOnly && m.screen.below != "" {
+		content = strings.TrimSuffix(m.styles.render(m.headerView(m.width)), "\x1b[m") + m.screen.below
+	} else {
+		hasTabs := m.task == nil
+		m.screen.headed = false
+		content = m.styles.render(m.renderScreen(m.screenLayout(hasTabs), hasTabs))
+	}
+	below := ""
+	if parts := strings.SplitAfterN(content, "\n", m.bannerShift()+2); m.screen.headed && len(parts) == m.bannerShift()+2 {
+		below = "\n" + parts[len(parts)-1]
+	}
 	view := tea.NewView(content)
 	view.AltScreen = true
 	view.WindowTitle = "Syncshell"
 	view.ReportFocus = true // to ask for the terminal's colors again
 	view.MouseMode = tea.MouseModeCellMotion
-	*m.screen = drawnScreen{view: view, current: true}
+	*m.screen = drawnScreen{view: view, current: true, headed: m.screen.headed, below: below}
 	return view
 }
 
@@ -60,6 +70,7 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 	if m.task == nil {
 		body = m.drawIntro(body, layout.width)
 	}
+	m.screen.headed = true
 	rows := []string{m.headerView(layout.width), divider(m.styles, layout.width)}
 	if hasTabs {
 		rows = append(rows, m.tabsView(layout.width), divider(m.styles, layout.width))

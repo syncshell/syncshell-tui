@@ -199,7 +199,7 @@ computer, the tree shows what it knows of the files, and cannot open them.
 | `-theme NAME`                      | `auto`, `dark`, `light`, or a theme like `nord` |
 | `-icons NAME`                      | `auto`, `nerd`, `unicode` or `ascii`            |
 | `-color MODE`                      | `auto`, `always` or `never`                     |
-| `-intro=false`                     | start without the logo                          |
+| `-intro=false`                     | start without the logo, and let it never move   |
 
 By default the TUI uses the colors of your terminal and follows them when they
 change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it

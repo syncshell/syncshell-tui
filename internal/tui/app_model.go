@@ -67,7 +67,10 @@ type Model struct {
 	ratesFrom        syncthing.Connections // what the next rates are counted from
 	ratesKnown       bool
 	ratesAsked       bool
-	progressDue      bool // read all of it, not only what is missing
+	pulse            int   // the step of the light in the logo, 0 at rest
+	pulseID          int64 // of the lap that runs
+	still            bool  // no logo moves
+	progressDue      bool  // read all of it, not only what is missing
 	progressAsked    map[string]bool
 	progressWaits    map[string]bool // devices that nothing is known of yet
 	progressID       int64
@@ -78,7 +81,9 @@ type Model struct {
 	// the one it has. At the start that saves two of three redraws, most of
 	// them for the terminal's answers about its colors.
 	unchanged bool
-	screen    *drawnScreen
+	// headerOnly: the last message changed nothing below the header.
+	headerOnly bool
+	screen     *drawnScreen
 
 	updatedAt time.Time
 	loading   bool
@@ -148,7 +153,7 @@ type Options struct {
 	Themes                *ThemeCatalog
 	PreferredColorProfile colorprofile.Profile
 	ColorLocked           bool
-	Intro                 bool                       // show the logo after the start
+	Intro                 bool                       // the logo moves: after the start and during a transfer
 	FindFont              func(context.Context) bool // looks for Nerd Font icons, or nil
 	Memory                string                     // the file for what is remembered, or none
 }
@@ -188,6 +193,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 	if options.Intro {
 		m.intro = &introState{}
 	}
+	m.still = !options.Intro
 	if m.findFont != nil && m.memory.NerdFont {
 		m.icons = newIconSet(IconNerd)
 	}
@@ -218,15 +224,18 @@ func (m Model) Init() tea.Cmd {
 
 // Update applies terminal input and asynchronous operation results.
 func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
-	m.unchanged = false
+	m.unchanged, m.headerOnly = false, false
 	updated, command := m.update(message)
 	updated, follow := updated.followFiles()
 	if follow != nil {
-		updated.unchanged = false
+		updated.unchanged, updated.headerOnly = false, false
 		command = tea.Batch(command, follow)
 	}
 	if !updated.unchanged {
 		updated.screen.current = false
+		if !updated.headerOnly {
+			updated.screen.below = ""
+		}
 	}
 	if updated.spinning() && !updated.ticking {
 		updated.ticking = true
@@ -355,6 +364,8 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateIgnored(msg)
 	case progressMsg:
 		return m.updateProgress(msg)
+	case pulseMsg:
+		return m.updatePulse(msg)
 	case ratesDueMsg:
 		return m.updateRatesDue(msg)
 	case ratesMsg:

@@ -41,7 +41,7 @@ func (m Model) bannerView(width int) string {
 	if extra := m.syncStateExtra(); extra != "" {
 		right[0] += "  " + extra
 	}
-	logo := func(row int) string { return " " + m.styles.accent.Render(bannerLogo[row]) }
+	logo := func(row int) string { return " " + m.logoText(bannerLogo[row]) }
 	room := width - ansi.StringWidth(logo(1)+right[1]) - 8
 	device := m.styles.muted.Render("  @") + m.deviceTitle(room)
 	return edgeCell(logo(0), right[0]+" ", width) + "\n" + edgeCell(logo(1)+device, right[1]+" ", width)
