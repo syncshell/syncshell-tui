@@ -19,7 +19,8 @@ const expectTimeout = 60 * time.Second
 // screen proves nothing.
 //
 //	expect a|b PATH FIELD JSON     the answer to GET PATH has JSON at FIELD,
-//	                               such as queued.0.name; "." is all of it
+//	                               such as queued.0.name or devices.{b}.name;
+//	                               "." is all of it
 //	expect_file a|b NAME TEXT      the file in that instance's folder has TEXT
 //	expect_no_file a|b NAME        it is gone
 //	expect_restart                 A was started again since the last time
@@ -108,7 +109,11 @@ func at(value any, path string) any {
 			value = parent[key]
 		case []any:
 			index, err := strconv.Atoi(key)
-			if err != nil || index >= len(parent) {
+			if err != nil { // a device ID
+				value = byKey(parent, "deviceID")[key]
+				continue
+			}
+			if index >= len(parent) {
 				return nil
 			}
 			value = parent[index]

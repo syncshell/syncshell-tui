@@ -1,0 +1,63 @@
+# Phase XV: what the forms assume about Syncthing: changes made elsewhere while
+# a form is open, ignore patterns of a new folder, kept passwords, typed IDs.
+id = 15
+title = "forms: changed elsewhere, ignore patterns first, passwords, typed device ID"
+folder = "alpha"
+size = [120, 40]
+
+[[stage]]
+name = "password-prepare"
+steps = ["wait_text alpha 20", 'world folder devices [{"deviceID":"{a}"},{"deviceID":"{b}","encryptionPassword":"secret"}]',
+  "world expect a /rest/config/folders/alpha devices.{b}.encryptionPassword \"secret\"", "pause 3"]
+
+# The form shows the password only as a mask; saving must not write the mask.
+[[stage]]
+name = "password-kept"
+steps = ["key a", "select Edit folder", "key enter", "wait_text Folder Label", "select Folder Label", "key enter", "key ctrl+u", "type renamed", "key enter",
+  "key ctrl+s", "wait_text Configuration saved"]
+wire = ["PUT /rest/config/folders/alpha"]
+changes = ["~folder alpha label=renamed"]
+
+[[stage]]
+name = "changed-elsewhere"
+steps = ["key a", "select Edit folder", "key enter", "wait_text Folder Label", "world folder label \"newer\"", "select Folder Label", "key enter", "key ctrl+u",
+  "type older", "key enter", "key ctrl+s", "wait_text not the one this form started from", "shot changed-elsewhere", "key esc", "key y", "wait_text ▣ newer"]
+wire = []
+changes = ["~folder alpha label=newer"]
+
+[[stage]]
+name = "added-meanwhile"
+steps = ["key ctrl+p", "select Add folder", "key enter", "wait_text Folder Label", "select Folder ID", "key enter", "key ctrl+u", "type beta", "key enter",
+  "select Folder Path", "key enter", "key ctrl+u", "type {root}/fx/a/mine", "key enter", "world local_folder beta", "key ctrl+s", "wait_text (?i)already", "shot added-meanwhile",
+  "key esc", "key y", "world expect a /rest/config/folders/beta path \"{root}/fx/a/beta\""]
+wire = []
+changes = ["+folder beta"]
+
+# secret.tmp lies there before the folder is added, and is never scanned.
+[[stage]]
+name = "ignored-from-the-start"
+steps = ["world put a ../gamma/secret.tmp", "world put a ../gamma/open.txt", "key ctrl+p", "select Add folder", "key enter", "wait_text Folder Label",
+  "select Folder ID", "key enter", "key ctrl+u", "type gamma", "key enter", "select Folder Path", "key enter", "key ctrl+u", "type {root}/fx/a/gamma", "key enter",
+  "key l", "key l", "key l", "wait_text patterns", "select Ignore Patterns", "key enter", "type *.tmp", "key esc", "wait_text 1 patterns", "shot ignore-first",
+  "key ctrl+s", "wait_text Configuration saved", "world expect a /rest/config/folders/gamma paused false",
+  "world expect a /rest/db/status?folder=gamma localFiles 1", "world expect a /rest/db/browse?folder=gamma 0.name \"open.txt\""]
+wire = ["POST /rest/config/folders", "POST /rest/db/ignores", "PATCH /rest/config/folders/gamma"]
+changes = ["+folder gamma"]
+
+[[stage]]
+name = "share-in-device-form"
+steps = ["key l", "select \\S+ b ", "key a", "select Edit device", "key enter", "wait_text Device Name", "key l", "wait_text beta", "select .*beta", "key enter",
+  "shot device-sharing", "key ctrl+s", "wait_text Configuration saved"]
+wire = ["PUT /rest/config/folders/beta", "PUT /rest/config/devices/{b}"]
+changes = ["~folder beta devices"]
+
+[[stage]]
+name = "device-gone"
+steps = ["world forget_b", "wait_text Devices\\] \\(1\\) 20"]
+
+[[stage]]
+name = "typed-device-id"
+steps = ["key ctrl+p", "select Add remote device", "key enter", "wait_text Add device", "select Device ID", "key enter", "type {b typed}", "key enter",
+  "key ctrl+s", "wait_text Configuration saved"]
+wire = ["POST /rest/config/devices"]
+changes = ["+device {b}"]

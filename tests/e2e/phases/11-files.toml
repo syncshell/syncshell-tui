@@ -15,9 +15,9 @@ steps = ["wait_text alpha 20", "world option limitBandwidthInLan true", "world o
 
 [[stage]]
 name = "fetch-first"
-steps = ["key a", "select Needed items", "key enter", "wait_text Page 1 \\|", "key l", "wait_text Page 2 \\|", "key l", "wait_text Page 3 \\|",
-  "key l", "wait_text Page 4 \\|", "key l", "wait_text Page 5 \\|", "key l", "wait_text Page 6 \\|", "key l", "wait_text Page 7 \\|",
-  "key l", "wait_text Page 8 \\|", "key l", "wait_text Page 9 \\|", "select part-00215.bin +queued", "shot before-first", "key p",
+steps = ["key a", "select Needed items", "key enter", "wait_text (?s)Page 1 \\|.*KiB", "key l", "wait_text (?s)Page 2 \\|.*KiB", "key l", "wait_text (?s)Page 3 \\|.*KiB",
+  "key l", "wait_text (?s)Page 4 \\|.*KiB", "key l", "wait_text (?s)Page 5 \\|.*KiB", "key l", "wait_text (?s)Page 6 \\|.*KiB", "key l", "wait_text (?s)Page 7 \\|.*KiB",
+  "key l", "wait_text (?s)Page 8 \\|.*KiB", "key l", "wait_text (?s)Page 9 \\|.*KiB", "select part-00215.bin +queued", "shot before-first", "key p",
   "world expect a /rest/db/need?folder=alpha queued.0.name \"part-00215.bin\"", "shot fetch-first", "key esc"]
 wire = ["POST /rest/db/prio"]
 changes = []

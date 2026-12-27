@@ -270,7 +270,7 @@ func configChanges(before, after map[string]any) []string {
 	var out []string
 	for _, kind := range []struct{ section, key, name string }{
 		{"folders", "id", "folder"}, {"devices", "deviceID", "device"}} {
-		old, cur := index(before[kind.section], kind.key), index(after[kind.section], kind.key)
+		old, cur := byKey(before[kind.section], kind.key), byKey(after[kind.section], kind.key)
 		for id, value := range cur {
 			if prev, ok := old[id]; !ok {
 				out = append(out, "+"+kind.name+" "+id)
@@ -313,7 +313,7 @@ func changedFields(before, after any) string {
 	return out.String()
 }
 
-func index(list any, key string) map[string]any {
+func byKey(list any, key string) map[string]any {
 	out := map[string]any{}
 	items, _ := list.([]any)
 	for _, item := range items {

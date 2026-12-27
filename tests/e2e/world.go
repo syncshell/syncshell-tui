@@ -461,7 +461,8 @@ func (w *world) do(folder, action string) error {
 }
 
 // ids fills placeholders in steps and expectations: {a} and {b} are the
-// instances' device IDs, {root} the world directory.
+// instances' device IDs, {b typed} how somebody might type b's, {root} the
+// world directory.
 func (w *world) ids() *strings.Replacer {
-	return strings.NewReplacer("{a}", w.a.deviceID, "{b}", w.b.deviceID, "{root}", w.root)
+	return strings.NewReplacer("{b typed}", strings.ToLower(strings.ReplaceAll(w.b.deviceID, "-", " ")), "{a}", w.a.deviceID, "{b}", w.b.deviceID, "{root}", w.root)
 }
