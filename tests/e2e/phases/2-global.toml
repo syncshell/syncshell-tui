@@ -33,14 +33,14 @@ changes = ["~device {b} paused=false"]
 # Syncthing cannot pause itself: on this device, p stands for all folders.
 [[stage]]
 name = "pause-this-device"
-steps = ["key k", "wait_text ▸ \\S+ a ", "key p", "wait_text All folders paused", "wait_text ALL FOLDERS PAUSED", "wait_text \\sa +PAUSED",
+steps = ["select ⌂ ", "key p", "wait_text All folders paused", "wait_text ALL FOLDERS PAUSED", "wait_text ⌂ .* PAUSED",
   "shot this-device-paused"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha paused=true"]
 
 [[stage]]
 name = "resume-this-device"
-steps = ["key p", "wait_text All folders resumed", "wait_text \\sa +LOCAL"]
+steps = ["key p", "wait_text All folders resumed", "wait_text ⌂ .* LOCAL"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha paused=false"]
 
