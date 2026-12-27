@@ -102,6 +102,7 @@ type Model struct {
 	ticking        bool // a tick of the spinner is on its way
 	styles         styleSet
 	icons          iconSet
+	findFont       func(context.Context) bool
 	iconsAuto      bool // the terminal may still say that it has Nerd Font icons
 	themes         *ThemeCatalog
 	preferredColor colorprofile.Profile
@@ -139,8 +140,9 @@ type Options struct {
 	Themes                *ThemeCatalog
 	PreferredColorProfile colorprofile.Profile
 	ColorLocked           bool
-	Intro                 bool   // show the logo after the start
-	Memory                string // the file for what is remembered, or none
+	Intro                 bool                       // show the logo after the start
+	FindFont              func(context.Context) bool // looks for Nerd Font icons, or nil
+	Memory                string                     // the file for what is remembered, or none
 }
 
 // New creates a root model for one selected Syncthing instance.
@@ -167,6 +169,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		loadingSpinner:   spinner.New(spinner.WithSpinner(spinner.Dot)),
 		ticking:          true, // from Init
 		icons:            newIconSet(options.Icons),
+		findFont:         options.FindFont,
 		iconsAuto:        options.IconsAuto && options.Icons != IconNerd,
 		themes:           options.Themes,
 		preferredColor:   options.PreferredColorProfile,
@@ -176,6 +179,9 @@ func New(parent context.Context, selected Client, options Options) Model {
 	}
 	if options.Intro {
 		m.intro = &introState{}
+	}
+	if m.findFont != nil && m.memory.NerdFont {
+		m.icons = newIconSet(IconNerd)
 	}
 	m.resizeFilters()
 	m.restyle()
@@ -187,6 +193,9 @@ func (m Model) Init() tea.Cmd {
 	terminal := requestTerminalColors()
 	if m.iconsAuto {
 		terminal = tea.Batch(terminal, tea.RequestTerminalVersion)
+	}
+	if m.findFont != nil {
+		terminal = tea.Batch(terminal, m.findFontCmd())
 	}
 	if m.first != nil {
 		return terminal // never start Syncthing by itself
@@ -256,9 +265,11 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateFileSearch(msg)
 	case fileOpenedMsg:
 		return m.updateFileOpened(msg)
+	case nerdFontMsg:
+		return m.updateNerdFont(msg.found), nil
 	case tea.TerminalVersionMsg:
 		if m.iconsAuto && bringsNerdFont(msg.Name) {
-			m.icons = newIconSet(IconNerd)
+			m.icons, m.iconsAuto = newIconSet(IconNerd), false // no font can say otherwise
 			return m, nil
 		}
 		m.unchanged = true

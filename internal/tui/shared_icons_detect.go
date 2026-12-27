@@ -12,27 +12,49 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 // DetectIcons chooses Nerd Font icons where something has them: the terminal,
 // or a font on this computer that the terminal can fall back to. No program can
-// see whether an icon came out as a box, so in doubt it is Unicode.
-func DetectIcons(getenv func(string) string, installed func() bool) IconProfile {
+// see whether an icon came out as a box, so in doubt it is Unicode. A font
+// counts if fonts is true; looking for one takes too long to wait for it.
+func DetectIcons(getenv func(string) string) (profile IconProfile, fonts bool) {
 	term := getenv("TERM")
 	if term == "linux" || term == "dumb" || getenv("XTERM_VERSION") != "" {
-		return IconUnicode // these take their glyphs from one font only
+		return IconUnicode, false // these take their glyphs from one font only
 	}
 	// Inside tmux these name the terminal that the server was started in.
 	if getenv("TMUX") == "" {
 		program := strings.ToLower(getenv("TERM_PROGRAM"))
 		if program == "ghostty" || program == "wezterm" || term == "xterm-ghostty" {
-			return IconNerd
+			return IconNerd, false
 		}
 	}
-	if getenv("SSH_CONNECTION") == "" && installed() {
-		return IconNerd
+	return IconUnicode, getenv("SSH_CONNECTION") == ""
+}
+
+// nerdFontMsg says whether a font with the icons is installed.
+type nerdFontMsg struct{ found bool }
+
+// fontDelay keeps the search for a font out of the way of the start. Until then
+// the answer of the last time counts.
+const fontDelay = time.Second
+
+func (m Model) findFontCmd() tea.Cmd {
+	return tea.Tick(fontDelay, func(time.Time) tea.Msg { return nerdFontMsg{m.findFont(m.ctx)} })
+}
+
+func (m Model) updateNerdFont(found bool) Model {
+	if m.iconsAuto {
+		m.icons = newIconSet(map[bool]IconProfile{true: IconNerd, false: IconUnicode}[found])
 	}
-	return IconUnicode
+	if m.memory.NerdFont != found {
+		m.memory.NerdFont = found
+		_ = m.memory.write(m.memoryPath) // the next start only looks again
+	}
+	return m
 }
 
 // NerdFontInstalled looks for a font with two of the icons; the second one
@@ -49,7 +71,7 @@ func NerdFontInstalled(ctx context.Context) bool {
 		}
 		return len(fonts) > 0
 	}
-	ctx, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second) // without a cache it reads every font
 	defer cancel()
 	found, err := exec.CommandContext(ctx, "fc-list", ":charset=f024b:charset=f1218", "family").Output()
 	return err == nil && len(strings.TrimSpace(string(found))) > 0

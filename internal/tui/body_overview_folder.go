@@ -181,7 +181,11 @@ func (m Model) fieldCell(left, value string, width int) string {
 }
 
 func stateCounts(files int, bytes int64) string {
-	return formatCount(files) + " files · " + formatBytes(bytes)
+	noun := " files"
+	if files == 1 {
+		noun = " file"
+	}
+	return formatCount(files) + noun + " · " + formatBytes(bytes)
 }
 
 // shortCount rounds to four characters at most. It changes to the next unit a

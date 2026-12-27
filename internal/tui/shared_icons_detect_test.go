@@ -4,6 +4,8 @@
 package tui
 
 import (
+	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -28,9 +30,38 @@ func TestIconsFollowWhatTheTerminalCanShow(t *testing.T) {
 		"console with font":   {map[string]string{"TERM": "linux"}, true, IconUnicode},
 		"old xterm with font": {map[string]string{"TERM": "xterm", "XTERM_VERSION": "XTerm(390)"}, true, IconUnicode},
 	} {
-		if got := DetectIcons(func(key string) string { return test.env[key] }, func() bool { return test.font }); got != test.want {
-			t.Errorf("%s: %s, want %s", name, got, test.want)
+		icons, fonts := DetectIcons(func(key string) string { return test.env[key] })
+		m := New(t.Context(), &fakeClient{}, Options{Icons: icons, IconsAuto: true})
+		if fonts && test.font {
+			m = sendAll(m, nerdFontMsg{true})
 		}
+		if m.icons.profile != test.want {
+			t.Errorf("%s: %s, want %s", name, m.icons.profile, test.want)
+		}
+	}
+}
+
+// The start waited 300 ms for the list of all fonts.
+func TestLookingForAFontDoesNotHoldUpTheStart(t *testing.T) {
+	t.Parallel()
+	asked := false
+	m := New(t.Context(), &fakeClient{}, Options{Icons: IconUnicode, IconsAuto: true, FindFont: func(context.Context) bool { asked = true; return true }})
+	if command := m.Init(); command == nil || asked {
+		t.Errorf("looked for a font before the first screen: %v", asked)
+	}
+	path := filepath.Join(t.TempDir(), "state.json")
+	start := func() Model {
+		return New(t.Context(), &fakeClient{}, Options{Icons: IconUnicode, IconsAuto: true, Memory: path, FindFont: func(context.Context) bool { return true }})
+	}
+	if first := start(); first.icons.profile != IconUnicode || sendAll(first, nerdFontMsg{true}).icons.profile != IconNerd {
+		t.Error("the first start does not take the font once it is found")
+	}
+	if next := start(); next.icons.profile != IconNerd || sendAll(next, nerdFontMsg{false}).icons.profile != IconUnicode {
+		t.Error("the next start does not begin with the icons, or keeps them without the font")
+	}
+	m.iconsAuto = false // chosen in the menu meanwhile
+	if m = sendAll(m, nerdFontMsg{true}); m.icons.profile != IconUnicode {
+		t.Error("the font replaced the icons that were chosen")
 	}
 }
 

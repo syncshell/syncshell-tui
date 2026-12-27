@@ -13,7 +13,8 @@ import (
 // remembered is what the TUI keeps for the next start. It is only about looks,
 // so a file that is missing or broken counts as empty.
 type remembered struct {
-	Folded map[string]bool `json:"folded"` // groups of the details
+	Folded   map[string]bool `json:"folded"`             // groups of the details
+	NerdFont bool            `json:"nerdFont,omitempty"` // a font with the icons is installed
 }
 
 // MemoryPath is where the TUI keeps what it remembers, or "" without a home.
@@ -37,8 +38,11 @@ func MemoryPath() string {
 
 func readMemory(path string) remembered {
 	var memory remembered
-	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &memory) != nil || memory.Folded == nil {
-		return remembered{Folded: map[string]bool{}}
+	if data, err := os.ReadFile(path); err != nil || json.Unmarshal(data, &memory) != nil {
+		memory = remembered{}
+	}
+	if memory.Folded == nil {
+		memory.Folded = map[string]bool{}
 	}
 	return memory
 }

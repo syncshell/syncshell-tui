@@ -92,8 +92,12 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return nil
 	}
 	var iconProfile tui.IconProfile
+	var findFont func(context.Context) bool
 	if parsed.icons == "auto" {
-		iconProfile = tui.DetectIcons(os.Getenv, func() bool { return tui.NerdFontInstalled(ctx) })
+		var fonts bool
+		if iconProfile, fonts = tui.DetectIcons(os.Getenv); fonts {
+			findFont = tui.NerdFontInstalled
+		}
 	} else if iconProfile, err = tui.ParseIconProfile(parsed.icons); err != nil {
 		return err
 	}
@@ -106,7 +110,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return err
 	}
 	modelOptions := tui.Options{
-		Icons: iconProfile, IconsAuto: parsed.icons == "auto", Themes: themes,
+		Icons: iconProfile, IconsAuto: parsed.icons == "auto", FindFont: findFont, Themes: themes,
 		PreferredColorProfile: colorPolicy.profile,
 		ColorLocked:           colorPolicy.locked,
 		Intro:                 parsed.intro,
