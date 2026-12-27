@@ -52,3 +52,16 @@ func TestParseIconProfile(t *testing.T) {
 		t.Fatal("invalid icon profile was accepted")
 	}
 }
+
+// A symbol of two columns moves the rest of its row. Unicode 16 made some wide
+// that were not before.
+func TestIconsTakeOneColumn(t *testing.T) {
+	t.Parallel()
+	for name, icon := range iconRegistry {
+		for _, glyph := range []string{icon.unicode, icon.nerd, icon.ascii} {
+			if width := ansi.StringWidth(glyph); width != 1 && name != "signal" {
+				t.Errorf("%s: %q takes %d columns", name, glyph, width)
+			}
+		}
+	}
+}

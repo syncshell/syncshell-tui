@@ -5,6 +5,8 @@ package tui
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -118,9 +120,9 @@ func TestEnterOpensAndClosesADetailSection(t *testing.T) {
 	model.region = focusDetail
 	model.detailSection = 2 // after the action and the first heading
 
-	before := ansi.Strip(model.View().Content)
-	if strings.Contains(before, "watch disabled") {
-		t.Fatalf("closed section rendered its fields:\n%s", before)
+	model = sendAll(model, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if strings.Contains(screen(model), "watch disabled") {
+		t.Fatalf("closed section rendered its fields:\n%s", screen(model))
 	}
 	model = sendAll(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	after := ansi.Strip(model.View().Content)
@@ -291,8 +293,6 @@ func TestAFailedWatcherIsNotShownAsEnabled(t *testing.T) {
 			m.snapshot.Config.Folders[0].FSWatcherEnabled = test.enabled
 			m.snapshot.Config.Folders[0].Paused = test.paused
 			m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", WatchError: test.failure}}
-			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-			m = sendAll(m, enter, keyPress('j'), keyPress('j'), enter) // open "Configuration"
 			if view := screen(m); !strings.Contains(view, test.want) {
 				t.Errorf("does not say %q:\n%s", test.want, view)
 			}
@@ -309,5 +309,104 @@ func TestShortCountTakesFourCharacters(t *testing.T) {
 		if got := shortCount(value); got != want {
 			t.Errorf("%d: %s, want %s", value, got, want)
 		}
+	}
+}
+
+// All groups start open. Folding one counts for all folders, also after the
+// next start, and not for the devices.
+func TestFoldedGroupsAreRemembered(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "not", "there", "state.json")
+	start := func() Model {
+		m := New(context.Background(), &fakeClient{}, Options{Memory: path})
+		m.link, m.updatedAt, m.focus = linkOnline, time.Now(), foldersFocus
+		m.width, m.height = 120, 40
+		m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}, {ID: "music"}}
+		m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "A"}}
+		m.keepSelections()
+		return m
+	}
+	const headings, settings = "▼", "Rescans"
+	m := start()
+	if shown := screen(m); strings.Count(shown, headings) != sectionCount || !strings.Contains(shown, settings) {
+		t.Fatalf("not all groups are open:\n%s", shown)
+	}
+	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = sendAll(m, keyPress('j'), keyPress('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	next := start()
+	next = sendAll(next, keyPress('j'))
+	for name, m := range map[string]Model{"now": m, "other folder after a new start": next} {
+		if shown := screen(m); strings.Count(shown, headings) != sectionCount-1 || strings.Contains(shown, settings) {
+			t.Errorf("%s: the group is not folded:\n%s", name, shown)
+		}
+	}
+	if shown := screen(sendAll(next, tea.KeyPressMsg{Code: tea.KeyTab})); strings.Count(shown, headings) != sectionCount {
+		t.Errorf("a device lost a group:\n%s", shown)
+	}
+	if err := os.WriteFile(path, []byte("{broken"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if shown := screen(start()); strings.Count(shown, headings) != sectionCount {
+		t.Errorf("after a broken file:\n%s", shown)
+	}
+}
+
+// In a low window the last group could be chosen, but not seen.
+func TestDetailsFollowTheChosenRow(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "docs", Type: "receiveonly", IgnoreDelete: true, IgnorePerms: true}}
+	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", GlobalFiles: 9, NeedTotalItems: 4, Errors: 2, ReceiveOnlyTotalItems: 3}}
+	m.keepSelections()
+	groups := map[int]string{1: "Current activity", 2: "Configuration", 3: "Folder information"}
+	for m.height = minimumHeight; m.height <= 40; m.height++ {
+		m.region = focusDetail
+		for m.detailSection = range 4 {
+			shown := screen(m)
+			assertFrameGeometry(t, m.View().Content, m.width, m.height)
+			if !strings.Contains(shown, groups[m.detailSection]) {
+				t.Fatalf("%d rows: %q is chosen, but not on the screen:\n%s", m.height, groups[m.detailSection], shown)
+			}
+			if m.detailSection == 3 && !strings.Contains(shown, "File Pull Order") {
+				t.Fatalf("%d rows: the end of the last group is cut:\n%s", m.height, shown)
+			}
+			// A click on what one sees chooses just that.
+			for y, line := range strings.Split(shown, "\n") {
+				for index, name := range groups {
+					if !strings.Contains(line, "▼ "+name) {
+						continue
+					}
+					if got, ok := m.detailAt(y-4-overviewHeadRows, m.screenLayout(true).detailWidth); !ok || got != index {
+						t.Fatalf("%d rows, row %d chosen: a click on %q is on row %d", m.height, m.detailSection, name, got)
+					}
+				}
+			}
+		}
+	}
+	m.height, m.region = 18, focusMaster
+	if shown := screen(m); !strings.Contains(shown, " more") {
+		t.Errorf("nothing says that rows are cut:\n%s", shown)
+	}
+}
+
+// The dot at the state was always green, also with failed items.
+func TestStateDotHasTheColorOfTheState(t *testing.T) {
+	t.Parallel()
+	m := coloredModel()
+	folder := syncthing.Folder{ID: "docs", Devices: make([]syncthing.FolderDevice, 2)}
+	for name, test := range map[string]struct {
+		status syncthing.FolderStatus
+		role   statusRole
+	}{
+		"failed": {syncthing.FolderStatus{State: "idle", Errors: 8}, roleDanger}, "needs": {syncthing.FolderStatus{State: "idle", NeedTotalItems: 1}, roleWarning},
+		"well": {syncthing.FolderStatus{State: "idle"}, roleSuccess},
+	} {
+		m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": test.status}
+		if row := m.folderStateRow(test.status, folder, 80); !strings.Contains(row, m.roleStyle(test.role).Render("●")) {
+			t.Errorf("%s: %q", name, row)
+		}
+	}
+	if m.icon("local-state") == m.styles.success.Render(m.icons.glyph("local-state")) {
+		t.Error("an amount of files looks like a healthy state")
 	}
 }

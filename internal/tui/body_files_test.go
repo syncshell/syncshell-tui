@@ -15,6 +15,8 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/filetree"
@@ -348,6 +350,59 @@ func TestSignStandsBetweenTheVersions(t *testing.T) {
 			if strings.ContainsAny(line, "=≠") != strings.Contains(line, "All devices") || ansi.StringWidth(line) > width {
 				t.Fatalf("%d columns: %q", width, line)
 			}
+		}
+	}
+}
+
+// The numbers come first and are underlined. A state with an amount below it
+// stands in line, and the amount is not in the color of a state.
+func TestDetailsOfAFolderInTheTree(t *testing.T) {
+	t.Parallel()
+	m, _ := filesModel()
+	m = sendAll(m, tea.ColorProfileMsg{Profile: colorprofile.ANSI})
+	m.focus, m.snapshot.Config.Folders[0].Type = filesFocus, "sendonly"
+	m.chooseFile(fileKey{folder: "docs"})
+	m.snapshot.FolderStatus["docs"] = syncthing.FolderStatus{State: "idle", Errors: 8, NeedTotalItems: 1, NeedBytes: 2150, LocalFiles: 3}
+	view := m.fileDetailView(70)
+	underlined := lipgloss.NewStyle().Inherit(m.styles.text).Underline(true)
+	for _, want := range []string{"Failed: 8 items", "Out of sync: 1 item, 2.1 KiB"} {
+		if !strings.Contains(view, underlined.Render(want)) {
+			t.Errorf("%q is no heading in %q", want, view)
+		}
+	}
+	plain := strings.Split(ansi.Strip(view), "\n")
+	var order []string
+	for _, line := range plain {
+		for _, start := range []string{" ◕ Failed Items", " Failed: 8", " Out of sync: 1", " Some items could", " Send only:", " ⌂ Local State"} {
+			if strings.HasPrefix(line, start) {
+				order = append(order, start)
+			}
+		}
+	}
+	if len(order) != 6 || !strings.HasPrefix(order[5], " ⌂") {
+		t.Errorf("lines %q in\n%s", order, strings.Join(plain, "\n"))
+	}
+	if strings.Contains(view, m.styles.success.Render("●")) || strings.Contains(view, m.styles.success.Render("⌂")) {
+		t.Error("something is green in a folder with failed items")
+	}
+}
+
+func TestUnscannedFolderClaimsNothing(t *testing.T) {
+	t.Parallel()
+	m, _ := filesModel()
+	folder := m.snapshot.Config.Folders[0]
+	m.snapshot.FolderStatus["docs"] = syncthing.FolderStatus{State: "idle"}
+	for name, test := range map[string]struct {
+		stats map[string]syncthing.FolderStats
+		dot   filetree.Role
+	}{
+		"not read yet":  {nil, filetree.Success},
+		"never scanned": {map[string]syncthing.FolderStats{"docs": {}}, filetree.Muted},
+		"scanned":       {map[string]syncthing.FolderStats{"docs": {LastScan: time.Now()}}, filetree.Success},
+	} {
+		m.snapshot.FolderStats = test.stats
+		if got := m.topRow(folder).entry.Sync; got != test.dot {
+			t.Errorf("%s: dot %d, want %d", name, got, test.dot)
 		}
 	}
 }

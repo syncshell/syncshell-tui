@@ -73,10 +73,11 @@ type Listing struct {
 
 // Folder is what a listing needs to know of the folder.
 type Folder struct {
-	Root     string   // on this disk; empty if the disk cannot be seen
-	Type     string   // as in the configuration
-	State    string   // the word for the folder's state
-	Patterns Patterns // of its .stignore
+	Root      string   // on this disk; empty if the disk cannot be seen
+	Type      string   // as in the configuration
+	State     string   // the word for the folder's state
+	Patterns  Patterns // of its .stignore
+	Unscanned bool     // nothing is known about its files
 }
 
 // Exceptions are the items of a folder that are not in sync.
@@ -162,12 +163,15 @@ const directoryType = "FILE_INFO_TYPE_DIRECTORY"
 func List(folder Folder, directory string, entries []Entry, special Exceptions) Listing {
 	compared, note := Compared(folder.State)
 	usual := Entry{Here: Latest, Sync: Success,
-		Help: "Up to Date: the same as the latest version in the cluster, as of the last scan."}
+		Help: "This computer has the latest version,\nas of the last scan."}
 	if folder.State == "Scanning" || folder.State == "Waiting to Scan" {
-		usual.Help += "\nSyncthing is looking for newer changes."
+		usual.Help += "\nLooking for newer changes now."
 	}
-	if !compared {
+	if !compared || folder.Unscanned {
 		usual.Sync, usual.Help = Muted, Meaning(folder.State)
+		if folder.Unscanned {
+			usual.Help = "Not scanned yet: nothing is known about its files."
+		}
 		special = Exceptions{}
 	} else if !special.Complete {
 		note = "Very much is out of sync. Not every file below is marked yet."
@@ -290,7 +294,7 @@ func (x Exceptions) mark(rows map[string]*Entry, directory string, folder Folder
 		}
 		if one != nil {
 			one.Sync, one.State, one.Role = Danger, "Failed: "+file.Error, Danger
-			one.Help = "It could not be synchronized. Syncthing reports this error from scanning or pulling:\n" + file.Error
+			one.Help = "It could not be synchronized:\n" + file.Error
 		}
 	}
 	for name, inside := range below {
@@ -324,8 +328,7 @@ func (e *Entry) need(file syncthing.FileItem, diskSeen bool) {
 	case !diskSeen:
 		e.Here = Another
 		e.say("Out of Sync", Warning)
-		e.Help = "Out of sync: this device does not have the latest version in the cluster. " +
-			"Its files cannot be seen from here, so it is not known whether it has an older one."
+		e.Help = "The latest version is not on this device.\nWhether it has an older one cannot be seen from here."
 	case missing:
 		e.say("Not Here Yet", Warning)
 	default:
@@ -348,16 +351,16 @@ func (t trouble) state() (string, Role) {
 }
 
 func (t trouble) help() string {
-	lines := []string{"Not everything in this directory is up to date. Open it to see where."}
+	var lines []string
 	for _, one := range []struct {
 		name  string
 		count int
 	}{{"Failed", t.failed}, {"Out of sync", t.behind}, {"Changed only here", t.changed}} {
 		if one.count > 0 {
-			lines = append(lines, one.name+": "+items(one.count)+".")
+			lines = append(lines, one.name+": "+items(one.count))
 		}
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(append(lines, "Open this directory to see where."), "\n")
 }
 
 func items(count int) string {

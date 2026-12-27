@@ -94,7 +94,7 @@ func (m Model) onFiles() bool { return m.activeTab == overviewTab && m.focus == 
 func (m Model) folderTotals(folder syncthing.Folder) string {
 	status := m.snapshot.FolderStatus[folder.ID]
 	return fmt.Sprint(m.folderStatus(folder).label, status.NeedTotalItems, status.Errors, status.PullErrors,
-		status.ReceiveOnlyTotalItems, status.LocalFiles, status.LocalDirectories, status.LocalBytes, folder.Path, folder.Type)
+		status.ReceiveOnlyTotalItems, status.LocalFiles, status.LocalDirectories, status.LocalBytes, folder.Path, folder.Type, m.unscanned(folder.ID))
 }
 
 func (m Model) folderByID(id string) (syncthing.Folder, bool) {
@@ -168,12 +168,12 @@ func (m Model) followFiles() (Model, tea.Cmd) {
 func (m Model) listFilesCmd(folder syncthing.Folder, key fileKey, totals string) tea.Cmd {
 	source, client, ctx, generation := m.files.source, m.client, m.ctx, m.generation
 	home, status := m.snapshot.System.Tilde, m.snapshot.FolderStatus[folder.ID]
-	state := treeState(folder, status)
+	state, unscanned := treeState(folder, status), m.unscanned(folder.ID)
 	if m.snapshot.FolderStatus == nil {
 		state = loadingStatus.label
 	}
 	return func() tea.Msg {
-		listing, err := source.list(ctx, client, folder, home, state, status, key.path)
+		listing, err := source.list(ctx, client, folder, home, state, status, unscanned, key.path)
 		return fileListMsg{generation, key, fileList{Listing: listing, of: totals, loaded: true, err: err}}
 	}
 }
@@ -309,7 +309,7 @@ func patternsOf(ctx context.Context, client Client, folder syncthing.Folder, roo
 }
 
 func (s *fileSource) list(ctx context.Context, client Client, folder syncthing.Folder, home, state string,
-	status syncthing.FolderStatus, directory string,
+	status syncthing.FolderStatus, unscanned bool, directory string,
 ) (filetree.Listing, error) {
 	root := visibleRoot(client, folder, home)
 	var entries []filetree.Entry
@@ -326,13 +326,13 @@ func (s *fileSource) list(ctx context.Context, client Client, folder syncthing.F
 		entries = filetree.FromIndex(found)
 	}
 	var special filetree.Exceptions
-	if compared, _ := filetree.Compared(state); compared {
+	if compared, _ := filetree.Compared(state); compared && !unscanned {
 		var err error
 		if special, err = s.exceptions(ctx, client, folder.ID, state, status); err != nil {
 			return filetree.Listing{}, err
 		}
 	}
-	return filetree.List(filetree.Folder{Root: root, Type: folder.Type, State: state,
+	return filetree.List(filetree.Folder{Root: root, Type: folder.Type, State: state, Unscanned: unscanned,
 		Patterns: patternsOf(ctx, client, folder, root)}, directory, entries, special), nil
 }
 
@@ -459,6 +459,11 @@ func (m Model) fileRows() []fileRow {
 	return rows
 }
 
+// unscanned is about a folder that Syncthing has not looked into yet.
+func (m Model) unscanned(folder string) bool {
+	return m.snapshot.FolderStats != nil && m.snapshot.FolderStats[folder].LastScan.Unix() <= 0
+}
+
 func (m Model) topRow(folder syncthing.Folder) fileRow {
 	status, shown := m.snapshot.FolderStatus[folder.ID], m.folderStatus(folder)
 	state := treeState(folder, status)
@@ -468,7 +473,7 @@ func (m Model) topRow(folder syncthing.Folder) fileRow {
 	key := fileKey{folder: folder.ID}
 	here := filetree.FolderHere(status)
 	entry := filetree.Entry{Name: folderName(folder), Dir: true, Size: status.LocalBytes, Here: here,
-		Sync: filetree.FolderSync(state, here), Help: filetree.FolderHelp(state, folder.Type, status, formatBytes)}
+		Sync: filetree.FolderSync(state, here, !m.unscanned(folder.ID)), Help: filetree.FolderHelp(state, folder.Type, status, formatBytes)}
 	if shown.role != roleSuccess {
 		entry.State, entry.Role = state, treeRole(shown.role)
 	}

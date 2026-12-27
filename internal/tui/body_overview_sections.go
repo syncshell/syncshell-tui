@@ -4,6 +4,8 @@
 package tui
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -11,57 +13,42 @@ import (
 
 const sectionCount = 3
 
+// detailKey is the kind of thing that the details are about. What is folded for
+// one folder is folded for all, or 91 folders would take 91 times the work.
 func (m Model) detailKey() string {
 	if m.activeTab != overviewTab {
 		return ""
 	}
-	if m.focus == devicesFocus {
-		if device, ok := m.selectedDevice(); ok {
-			return "device:" + device.DeviceID
-		}
-		return ""
+	if _, ok := m.selectedDevice(); ok && m.focus == devicesFocus {
+		return "device"
 	}
-	if folder, ok := m.selectedFolder(); ok && m.focus == foldersFocus {
-		return "folder:" + folder.ID
+	if _, ok := m.selectedFolder(); ok && m.focus == foldersFocus {
+		return "folder"
 	}
 	return ""
 }
 
-func defaultSections(key string) uint8 {
-	if strings.HasPrefix(key, "device:") {
-		return 0b011
-	}
-	return 0b001
+// sectionName is a word in a file, so it stays when the headings change.
+func sectionName(key string, section int) string {
+	return key + "-" + [sectionCount]string{"activity", "settings", "information"}[section]
 }
 
+// sectionOpen is true until somebody folds it: they are short, and what is
+// hidden gets missed.
 func (m Model) sectionOpen(key string, section int) bool {
-	mask, ok := m.disclosures[key]
-	if !ok {
-		mask = defaultSections(key)
-	}
-	return mask&(1<<section) != 0
-}
-
-func (m *Model) setSectionOpen(open bool) {
-	key := m.detailKey()
-	if key == "" {
-		return
-	}
-	mask, ok := m.disclosures[key]
-	if !ok {
-		mask = defaultSections(key)
-	}
-	bit := uint8(1 << (m.detailSection - len(m.detailActions())))
-	if open {
-		mask |= bit
-	} else {
-		mask &^= bit
-	}
-	m.disclosures[key] = mask
+	return !m.memory.Folded[sectionName(key, section)]
 }
 
 func (m *Model) toggleSection() {
-	m.setSectionOpen(!m.sectionOpen(m.detailKey(), m.detailSection-len(m.detailActions())))
+	name := sectionName(m.detailKey(), m.detailSection-len(m.detailActions()))
+	if m.memory.Folded[name] {
+		delete(m.memory.Folded, name)
+	} else {
+		m.memory.Folded[name] = true
+	}
+	if err := m.memory.write(m.memoryPath); err != nil {
+		m.feedback = footerNote{text: "Folded only until you quit: " + err.Error(), role: roleWarning}
+	}
 }
 
 func (m Model) appendDetailSection(
@@ -81,13 +68,82 @@ func (m Model) appendDetailSection(
 }
 
 // detailCount is how many rows of the details can be selected: the actions at
-// the top, then the headings.
+// the top, then the headings. A file has no headings; each line that does not
+// fit is one more step down.
 func (m Model) detailCount() int {
 	count := len(m.detailActions())
-	if m.focus != filesFocus && m.detailKey() != "" {
+	if m.focus == filesFocus {
+		lines, height := m.detailLines()
+		return max(1, count) + max(0, len(lines)-height)
+	}
+	if m.detailKey() != "" {
 		count += sectionCount
 	}
 	return count
+}
+
+// detailLines are all lines of the details, and how many of them fit.
+func (m Model) detailLines() (lines []string, height int) {
+	layout := m.screenLayout(true)
+	view := m.folderDetailView
+	switch m.focus {
+	case devicesFocus:
+		view = m.deviceDetailView
+	case filesFocus:
+		view = m.fileDetailView
+	}
+	lines = strings.Split(view(layout.detailWidth), "\n")
+	if m.height == 0 {
+		return lines, len(lines) // no window yet
+	}
+	return lines, max(1, layout.bodyHeight-overviewHeadRows)
+}
+
+// detailScroll is the first line that shows, so that the chosen row and what
+// belongs to it are on the screen. At both ends one line says how much is cut.
+func (m Model) detailScroll(count, height, width int) int {
+	last := count - height
+	if last <= 0 || m.region != focusDetail {
+		return 0
+	}
+	if m.focus == filesFocus {
+		return max(0, min(last, m.detailSection-max(1, len(m.detailActions()))+1))
+	}
+	spans := m.detailSpans(width)
+	if m.detailSection >= len(spans) {
+		return 0
+	}
+	chosen := spans[m.detailSection]
+	for first := range last + 1 {
+		from, to := first, first+height
+		if first > 0 {
+			from++
+		}
+		if first < last {
+			to--
+		}
+		if chosen.from >= from && chosen.to <= to {
+			return first
+		}
+	}
+	return min(last, max(0, chosen.from-1)) // too long: from its heading on
+}
+
+func (m Model) detailWindow(width int) string {
+	lines, height := m.detailLines()
+	first := m.detailScroll(len(lines), height, width)
+	if len(lines) <= height {
+		return strings.Join(lines, "\n")
+	}
+	shown := slices.Clone(lines[first : first+height])
+	more := func(hidden int) string { return m.styles.muted.Render(fmt.Sprintf(" … %d more", hidden)) }
+	if first > 0 {
+		shown[0] = more(first + 1)
+	}
+	if below := len(lines) - first - height; below > 0 {
+		shown[height-1] = more(below + 1)
+	}
+	return strings.Join(shown, "\n")
 }
 
 // useDetail does what the selected row of the details is for.
@@ -96,29 +152,33 @@ func (m Model) useDetail() (Model, tea.Cmd) {
 	if m.detailSection < len(actions) {
 		return m.dispatchAction(actions[m.detailSection])
 	}
-	if m.detailSection < m.detailCount() {
+	if m.focus != filesFocus && m.detailSection < m.detailCount() {
 		m.toggleSection()
 	}
 	return m, nil
 }
 
-// detailAt finds the selectable row in line y of the details.
-func (m Model) detailAt(y, width int) (int, bool) {
-	actions, line := len(m.detailActions()), 1
+// lineSpan is a selectable row with the lines that belong to it.
+type lineSpan struct{ from, to int }
+
+func (m Model) detailSpans(width int) []lineSpan {
+	line := 1
 	if m.focus == filesFocus {
 		if row, ok := m.chosenFile(); ok {
 			line = len(m.fileHead(row, width))
 		}
 	}
-	if y >= line && y < line+actions {
-		return y - line, true
+	var spans []lineSpan
+	for range m.detailActions() {
+		spans = append(spans, lineSpan{line, line + 1})
+		line++
 	}
-	if actions > 0 {
-		line += actions + 1
+	if len(spans) > 0 {
+		line++ // the empty line below them
 	}
 	key := m.detailKey()
 	if m.focus == filesFocus || key == "" {
-		return 0, false
+		return spans
 	}
 	var rows [sectionCount][]string
 	if m.focus == foldersFocus {
@@ -129,13 +189,24 @@ func (m Model) detailAt(y, width int) (int, bool) {
 		rows = m.deviceSections(device, width)
 	}
 	for section := range sectionCount {
-		if y == line {
-			return actions + section, true
-		}
-		line++
+		span := lineSpan{line, line + 1}
 		if m.sectionOpen(key, section) {
-			line += len(rows[section])
+			span.to += len(rows[section])
 		}
+		spans = append(spans, span)
+		line = span.to
 	}
-	return 0, false
+	return spans
+}
+
+// detailAt finds the selectable row in line y of the details.
+func (m Model) detailAt(y, width int) (int, bool) {
+	lines, height := m.detailLines()
+	first := m.detailScroll(len(lines), height, width)
+	if y == 0 && first > 0 || y == height-1 && first+height < len(lines) {
+		return 0, false // only says how much is cut
+	}
+	line := first + y
+	index := slices.IndexFunc(m.detailSpans(width), func(span lineSpan) bool { return span.from == line })
+	return index, index >= 0
 }

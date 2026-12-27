@@ -32,8 +32,8 @@ import (
 
 const (
 	overviewTab = iota
-	conflictsTab
 	notificationsTab
+	conflictsTab // last, as it is in beta
 )
 
 const (
@@ -85,7 +85,8 @@ type Model struct {
 	region         focusRegion
 	overviewFilter textinput.Model
 	detailSection  int
-	disclosures    map[string]uint8
+	memory         remembered
+	memoryPath     string
 	folderID       string
 	deviceID       string
 	noticeID       string
@@ -138,7 +139,8 @@ type Options struct {
 	Themes                *ThemeCatalog
 	PreferredColorProfile colorprofile.Profile
 	ColorLocked           bool
-	Intro                 bool // show the logo after the start
+	Intro                 bool   // show the logo after the start
+	Memory                string // the file for what is remembered, or none
 }
 
 // New creates a root model for one selected Syncthing instance.
@@ -156,7 +158,8 @@ func New(parent context.Context, selected Client, options Options) Model {
 		focus:            filesFocus,
 		region:           focusMaster,
 		overviewFilter:   overviewFilter,
-		disclosures:      make(map[string]uint8),
+		memory:           readMemory(options.Memory),
+		memoryPath:       options.Memory,
 		width:            80,
 		height:           24,
 		conflicts:        newConflictState(),

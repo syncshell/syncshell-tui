@@ -76,7 +76,7 @@ to start it.
 - press `p` to pause or resume it; the header shows on every tab what is paused
 - press `Ctrl-P` for the rest: add folders and devices, settings, pause or
   rescan all, logs, restart
-- press `2` for sync conflicts and `3` for notifications
+- press `2` for notifications and `3` for sync conflicts
 
 ## Install
 
@@ -139,7 +139,7 @@ Press `?` for this list. The mouse works, too.
 
 | Key          | Action                                             |
 | ------------ | -------------------------------------------------- |
-| `1` `2` `3`  | Overview, Conflicts, Notifications                 |
+| `1` `2` `3`  | Overview, Notifications, Conflicts                 |
 | `Tab`        | next view: Files, Folders, Devices; `Shift-Tab`    |
 |              | goes back, and `]` `[` do the same                 |
 | `h` `l`      | to the list and to its details, also with the      |

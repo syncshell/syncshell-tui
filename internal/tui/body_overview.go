@@ -261,16 +261,7 @@ func masterStatusCell(left, right string, width int) string {
 }
 
 func (m Model) overviewDetailView(width int) string {
-	details := ""
-	switch m.focus {
-	case devicesFocus:
-		details = m.deviceDetailView(width)
-	case filesFocus:
-		details = m.fileDetailView(width)
-	default:
-		details = m.folderDetailView(width)
-	}
-	return " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n" + divider(m.styles, width) + "\n" + details
+	return " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n" + divider(m.styles, width) + "\n" + m.detailWindow(width)
 }
 
 func orderedFolders(items []syncthing.Folder) []syncthing.Folder {

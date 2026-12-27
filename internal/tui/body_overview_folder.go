@@ -17,7 +17,7 @@ func (m Model) folderDetailView(width int) string {
 	if !ok {
 		return m.styles.muted.Render(" Select a folder to see details")
 	}
-	key := "folder:" + folder.ID
+	key := m.detailKey()
 	rows := m.folderSections(folder, width)
 	lines := []string{" " + m.styles.strong(m.styles.warning).Render(
 		sanitize(folderName(folder)))}
@@ -46,7 +46,7 @@ func (m Model) folderActivityRows(
 		lines = append(lines,
 			m.fieldRow("  "+m.icon("globe"), "Global State",
 				stateCounts(status.GlobalFiles, status.GlobalBytes), width),
-			m.fieldRow("  "+m.icon("house"), "Local State",
+			m.fieldRow("  "+m.icon("local-state"), "Local State",
 				stateCounts(status.LocalFiles, status.LocalBytes), width),
 		)
 	}
@@ -123,11 +123,12 @@ func (m Model) folderInformationRows(folder syncthing.Folder, width int) []strin
 }
 
 func (m Model) folderStateRow(status syncthing.FolderStatus, folder syncthing.Folder, width int) string {
-	value := m.folderStatus(folder).label
+	state := m.folderStatus(folder)
+	value, dot := state.label, m.roleStyle(m.knownRole(state.role)).Render(m.icons.glyph("dot"))
 	if m.snapshot.FolderStatus != nil {
 		value = stateCounts(status.GlobalFiles, status.GlobalBytes) + " · " + value
 	}
-	return m.fieldRow(m.icon("dot"), "Global/local State", value, width)
+	return m.fieldRow(dot, "Global/local State", value, width)
 }
 
 func folderStateDetails(folder syncthing.Folder, status syncthing.FolderStatus) bool {

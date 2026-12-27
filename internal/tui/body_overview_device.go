@@ -19,7 +19,7 @@ func (m Model) deviceDetailView(width int) string {
 		return m.styles.muted.Render(" Select a device to see details")
 	}
 	local := device.DeviceID == m.snapshot.System.MyID
-	key := "device:" + device.DeviceID
+	key := m.detailKey()
 	nameStyle := m.styles.info
 	if local {
 		nameStyle = m.styles.success
@@ -66,7 +66,7 @@ func (m Model) localActivityRows(width int) []string {
 			formatBytes(m.rates.Download)+"/s", width),
 		m.fieldRow(m.icon("upload"), "Upload Rate",
 			formatBytes(m.rates.Upload)+"/s", width),
-		m.fieldRow(m.icon("house"), "Local State (Total)",
+		m.fieldRow(m.icon("local-state"), "Local State (Total)",
 			total, width),
 	}
 }

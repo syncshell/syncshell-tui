@@ -71,7 +71,7 @@ func TestNavigationRemainsResponsiveDuringFolderMutation(t *testing.T) {
 	if command == nil {
 		t.Fatal("pause command did not start")
 	}
-	updated, _ = model.updateKey(keyPress('3'))
+	updated, _ = model.updateKey(keyPress('2'))
 	model = updated
 	if model.activeTab != notificationsTab || model.operation == "" {
 		t.Fatal("tab navigation blocked while mutation was in flight")

@@ -26,7 +26,7 @@ type iconGlyphs struct {
 // themselves, about as tall as a capital. A symbol from a fallback font comes
 // in another size. Nerd icons are all of one size.
 var iconRegistry = map[string]iconGlyphs{
-	"archive":           {"☰", "󰀼", "A"},
+	"archive":           {"≡", "󰀼", "A"},
 	"arrow-down-up":     {"↕", "󰹹", "U"},
 	"arrow-left-right":  {"↔", "󰹳", "S"},
 	"check":             {"✓", "󰄬", "+"},
@@ -51,6 +51,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"globe":             {"◎", "󰖟", "W"},
 	"handshake":         {"◇", "󱈘", "H"},
 	"house":             {"⌂", "󰋜", "L"},
+	"local-state":       {"⌂", "󰋜", "L"}, // an amount, so not in the green of a state
 	"info":              {"i", "󰋼", "i"},
 	"internet":          {"◎", "󰖟", "W"},
 	"lan":               {"◉", "󰛳", "N"},
@@ -116,7 +117,7 @@ func (m Model) icon(name string) string {
 		return m.styles.warning.Render(glyph)
 	case "house", "lan", "check", "download", "dot":
 		return m.styles.success.Render(glyph)
-	case "internet", "globe", "network", "info", "monitor", "signal":
+	case "internet", "globe", "local-state", "network", "info", "monitor", "signal":
 		return m.styles.info.Render(glyph)
 	case "relay", "upload", "shuffle":
 		return m.styles.magenta.Render(glyph)

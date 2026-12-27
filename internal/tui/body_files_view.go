@@ -140,6 +140,7 @@ func (m Model) fileDetailView(width int) string {
 	lines := append(m.fileHead(row, width), m.detailActionLines()...)
 	add := func(style lipgloss.Style, text string) {
 		for paragraph := range strings.SplitSeq(text, "\n") {
+			style := style.Underline(filetree.Counted(paragraph))
 			for _, line := range wrappedLines(sanitize(paragraph), max(10, width-2)) {
 				lines = append(lines, " "+style.Render(line))
 			}
@@ -176,7 +177,7 @@ func (m Model) fileDetailView(width int) string {
 			if m.snapshot.FolderStatus != nil {
 				counts = stateCounts(row.files, entry.Size)
 			}
-			lines = append(lines, "", m.fieldRow(m.icon("dot"), "Local State", counts, width))
+			lines = append(lines, "", m.topLevelFieldRow(m.icon("local-state"), "Local State", counts, width))
 		}
 		return strings.Join(lines, "\n")
 	}

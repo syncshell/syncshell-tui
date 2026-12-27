@@ -155,9 +155,9 @@ func TestTabsShowTheirKeys(t *testing.T) {
 		width int
 		want  string
 	}{
-		{120, " [1] OVERVIEW │ [2] RESOLVE SYNC CONFLICTS 0 (beta) │ [3] NOTIFICATIONS (1)"},
-		{80, " [1] OVERVIEW │ [2] RESOLVE SYNC CONFLICTS 0 (beta) │ [3] NOTIFICATIONS (1)"},
-		{70, " OVERVIEW │ RESOLVE SYNC CONFLICTS 0 (beta) │ NOTIFICATIONS (1)"},
+		{120, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] RESOLVE SYNC CONFLICTS 0 (beta)"},
+		{80, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] RESOLVE SYNC CONFLICTS 0 (beta)"},
+		{70, " OVERVIEW │ NOTIFICATIONS (1) │ RESOLVE SYNC CONFLICTS 0 (beta)"},
 	} {
 		m := slotModel()
 		m.conflicts.loaded = true
@@ -167,7 +167,7 @@ func TestTabsShowTheirKeys(t *testing.T) {
 		}
 		for x := range m.width { // a click hits the tab whose name is there
 			tab, ok := m.tabAt(x)
-			for index, name := range []string{"OVERVIEW", "RESOLVE", "NOTIFICATIONS"} {
+			for index, name := range []string{"OVERVIEW", "NOTIFICATIONS", "RESOLVE"} {
 				at := ansi.StringWidth(test.want[:strings.Index(test.want, name)])
 				if x == at && (!ok || tab != index) {
 					t.Errorf("%d columns: a click on %s chooses tab %d, %t", test.width, name, tab, ok)

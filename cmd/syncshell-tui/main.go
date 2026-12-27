@@ -110,6 +110,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		PreferredColorProfile: colorPolicy.profile,
 		ColorLocked:           colorPolicy.locked,
 		Intro:                 parsed.intro,
+		Memory:                tui.MemoryPath(),
 	}
 	var model tui.Model
 	target, err := syncthing.Discover(ctx, parsed.discovery)

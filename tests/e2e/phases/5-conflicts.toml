@@ -11,7 +11,7 @@ name = "conflict-found"
 steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20",
   "world put a ../delta/todo.sync-conflict-20261202-120000-ABCDEFG.txt",
   "world put a doc.sync-conflict-20261202-120000-ABCDEFG.txt one", "world put a doc.sync-conflict-20261203-120000-ABCDEFG.txt two",
-  "key 2", "wait_text No sync conflicts found 30", "key S", "wait_text 2 conflicts 30",
+  "key 3", "wait_text No sync conflicts found 30", "key S", "wait_text 2 conflicts 30",
   "world expect a /rest/db/status?folder=alpha localFiles 2", "shot conflicts"]
 
 # The newer copy comes first in the list, so the older one is chosen: exactly

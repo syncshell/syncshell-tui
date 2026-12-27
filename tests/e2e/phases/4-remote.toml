@@ -6,7 +6,7 @@ size = [120, 36]
 
 [[stage]]
 name = "offer-arrives"
-steps = ["wait_text alpha 20", "world offer gamma", "wait_text NOTIFICATIONS \\(2\\) 30", "key 3", "shot notifications"]
+steps = ["wait_text alpha 20", "world offer gamma", "wait_text NOTIFICATIONS \\(2\\) 30", "key 2", "shot notifications"]
 
 [[stage]]
 name = "accept-offer"

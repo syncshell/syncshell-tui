@@ -36,11 +36,11 @@ func conflictModel(groups ...conflictdomain.Group) Model {
 func TestConflictsTabWaitsForTheFirstLoad(t *testing.T) {
 	t.Parallel()
 	m := New(context.Background(), &fakeClient{}, Options{})
-	if m, _ = m.updateKey(keyPress('2')); m.activeTab != overviewTab || m.conflicts.loading {
+	if m, _ = m.updateKey(keyPress('3')); m.activeTab != overviewTab || m.conflicts.loading {
 		t.Fatalf("tab %d, conflicts loading %v", m.activeTab, m.conflicts.loading)
 	}
 	m.updatedAt = time.Now()
-	if m, _ = m.updateKey(keyPress('2')); m.activeTab != conflictsTab || !m.conflicts.loading {
+	if m, _ = m.updateKey(keyPress('3')); m.activeTab != conflictsTab || !m.conflicts.loading {
 		t.Fatalf("after the first load: tab %d, conflicts loading %v", m.activeTab, m.conflicts.loading)
 	}
 }

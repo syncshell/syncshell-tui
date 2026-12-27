@@ -7,7 +7,7 @@ size = [120, 36]
 
 [[stage]]
 name = "settings-from-notice"
-steps = ["wait_text alpha 20", "key 3", "select ● GUI authentication", "key a", "select Settings", "key enter",
+steps = ["wait_text alpha 20", "key 2", "select ● GUI authentication", "key a", "select Settings", "key enter",
   "select Start Browser", "key enter", "key ctrl+s", "wait_text Configuration saved"]
 wire = ["PATCH /rest/config/options"]
 changes = ["~options startBrowser=true"]

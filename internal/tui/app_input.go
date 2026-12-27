@@ -79,9 +79,9 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 	case "1":
 		return m.selectTab(overviewTab)
 	case "2":
-		return m.selectTab(conflictsTab)
-	case "3":
 		return m.selectTab(notificationsTab)
+	case "3":
+		return m.selectTab(conflictsTab)
 	case "tab", "]":
 		return m.nextView(1), nil
 	case "shift+tab", "[":

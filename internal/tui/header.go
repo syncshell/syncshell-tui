@@ -38,15 +38,15 @@ func (m Model) tabLabel(label string, active bool) string {
 // mainTabLabels are the tabs with the keys that open them, or without where the
 // window is too narrow for both.
 func (m Model) mainTabLabels() []string {
-	labels := []string{"OVERVIEW", "RESOLVE SYNC CONFLICTS", "NOTIFICATIONS"}
+	labels := []string{"OVERVIEW", "NOTIFICATIONS", "RESOLVE SYNC CONFLICTS"}
 	if m.conflicts.loaded {
-		labels[1] += fmt.Sprintf(" %d", len(m.conflicts.groups))
+		labels[conflictsTab] += fmt.Sprintf(" %d", len(m.conflicts.groups))
 	} else if m.conflicts.loading {
-		labels[1] += " " + m.loadingSpinner.View()
+		labels[conflictsTab] += " " + m.loadingSpinner.View()
 	}
-	labels[1] += " (beta)"
+	labels[conflictsTab] += " (beta)"
 	if notices := m.notices(); len(notices) > 0 {
-		labels[2] += " " + noticeCount(notices)
+		labels[notificationsTab] += " " + noticeCount(notices)
 	}
 	numbered := make([]string, len(labels))
 	width := 0
