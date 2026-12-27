@@ -44,7 +44,7 @@ end_to_end() {
 check formatting "style" formatting
 check vet "suspicious code" vet
 check tests "single functions and views" tests
-check race "the same, two things at once" go test -timeout 90s -race ./...
+check race "the same, two things at once" go test -timeout 90s -race -skip TestFeatureMap ./...
 check random-cases "R1-R10, what random use once found" random_use 90s
 check feature-map "every menu entry, key, click, request" feature_map
 check models "R1-R9 for every order of events" models

@@ -509,7 +509,7 @@ func (u *randomUse) answer(which, failing int) {
 			u.fail("R6: %q was cut off", write)
 		}
 	}
-	generation := u.m.generation
+	before := u.m
 	switch message := message.(type) {
 	case editorLoadedMsg:
 		if editor := u.m.editor(); editor != nil && message.requestID == editor.requestID {
@@ -522,43 +522,52 @@ func (u *randomUse) answer(which, failing int) {
 		u.client.events = nil
 	}
 	u.update(message)
+	var generation int64
 	switch message := message.(type) {
 	case operationMsg:
-		u.told(message.generation == generation)
+		generation = message.generation
 	case bulkMsg:
-		u.told(message.generation == generation)
+		generation = message.generation
 	case conflictRestoredMsg:
-		u.told(message.generation == generation)
+		generation = message.generation
 	case versionsRestoredMsg:
-		u.told(message.generation == generation)
+		generation = message.generation
 	case editorSavedMsg:
-		u.told(message.generation == generation)
+		generation = message.generation
 		if message.err != nil && writes+u.renamed == u.formSaw && strings.Contains(message.err.Error(), errConfigChanged.Error()) {
 			u.fail("R3: %v, but nobody else changed anything", message.err)
 		}
+	default:
+		return
+	}
+	if generation == before.generation && !u.told(before) {
+		u.fail("R2: nothing new on the screen says what became of the change")
 	}
 }
 
-// told checks that the user learns what became of a change.
-func (u *randomUse) told(current bool) {
-	if !current || u.m.feedback.text != "" || u.m.err != nil || u.m.restart != nil {
-		return
+// told reports whether the user learns what became of a change.
+func (u *randomUse) told(before Model) bool {
+	if u.m.feedback != before.feedback && u.m.feedback.text != "" || u.m.err != nil || u.m.restart != nil {
+		return true
 	}
 	if editor := u.m.editor(); editor != nil && editor.err != nil {
-		return
+		return true
 	}
-	if versions := u.m.versions(); versions != nil && (versions.err != nil || len(versions.failures) > 0) {
-		return
-	}
-	u.fail("R2: nothing on the screen says what became of the change")
+	versions := u.m.versions()
+	return versions != nil && (versions.err != nil || len(versions.failures) > 0)
 }
 
 func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, renamed int) {
 	for _, write := range writes {
 		for _, needsYes := range []string{"delete", "override", "revert", "restart", "shutdown", "restore"} {
-			if strings.HasPrefix(write, needsYes) && !slices.Contains(u.allowed, write) {
+			if !strings.HasPrefix(write, needsYes) {
+				continue
+			}
+			yes := slices.Index(u.allowed, write)
+			if yes < 0 {
 				u.fail("R5: %q without a yes to it; said yes to %q", write, u.allowed)
 			}
+			u.allowed = slices.Delete(u.allowed, yes, yes+1) // one yes, one change
 		}
 		newest := fmt.Sprintf(`"elsewhere %d"`, renamed)
 		if renamed > 0 && strings.HasPrefix(write, "replace folder/docs") && !strings.Contains(string(baseline), newest) &&
