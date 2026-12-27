@@ -191,7 +191,7 @@ they are tested, also with real Syncthings.
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
 | 0.1.2   | 2026-12-27 | fix Nerd Font icons and the version of go install  |
-| 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise     |
+| 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise    |
 |         |            | use the words of Syncthing's Web UI                |
 |         |            | show on every tab what is paused                   |
 |         |            | save only changed fields, many bug fixes           |
