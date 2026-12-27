@@ -18,13 +18,13 @@ import (
 // and the request that a yes allows. One that ends with a slash goes on with the
 // ID of what the question named.
 var questions = map[*regexp.Regexp]string{
-	regexp.MustCompile(`Remove folder (.+)\?`):                "DELETE /rest/config/folders/",
-	regexp.MustCompile(`Remove device (.+)\?`):                "DELETE /rest/config/devices/",
-	regexp.MustCompile(`Override remote changes for (\S+)\?`): "POST /rest/db/override",
-	regexp.MustCompile(`Revert local changes for (\S+)\?`):    "POST /rest/db/revert",
-	regexp.MustCompile(`Restart Syncthing\?`):                 "POST /rest/system/restart",
-	regexp.MustCompile(`Shutdown Syncthing\?`):                "POST /rest/system/shutdown",
-	regexp.MustCompile(`Restore \d+ selected files`):          "POST /rest/folder/versions",
+	regexp.MustCompile(`Remove folder (.+)\?`):             "DELETE /rest/config/folders/",
+	regexp.MustCompile(`Remove device (.+)\?`):             "DELETE /rest/config/devices/",
+	regexp.MustCompile(`Override changes for (\S+)\?`):     "POST /rest/db/override",
+	regexp.MustCompile(`Revert local changes for (\S+)\?`): "POST /rest/db/revert",
+	regexp.MustCompile(`Restart Syncthing\?`):              "POST /rest/system/restart",
+	regexp.MustCompile(`Shutdown Syncthing\?`):             "POST /rest/system/shutdown",
+	regexp.MustCompile(`Restore \d+ selected files`):       "POST /rest/folder/versions",
 }
 
 // useAtRandom presses keys for a while and checks the rules of

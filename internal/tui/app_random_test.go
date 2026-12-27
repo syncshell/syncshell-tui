@@ -438,7 +438,7 @@ func questions(config syncthing.Config) map[string]string {
 	asks := map[string]string{"Restart Syncthing?": "restart", "Shutdown Syncthing?": "shutdown"}
 	for _, folder := range config.Folders {
 		asks["Remove folder "+folderName(folder)+"?"] = "delete folder/" + folder.ID
-		asks["Override remote changes for "+folder.ID+"?"] = "override " + folder.ID
+		asks["Override changes for "+folder.ID+"?"] = "override " + folder.ID
 		asks["Revert local changes for "+folder.ID+"?"] = "revert " + folder.ID
 	}
 	for _, device := range config.Devices {

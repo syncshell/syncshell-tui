@@ -219,7 +219,7 @@ func (m Model) runtimeNotices() []notice {
 	}
 	if len(m.snapshot.Errors) > 0 {
 		result = append(result, notice{
-			id: "errors", title: "Syncthing errors", severity: severityWarning,
+			id: "errors", title: "Notice: Syncthing errors", severity: severityWarning,
 			detail: fmt.Sprintf("%d current daemon errors require acknowledgement.",
 				len(m.snapshot.Errors)),
 			actions: []actionEntry{answerOK},

@@ -52,7 +52,7 @@ func folderStatus(folder syncthing.Folder, status syncthing.FolderStatus) resour
 		role = roleSuccess
 	case "paused", "outofsync", "localadditions", "localunencrypted",
 		"syncing", "sync-preparing", "sync-waiting",
-		"scanning", "scan-waiting", "cleaning", "clean-waiting":
+		"scanning", "scan-waiting", "cleaning", "clean-waiting", "starting":
 		role = roleWarning
 	case "stopped", "faileditems":
 		role = roleDanger
@@ -90,6 +90,7 @@ func deviceCompletion(folders map[string]syncthing.Completion) (float64, int, in
 	return max(0, min(100, percentage)), needItems, needBytes
 }
 
+// folderState uses the words of Syncthing's Web UI.
 func folderState(folder syncthing.Folder, status syncthing.FolderStatus) string {
 	code := folderStateCode(folder, status)
 	switch code {
@@ -102,7 +103,17 @@ func folderState(folder syncthing.Folder, status syncthing.FolderStatus) string 
 	case "localadditions":
 		return "Local Additions"
 	case "localunencrypted":
-		return "Unexpected Local Items"
+		return "Unexpected Items"
+	case "sync-preparing":
+		return "Preparing to Sync"
+	case "sync-waiting":
+		return "Waiting to Sync"
+	case "scan-waiting":
+		return "Waiting to Scan"
+	case "clean-waiting":
+		return "Waiting to Clean"
+	case "cleaning":
+		return "Cleaning Versions"
 	case "unshared":
 		return "Unshared"
 	case "stopped":

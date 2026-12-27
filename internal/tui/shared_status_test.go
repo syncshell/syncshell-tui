@@ -23,6 +23,7 @@ func TestFolderStatusRolesFollowOmarchy(t *testing.T) {
 		"preparing":  {syncthing.Folder{}, syncthing.FolderStatus{State: "sync-preparing"}, roleWarning},
 		"scanning":   {syncthing.Folder{}, syncthing.FolderStatus{State: "scanning"}, roleWarning},
 		"waiting":    {syncthing.Folder{}, syncthing.FolderStatus{State: "scan-waiting"}, roleWarning},
+		"starting":   {syncthing.Folder{}, syncthing.FolderStatus{State: "starting"}, roleWarning},
 		"out of sync": {
 			syncthing.Folder{Devices: shared},
 			syncthing.FolderStatus{State: "idle", NeedTotalItems: 2}, roleWarning,
@@ -49,5 +50,23 @@ func TestFolderPausedOnThePeerDoesNotKeepItSyncing(t *testing.T) {
 	})
 	if completion != 100 {
 		t.Fatalf("completion %.0f with only a folder paused on the peer behind", completion)
+	}
+}
+
+func TestFolderStatesUseTheWordsOfTheWebUI(t *testing.T) {
+	t.Parallel()
+	for state, want := range map[string]string{
+		"sync-preparing": "Preparing to Sync", "sync-waiting": "Waiting to Sync", "syncing": "Syncing",
+		"scan-waiting": "Waiting to Scan", "scanning": "Scanning", "starting": "Starting",
+		"clean-waiting": "Waiting to Clean", "cleaning": "Cleaning Versions", "error": "Stopped", "": "Unknown",
+	} {
+		if got := folderStatus(syncthing.Folder{}, syncthing.FolderStatus{State: state}).label; got != want {
+			t.Errorf("%q shows as %q, want %q", state, got, want)
+		}
+	}
+	unexpected := folderStatus(syncthing.Folder{Type: "receiveencrypted"},
+		syncthing.FolderStatus{State: "idle", ReceiveOnlyTotalItems: 1})
+	if unexpected.label != "Unexpected Items" {
+		t.Errorf("unexpected items show as %q", unexpected.label)
 	}
 }

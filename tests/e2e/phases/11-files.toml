@@ -15,9 +15,9 @@ steps = ["wait_text alpha 20", "world option limitBandwidthInLan true", "world o
 
 [[stage]]
 name = "fetch-first"
-steps = ["key a", "select Needed items", "key enter", "wait_text (?s)Page 1 \\|.*KiB", "key l", "wait_text (?s)Page 2 \\|.*KiB", "key l", "wait_text (?s)Page 3 \\|.*KiB",
+steps = ["key a", "select Out of sync items", "key enter", "wait_text (?s)Page 1 \\|.*KiB", "key l", "wait_text (?s)Page 2 \\|.*KiB", "key l", "wait_text (?s)Page 3 \\|.*KiB",
   "key l", "wait_text (?s)Page 4 \\|.*KiB", "key l", "wait_text (?s)Page 5 \\|.*KiB", "key l", "wait_text (?s)Page 6 \\|.*KiB", "key l", "wait_text (?s)Page 7 \\|.*KiB",
-  "key l", "wait_text (?s)Page 8 \\|.*KiB", "key l", "wait_text (?s)Page 9 \\|.*KiB", "select part-00215.bin +queued", "shot before-first", "key p",
+  "key l", "wait_text (?s)Page 8 \\|.*KiB", "key l", "wait_text (?s)Page 9 \\|.*KiB", "select part-00215.bin +Queued", "shot before-first", "key p",
   "world expect a /rest/db/need?folder=alpha queued.0.name \"part-00215.bin\"", "shot fetch-first", "key esc"]
 wire = ["POST /rest/db/prio"]
 changes = []
@@ -29,13 +29,13 @@ steps = ["world option maxRecvKbps 0", "wait_text UP TO DATE 120"]
 [[stage]]
 name = "local-changes"
 steps = ["world folder type \"receiveonly\"", "world expect a /rest/config/folders/alpha type \"receiveonly\"", "pause 3", "world write a only-here.txt", "wait_text LOCAL ADDITIONS 60",
-  "key a", "select Local changes", "key enter", "wait_text only-here.txt", "shot local-changes", "key esc"]
+  "key a", "select Locally changed items", "key enter", "wait_text only-here.txt", "shot local-changes", "key esc"]
 wire = []
 
 [[stage]]
 name = "remote-needed"
 steps = ["world folder type \"sendreceive\"", "world pause b true", "world write a for-b.txt", "key l", "select \\S+ b ", "wait_text OUT OF SYNC|SYNCING|% 60",
-  "key a", "select Remote needed items", "key enter", "wait_text for-b.txt 20", "shot remote-needed", "key esc"]
+  "key a", "select Out of sync items", "key enter", "wait_text for-b.txt 20", "shot remote-needed", "key esc"]
 wire = []
 
 # B deletes a directory in which A has an ignored file: Syncthing keeps it.

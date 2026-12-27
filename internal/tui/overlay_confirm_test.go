@@ -37,7 +37,7 @@ func TestDestructiveActionsAskFirst(t *testing.T) {
 	t.Parallel()
 	subjects := map[actionKind]string{
 		actionRemoveFolder: "Remove folder docs", actionRemoveDevice: "Remove device laptop",
-		actionOverride: "Override remote changes for docs", actionRevert: "Revert local changes for docs",
+		actionOverride: "Override changes for docs", actionRevert: "Revert local changes for docs",
 		actionRestart: "Restart Syncthing", actionShutdown: "Shutdown Syncthing",
 	}
 	for kind := range subjects {

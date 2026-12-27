@@ -81,7 +81,7 @@ changes = ["~options urAccepted=3 urSeen=3 urUniqueId"]
 
 [[stage]]
 name = "clear-errors"
-steps = ["world error the disk is full", "wait_text Syncthing errors 60", "select ! Syncthing errors", "key a", "select OK", "key enter",
+steps = ["world error the disk is full", "wait_text Notice: Syncthing errors 60", "select ! Notice: Syncthing errors", "key a", "select OK", "key enter",
   "world expect a /rest/system/error errors null"]
 wire = ["POST /rest/system/error/clear"]
 changes = []

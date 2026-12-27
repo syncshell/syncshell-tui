@@ -5,6 +5,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -78,7 +79,7 @@ func (m Model) openRemoteItems() (Model, tea.Cmd) {
 	m.beginViewContext()
 	m.task = &itemsState{
 		kind:      syncthing.ItemsRemoteNeeded,
-		title:     "Remote needed items",
+		title:     "Out of sync items on " + deviceName(device, false),
 		folderIDs: folderIDs,
 		deviceID:  device.DeviceID,
 		page:      1,
@@ -201,11 +202,46 @@ func (m Model) itemsTotal(state *itemsState, folderID string) int {
 	return completion.NeedItems + completion.NeedDeletes
 }
 
+// itemStatus says what is with a listed item, in the words of FILE-STATES.md in
+// the Syncshell directory. Whether a needed item has an older version here is
+// not known: Syncthing may run on another computer.
+func (m Model) itemStatus(kind syncthing.ItemKind, folderID string, item syncthing.FileItem) resourceStatus {
+	switch kind {
+	case syncthing.ItemsFailed:
+		return resourceStatus{role: roleDanger}
+	case syncthing.ItemsLocalChanges:
+		encrypted := slices.ContainsFunc(m.snapshot.Config.Folders, func(folder syncthing.Folder) bool {
+			return folder.ID == folderID && folder.Type == "receiveencrypted"
+		})
+		switch {
+		case encrypted:
+			return resourceStatus{"Unexpected Item", roleWarning}
+		case item.Deleted:
+			return resourceStatus{"Locally Deleted", roleWarning}
+		}
+		return resourceStatus{"Locally Changed", roleWarning}
+	case syncthing.ItemsNeeded:
+		switch {
+		case item.Category == "progress":
+			return resourceStatus{"Syncing", roleWarning}
+		case item.Category == "queued":
+			return resourceStatus{"Queued", roleWarning}
+		case item.Deleted:
+			return resourceStatus{"Deleted Elsewhere", roleWarning}
+		}
+		return resourceStatus{"Out of Sync", roleWarning}
+	}
+	if item.Deleted {
+		return resourceStatus{"Deleted", roleMuted}
+	}
+	return resourceStatus{role: roleMuted}
+}
+
 func (m Model) itemsView() string {
 	state := m.items()
 	folderID := state.folderIDs[state.folderIndex]
 	lines := []string{
-		m.styles.selected.Render(state.title) + " - " + sanitize(folderID),
+		m.styles.selected.Render(sanitize(state.title)) + " - " + sanitize(folderID),
 		fmt.Sprintf("Page %d | %d total", state.page, m.itemsTotal(state, folderID)),
 		"",
 	}
@@ -225,26 +261,33 @@ func (m Model) itemsView() string {
 			if name == "" {
 				name = item.Path
 			}
+			status := m.itemStatus(state.kind, folderID, item)
 			detail := formatBytes(item.Size)
 			if item.Deleted {
-				detail = "deleted" // its size is 0 B, like an empty file's
+				detail = "" // its size is 0 B, like an empty file's
 			}
 			if item.Error != "" {
 				detail = item.Error
-			}
-			if item.Category != "" {
-				detail = item.Category + " | " + detail
 			}
 			if progress, ok := m.downloadProgress[folderID][item.Name]; ok && progress.BytesTotal > 0 {
 				detail = fmt.Sprintf("%d%% | %s/%s", 100*progress.BytesDone/progress.BytesTotal,
 					formatBytes(progress.BytesDone), formatBytes(progress.BytesTotal))
 			}
-			line := marker + truncate(sanitize(name), max(20, m.width/2)) + "  " +
-				truncate(sanitize(detail), max(12, m.width/3))
-			if index == state.selected {
-				line = m.styles.selected.Render(line)
+			name = marker + truncate(sanitize(name), max(20, m.width/2)) + "  "
+			if detail != "" && status.label != "" {
+				detail = " | " + detail
 			}
-			lines = append(lines, line)
+			detail = truncate(sanitize(status.label+detail), max(12, m.width/3))
+			if index == state.selected {
+				lines = append(lines, m.styles.selected.Render(name+detail))
+				continue
+			}
+			// Only an error is colored as a whole; it has no word before it.
+			word, rest := detail, ""
+			if status.label != "" && strings.HasPrefix(detail, status.label) {
+				word, rest = status.label, detail[len(status.label):]
+			}
+			lines = append(lines, name+m.roleStyle(status.role).Render(word)+rest)
 		}
 	}
 	help := "j/k select  h/l page  r refresh  Esc close"

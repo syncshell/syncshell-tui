@@ -36,9 +36,9 @@ func (m Model) openFolderMenu() Model {
 		{label: "Edit folder", kind: actionEditFolder},
 		{label: "Add folder", kind: actionAddFolder},
 		{label: "Ignore patterns", kind: actionIgnores},
-		{label: "Needed items", kind: actionNeededItems},
+		{label: "Out of sync items", kind: actionNeededItems},
 		{label: "Failed items", kind: actionFailedItems},
-		{label: "Local changes", kind: actionLocalChanges},
+		{label: "Locally changed items", kind: actionLocalChanges},
 	}
 	if folder.Versioning.Type != "" {
 		entries = append(entries, actionEntry{label: "Restore versions", kind: actionVersions})
@@ -46,7 +46,7 @@ func (m Model) openFolderMenu() Model {
 	status := m.snapshot.FolderStatus[folder.ID]
 	state := folderStateCode(folder, status)
 	if folder.Type == "sendonly" && state == "outofsync" {
-		entries = append(entries, actionEntry{label: "Override remote changes", kind: actionOverride})
+		entries = append(entries, actionEntry{label: "Override changes", kind: actionOverride})
 	}
 	if (folder.Type == "receiveonly" || folder.Type == "receiveencrypted") &&
 		status.ReceiveOnlyTotalItems > 0 &&
@@ -80,7 +80,7 @@ func (m Model) openDeviceMenu() Model {
 	}
 	if !local {
 		entries = append(entries,
-			actionEntry{label: "Remote needed items", kind: actionRemoteNeeded},
+			actionEntry{label: "Out of sync items", kind: actionRemoteNeeded},
 			actionEntry{label: "Remove device", kind: actionRemoveDevice})
 	}
 	m.task = &actionMenu{
@@ -113,7 +113,7 @@ func (m Model) openGlobalMenu() Model {
 		actionEntry{label: "Resume all folders", kind: actionResumeFolders},
 		actionEntry{label: "Pause all remote devices", kind: actionPauseDevices},
 		actionEntry{label: "Resume all remote devices", kind: actionResumeDevices},
-		actionEntry{label: "Scan all folders", kind: actionScanAll},
+		actionEntry{label: "Rescan all folders", kind: actionScanAll},
 		actionEntry{label: "Recent changes", kind: actionRecentChanges},
 		actionEntry{label: "Connection diagnostics", kind: actionDiagnostics},
 		actionEntry{label: "Logs", kind: actionLogs},
@@ -239,7 +239,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionPauseDevices, actionResumeDevices:
 		return m.pauseAllDevices(entry.kind == actionPauseDevices)
 	case actionScanAll:
-		return m.startScan("Scan of all folders requested", "")
+		return m.startScan("Rescan of all folders requested", "")
 
 	case actionRemoveFolder, actionRemoveDevice, actionOverride, actionRevert,
 		actionRestart, actionShutdown:

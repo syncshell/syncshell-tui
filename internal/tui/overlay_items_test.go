@@ -45,7 +45,40 @@ func TestDeletedItemsSayDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	m.items().items = page.Items(syncthing.ItemsLocalChanges)
-	if view := m.itemsView(); !strings.Contains(view, "deleted") {
+	if view := m.itemsView(); !strings.Contains(view, "Locally Deleted") || strings.Contains(view, "0 B") {
 		t.Fatalf("view:\n%s", view)
+	}
+}
+
+func TestItemsSayWhatIsWithThem(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		kind       syncthing.ItemKind
+		folderType string
+		page       string
+		word, rest string
+		role       statusRole
+	}{
+		{syncthing.ItemsNeeded, "", `{"progress":[{"name":"a","size":2}]}`, "Syncing", " | 2 B", roleWarning},
+		{syncthing.ItemsNeeded, "", `{"queued":[{"name":"a","size":2}]}`, "Queued", " | 2 B", roleWarning},
+		{syncthing.ItemsNeeded, "", `{"rest":[{"name":"a","size":2}]}`, "Out of Sync", " | 2 B", roleWarning},
+		{syncthing.ItemsNeeded, "", `{"rest":[{"name":"a","deleted":true}]}`, "Deleted Elsewhere", "", roleWarning},
+		{syncthing.ItemsLocalChanges, "receiveonly", `{"files":[{"name":"a","size":2}]}`, "Locally Changed", " | 2 B", roleWarning},
+		{syncthing.ItemsLocalChanges, "receiveencrypted", `{"files":[{"name":"a","size":2}]}`, "Unexpected Item", " | 2 B", roleWarning},
+		{syncthing.ItemsFailed, "", `{"errors":[{"path":"a","error":"no space"}]}`, "no space", "", roleDanger},
+		{syncthing.ItemsRemoteNeeded, "", `{"files":[{"name":"a","size":2}]}`, "2 B", "", roleMuted},
+	} {
+		m := coloredModel()
+		m.width, m.height = 120, 36
+		m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Type: test.folderType}}
+		var page syncthing.ItemPage
+		if err := json.Unmarshal([]byte(test.page), &page); err != nil {
+			t.Fatal(err)
+		}
+		m.task = &itemsState{kind: test.kind, folderIDs: []string{"docs"}, page: 1, perPage: 5,
+			selected: 1, items: page.Items(test.kind)}
+		if want := "  a  " + m.roleStyle(test.role).Render(test.word) + test.rest; !strings.Contains(m.itemsView(), want+"\n") {
+			t.Errorf("%s %s: no %q in\n%q", test.kind, test.page, want, m.itemsView())
+		}
 	}
 }

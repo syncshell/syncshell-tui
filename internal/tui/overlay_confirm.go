@@ -49,7 +49,7 @@ func (m Model) askConfirmation(kind actionKind) Model {
 			return m.client.DeleteResource(ctx, syncthing.ResourceDevice, device.DeviceID)
 		}
 	case kind == actionOverride && folderOK:
-		confirm.title = "Override remote changes for " + folder.ID + "?"
+		confirm.title = "Override changes for " + folder.ID + "?"
 		confirm.detail = "Other devices will be overwritten to match this device; remote-only files may be deleted."
 		confirm.verb = "override"
 		confirm.write = func(ctx context.Context) error { return m.client.Override(ctx, folder.ID) }

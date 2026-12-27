@@ -32,7 +32,7 @@ steps = ["key 1", "world folder type \"sendonly\"", "pause 3", "world write b fr
 
 [[stage]]
 name = "override"
-steps = ["select ▣ alpha", "key a", "select Override remote changes", "key enter", "shot override-confirm",
+steps = ["select ▣ alpha", "key a", "select Override changes", "key enter", "shot override-confirm",
   "key y", "wait_text UP TO DATE 60", "world expect_no_file b from-b.txt"]
 wire = ["POST /rest/db/override"]
 changes = []
