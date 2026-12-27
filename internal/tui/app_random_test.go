@@ -462,10 +462,25 @@ func (u *randomUse) update(message tea.Msg) {
 	if before.operation != "" && u.m.operation != "" && u.m.operation != before.operation && u.m.restart == nil {
 		u.fail("R1: %q took the place of %q", u.m.operation, before.operation)
 	}
+	// A message that seems to change nothing keeps the drawn screen. Only the age
+	// in the header goes on.
+	if u.m.unchanged && u.m.screen.current && len(u.steps)%3 == 0 {
+		fresh := u.m
+		fresh.unchanged, fresh.screen = false, &drawnScreen{}
+		if ageless(fresh.View().Content) != ageless(u.m.View().Content) {
+			u.fail("R7: the screen is outdated after %T", message)
+		}
+	}
 	// Drawing takes most of the time, so the search looks less often.
 	if searching := u.chosen != nil; !u.m.unchanged && !u.idle && (!searching || len(u.steps)%3 == 0) {
 		u.look()
 	}
+}
+
+func ageless(screen string) string {
+	before, _, _ := strings.Cut(ansi.Strip(screen), "updated ")
+	_, after, _ := strings.Cut(ansi.Strip(screen), "\n")
+	return strings.Join(strings.Fields(before), " ") + "\n" + after // it stands on the right
 }
 
 // openQuestion is the question that waits for an answer. The state behind the
