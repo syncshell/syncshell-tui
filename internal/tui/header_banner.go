@@ -13,9 +13,14 @@ import (
 
 // A terminal has one size of letters, so the logo is drawn with blocks. A window
 // with room for that has a header of two rows instead of one.
-var bannerLogo = []string{
-	"█▀▀ █▄█ █▄ █ █▀▀ █▀▀ █ █ █▀▀ █   █  ",
-	"▄▄█  █  █ ▀█ █▄▄ ▄▄█ █▀█ ██▄ █▄▄ █▄▄",
+var bannerLogo = [][2]string{
+	{"█▀▀ █▄█ █▄ █ █▀▀ ", "█▀▀ █ █ █▀▀ █   █  "},
+	{"▄▄█  █  █ ▀█ █▄▄ ", "▄▄█ █▀█ ██▄ █▄▄ █▄▄"},
+}
+
+// logoText has the two halves of the name in two colors, as the desktop app.
+func (m Model) logoText(halves [2]string) string {
+	return m.styles.strong(m.styles.text).Render(halves[0]) + m.styles.accent.Render(halves[1])
 }
 
 const (
@@ -41,7 +46,7 @@ func (m Model) bannerView(width int) string {
 	if extra := m.syncStateExtra(); extra != "" {
 		right[0] += "  " + extra
 	}
-	logo := func(row int) string { return " " + m.styles.accent.Render(bannerLogo[row]) }
+	logo := func(row int) string { return " " + m.logoText(bannerLogo[row]) }
 	room := width - ansi.StringWidth(logo(1)+right[1]) - 8
 	device := m.styles.muted.Render("  @") + m.deviceTitle(room)
 	return edgeCell(logo(0), right[0]+" ", width) + "\n" + edgeCell(logo(1)+device, right[1]+" ", width)

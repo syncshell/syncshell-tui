@@ -106,7 +106,7 @@ func (m Model) headerView(width int) string {
 	if extra := m.syncStateExtra(); take(extra, 2) {
 		right += "  " + extra
 	}
-	if logo := m.styles.accent.Render("SYNCSHELL"); take(logo, 2) {
+	if logo := m.logoText([2]string{"SYNC", "SHELL"}); take(logo, 2) {
 		left = logo + "  " + left
 	}
 	if m.trafficText() != "" {

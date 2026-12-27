@@ -34,7 +34,7 @@ func TestBannerHasLogoDeviceAndState(t *testing.T) {
 	if len(rows) != len(bannerLogo) {
 		t.Fatalf("%d rows", len(rows))
 	}
-	if want := " " + bannerLogo[1] + "  @⌂ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0]) {
+	if want := " " + bannerLogo[1][0] + bannerLogo[1][1] + "  @⌂ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0][0]+bannerLogo[0][1]) {
 		t.Errorf("left side:\n%s", strings.Join(rows, "\n"))
 	}
 	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h   ↓ 2.0 KiB/s  ↑ 0 B/s") || !strings.Contains(rows[0], "●") {
