@@ -21,7 +21,7 @@ func (m Model) conflictMasterView(width, height int) string {
 	}
 	groups := m.filteredConflicts()
 	lines := []string{edgeCell(" Filter: "+filter,
-		fmt.Sprintf("%d conflicts ", len(groups)), width)}
+		countNoun(len(groups), "conflict")+" ", width)}
 	if m.conflicts.loading {
 		return strings.Join(append(lines,
 			" "+m.loadingSpinner.View()+" Loading conflict index"), "\n")

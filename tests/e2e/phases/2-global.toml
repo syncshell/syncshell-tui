@@ -30,22 +30,6 @@ steps = ["key ctrl+p", "select Resume all remote devices", "key enter", "wait_te
 wire = ["PUT /rest/config/devices"]
 changes = ["~device {b} paused=false"]
 
-# On a PUT, Syncthing gives the folder what it lacks of the default versioning.
-# cleanoutDays among it would delete old versions.
-[[stage]]
-name = "pause-with-default-versioning"
-steps = ['world default versioning {"type":"simple","params":{"keep":"5","cleanoutDays":"3"}}', "key ctrl+p", "select Pause all folders",
-  "key enter", "wait_text All folders paused"]
-wire = ["PATCH /rest/config/folders/alpha"]
-changes = ["~defaults folder", "~folder alpha paused=true"]
-
-[[stage]]
-name = "resume-with-default-versioning"
-steps = ["key ctrl+p", "select Resume all folders", "key enter", "wait_text All folders resumed",
-  'world default versioning {"type":"","params":{}}']
-wire = ["PATCH /rest/config/folders/alpha"]
-changes = ["~defaults folder", "~folder alpha paused=false"]
-
 # Syncthing cannot pause itself: on this device, p stands for all folders.
 [[stage]]
 name = "pause-this-device"
@@ -66,3 +50,18 @@ steps = ["world put a new.txt", "key ctrl+p", "select Rescan all folders", "key 
   "world expect a /rest/db/status?folder=alpha localFiles 1"]
 wire = ["POST /rest/db/scan"]
 changes = []
+
+# On a PUT, Syncthing gives the folder what it lacks of the default versioning.
+# cleanoutDays among it would delete old versions. Last, as the defaults stay.
+[[stage]]
+name = "pause-with-default-versioning"
+steps = ['world default versioning {"type":"simple","params":{"keep":"5","cleanoutDays":"3"}}', "key ctrl+p", "select Pause all folders",
+  "key enter", "wait_text All folders paused"]
+wire = ["PATCH /rest/config/folders/alpha"]
+changes = ["~defaults folder", "~folder alpha paused=true"]
+
+[[stage]]
+name = "resume-with-default-versioning"
+steps = ["key ctrl+p", "select Resume all folders", "key enter", "wait_text All folders resumed"]
+wire = ["PATCH /rest/config/folders/alpha"]
+changes = ["~folder alpha paused=false"]
