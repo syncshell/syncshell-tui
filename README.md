@@ -136,6 +136,7 @@ Press `?` for this list. The mouse works, too.
 | `-theme NAME`                      | `auto`, `dark`, `light`, or a theme like `nord` |
 | `-icons NAME`                      | `unicode`, `nerd` or `ascii`                    |
 | `-color MODE`                      | `auto`, `always` or `never`                     |
+| `-intro=false`                     | start without the logo                          |
 
 By default the TUI uses the colors of your terminal and follows them when they
 change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it
@@ -189,4 +190,4 @@ The API key allows changing Syncthing's whole configuration, so the TUI reads it
 only from Syncthing's own configuration or from a private file, never from the
 command line.
 
-Syncshell TUI is licensed under the [MPL-2.0](LICENSE).
+Syncshell TUI is [MIT licensed](LICENSE).

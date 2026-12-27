@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 // Package launch starts a Syncthing that has never run, when the user asks.
 // It never enables a start at login.

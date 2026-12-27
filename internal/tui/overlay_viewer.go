@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package tui
 
@@ -100,7 +100,7 @@ func (m Model) viewerContent(ctx context.Context, state viewerState) (string, er
 			"Syncshell TUI\n\nOne Syncthing, every interface.\n\n" +
 				"Syncthing " + sanitize(m.snapshot.Version.Version) + "\n" +
 				"https://syncthing.net/\nhttps://github.com/syncshell/syncshell-tui",
-			"License\n\nSyncshell TUI is licensed under MPL-2.0.\n\n" +
+			"License\n\nSyncshell TUI is MIT licensed.\n\n" +
 				"Syncthing is distributed under MPL-2.0.",
 		}
 		return pages[wrapIndex(state.page, len(pages))], nil
