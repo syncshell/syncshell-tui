@@ -27,15 +27,15 @@ models() {
   go test -count=1 -timeout 90s -tags models -run 'TestModels' ./verification
 }
 
-# The phases run without a network, so neither the user's own Syncthing nor
-# another device is in reach.
+# The phases run without a network, home or session bus, so neither the user's
+# own Syncthing nor another device is in reach.
 end_to_end() {
   local tool phase
   for tool in bwrap syncthing; do command -v $tool > /dev/null || { echo "needs $tool"; return 1; }; done
   mkdir -p "$out/e2e"
   go build -tags e2e -o "$out/e2e/e2e" ./tests/e2e && go build -o "$out/e2e/tui" ./cmd/syncshell-tui || return 1
   for phase in tests/e2e/phases/*.toml; do echo "$phase"; done | xargs -P 4 -I{} bash -c 'one=$(basename "$2" .toml); mkdir -p "$1/e2e/$one"
-    bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --bind "$1/e2e/$one" /mnt --tmpfs "$HOME" --ro-bind "$1/e2e/e2e" /tmp/e2e --ro-bind "$1/e2e/tui" /tmp/tui \
+    bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /run --tmpfs /tmp --bind "$1/e2e/$one" /mnt --tmpfs "$HOME" --ro-bind "$1/e2e/e2e" /tmp/e2e --ro-bind "$1/e2e/tui" /tmp/tui \
       --ro-bind "$PWD/tests" /tmp/tests --unshare-net --unshare-pid --die-with-parent --setenv XDG_CACHE_HOME /mnt --chdir /tmp /tmp/e2e -built /tmp/tui -phase "/tmp/$2" > "$1/e2e/$one/log" 2>&1
     grep -hE ": (fail|invalid)|^  - " "$1/e2e/$one"/syncshell-tui-e2e/runs/*/report.md || { grep -q ": pass" "$1/e2e/$one"/syncshell-tui-e2e/runs/*/report.md || cat "$1/e2e/$one/log"; }' _ "$out" {} > "$out/e2e/problems"
   cat "$out/e2e/problems"; [ ! -s "$out/e2e/problems" ]
