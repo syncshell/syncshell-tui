@@ -1,4 +1,4 @@
-<h1 align="center">Syncshell TUI = <strong>Sync</strong>thing in your <strong>shell</strong></h1>
+<h1 align="center">Syncshell TUI</h1>
 
 <p align="center">
   <a href="https://github.com/syncshell/syncshell-tui/actions/workflows/ci.yml">
@@ -277,7 +277,7 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
-| 0.1.3   | next       | tab for the views, a footer in two rows            |
+| 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |
 |         |            | panes that can be resized, unfolded details        |
 |         |            | open and compare both versions of a conflict       |
 |         |            | uptime and live rates, the device ID as a QR code  |
