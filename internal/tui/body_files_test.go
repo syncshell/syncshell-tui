@@ -43,7 +43,8 @@ func filesModel() (Model, *fakeClient) {
 // press sends keys and lets every answer come. Timers run in simulated time.
 func press(m Model, keys ...string) Model {
 	named := map[string]tea.KeyPressMsg{"enter": {Code: tea.KeyEnter}, "ctrl+enter": {Code: tea.KeyEnter, Mod: tea.ModCtrl},
-		"esc": {Code: tea.KeyEscape}, "space": {Code: tea.KeySpace, Text: " "}}
+		"esc": {Code: tea.KeyEscape}, "space": {Code: tea.KeySpace, Text: " "},
+		"tab": {Code: tea.KeyTab}, "shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift}}
 	for _, key := range keys {
 		message, ok := named[key]
 		if !ok {
@@ -78,7 +79,7 @@ func TestTreeMovesInAndOut(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m, _ := filesModel()
 		for _, step := range []struct{ key, chosen, view string }{
-			{"l", "docs:", "[Devices]"}, {"l", "docs:", "[Files]"},
+			{"shift+tab", "docs:", "[Files]"},
 			{"l", "docs:", "[Files]"},              // unfolds docs
 			{"l", "docs:work", "[Files]"},          // to the first in it
 			{"l", "docs:work", "[Files]"},          // unfolds work
@@ -89,12 +90,12 @@ func TestTreeMovesInAndOut(t *testing.T) {
 			{"h", "docs:work", "[Files]"}, // to the parent
 			{"h", "docs:work", "[Files]"}, // folds it
 			{"h", "docs:", "[Files]"},
-			{"h", "docs:", "[Files]"},   // folds docs
-			{"h", "docs:", "[Devices]"}, // and out
-			{"]", "docs:", "[Files]"}, {"]", "docs:", "[Folders]"}, {"[", "docs:", "[Files]"},
+			{"h", "docs:", "[Files]"}, // folds docs
+			{"h", "docs:", "[Files]"}, // and stays
+			{"tab", "docs:", "[Folders]"}, {"shift+tab", "docs:", "[Files]"},
 			{"G", "music:", "[Files]"}, {"j", "music:", "[Files]"}, {"g", "docs:", "[Files]"},
 			{"space", "docs:", "[Files]"}, {"j", "docs:work", "[Files]"}, {"enter", "docs:work", "[Details]"},
-			{"[", "docs:work", "[Devices]"},
+			{"shift+tab", "docs:work", "[Devices]"},
 		} {
 			m = press(m, step.key)
 			shown := screen(m)
@@ -118,7 +119,7 @@ func TestFolderOpensInTheTree(t *testing.T) {
 			if !m.onFiles() || m.region != focusMaster || m.files.chosen != (fileKey{folder: "music"}) || !strings.Contains(screen(m), "notes.txt") {
 				t.Errorf("%s: chosen %v\n%s", name, m.files.chosen, screen(m))
 			}
-			if m = press(m, "["); m.folderID != "music" {
+			if m = press(m, "tab"); m.folderID != "music" {
 				t.Errorf("%s: the list went back to %s", name, m.folderID)
 			}
 		})

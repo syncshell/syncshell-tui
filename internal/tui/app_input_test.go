@@ -6,11 +6,13 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -102,12 +104,12 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 
 	updated, _ := model.updateKey(keyPress('l'))
 	model = updated
-	if model.focus != devicesFocus {
-		t.Fatal("horizontal navigation did not select devices")
+	if model.focus != foldersFocus || model.region != focusDetail {
+		t.Fatal("horizontal navigation did not reach the details")
 	}
 	updated, _ = model.updateKey(keyPress('h'))
 	model = updated
-	if model.focus != foldersFocus {
+	if model.focus != foldersFocus || model.region != focusMaster {
 		t.Fatal("horizontal navigation did not return to folders")
 	}
 
@@ -125,21 +127,60 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 
 }
 
-func TestTabCyclesMainWorkspaces(t *testing.T) {
+// Numbers are for the tabs, tab is for the views in the first one.
+func TestTabCyclesTheViews(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
-	model.updatedAt = time.Now()
-	model.loading = false
-	updated, _ := model.updateKey(tea.KeyPressMsg(tea.Key{Code: tea.KeyTab}))
-	model = updated
-	if model.activeTab != conflictsTab {
-		t.Fatalf("tab selected workspace %d", model.activeTab)
+	m := slotModel()
+	back := tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	next := tea.KeyPressMsg{Code: tea.KeyTab}
+	for index, step := range []struct {
+		key  tea.KeyPressMsg
+		want int
+	}{
+		{next, devicesFocus}, {next, filesFocus}, {next, foldersFocus}, {back, filesFocus}, {back, devicesFocus},
+		{keyPress('l'), devicesFocus}, {next, filesFocus}, // from the details to a list
+		{keyPress(']'), foldersFocus}, {keyPress('['), filesFocus},
+	} {
+		m = sendAll(m, step.key)
+		if m.focus != step.want || m.activeTab != overviewTab || index != 5 && m.region != focusMaster {
+			t.Fatalf("step %d: view %d of tab %d, region %d, want %d", index, m.focus, m.activeTab, m.region, step.want)
+		}
 	}
-	updated, _ = model.updateKey(tea.KeyPressMsg(tea.Key{
-		Code: tea.KeyTab, Mod: tea.ModShift,
-	}))
-	if updated.activeTab != overviewTab {
-		t.Fatalf("shift-tab selected workspace %d", updated.activeTab)
+	for _, tab := range []int{conflictsTab, notificationsTab} {
+		if other := sendAll(m, keyPress(rune('1'+tab)), next); other.activeTab != tab || other.focus != m.focus {
+			t.Errorf("tab went from tab %d to %d, view %d", tab, other.activeTab, other.focus)
+		}
+	}
+}
+
+// In a narrow window "Files" was cut off.
+func TestEveryViewShowsAtEveryWidth(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Folders = make([]syncthing.Folder, 91)
+	m.snapshot.Config.Devices = make([]syncthing.Device, 107)
+	row := func() string {
+		line, _, _ := strings.Cut(ansi.Strip(m.overviewMasterView(m.screenLayout(true).masterWidth, 20)), "\n")
+		return line
+	}
+	for m.width = minimumWidth; m.width <= 200; m.width++ {
+		for m.focus = filesFocus; m.focus <= devicesFocus; m.focus++ {
+			for _, m.region = range []focusRegion{focusMaster, focusDetail} {
+				row := row()
+				if !strings.Contains(row, "View: ") || !strings.Contains(row, "(91)") || !strings.Contains(row, "(107)") {
+					t.Fatalf("%d columns: %q", m.width, row)
+				}
+				for view, name := range overviewViews {
+					at := strings.Index(row, name)
+					if at < 0 {
+						t.Fatalf("%d columns, view %d: %q lost %s", m.width, m.focus, row, name)
+					}
+					if clicked, _ := m.clickOverviewSelector(at + 1); clicked.focus != view {
+						t.Fatalf("%d columns: a click on %s in %q chose %d", m.width, name, row, clicked.focus)
+					}
+				}
+			}
+		}
 	}
 }
 

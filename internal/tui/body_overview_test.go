@@ -132,7 +132,34 @@ func TestEnterOpensAndClosesADetailSection(t *testing.T) {
 	}
 }
 
-// Folders, Devices and Details are one row of views for h and l.
+// "Disconnected" stood further left on the devices that are inactive, too.
+func TestDeviceStatesStandInLine(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "a", Name: "chronos"}, {DeviceID: "b", Name: "Chronos (Windows)"}}
+	m.snapshot.DeviceStats = map[string]syncthing.DeviceStats{
+		"a": {LastSeen: time.Now()}, "b": {LastSeen: time.Now().Add(-30 * 24 * time.Hour)},
+	}
+	m.snapshot.Connections.Connections = map[string]syncthing.Connection{}
+	columns := map[int]bool{}
+	for _, row := range m.deviceMasterRows(60) {
+		if at := strings.Index(ansi.Strip(row.text), "DISCONNECTED"); at >= 0 {
+			columns[ansi.StringWidth(ansi.Strip(row.text)[:at])] = true
+		}
+	}
+	if len(columns) != 1 {
+		t.Errorf("the states start in columns %v: %v", columns, m.deviceMasterRows(60))
+	}
+	m.width, m.height, m.focus = 100, 40, devicesFocus
+	m.keepSelections()
+	m.snapshot.Config.Devices[0].Name = "syncshell-server"
+	m.overviewFilter.SetValue("")
+	if shown := screen(m); !strings.Contains(shown, "syncshell-server  DISCONNECTED ") || !strings.Contains(shown, "Chronos (Windows)") {
+		t.Errorf("a name was cut although there is room:\n%s", shown)
+	}
+}
+
+// h and l go between a list and its details, and never to another list.
 func TestSidewaysReachesTheDetails(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
@@ -143,9 +170,9 @@ func TestSidewaysReachesTheDetails(t *testing.T) {
 		key  tea.KeyPressMsg
 		want string
 	}{
-		{keyPress('l'), "[Devices]"}, {keyPress('l'), "[Files]"}, {keyPress('h'), "[Devices]"},
-		{keyPress('h'), "[Folders]"}, {keyPress('h'), "[Details]"}, {keyPress('h'), "[Folders]"},
-		{enter, "[Details]"}, {keyPress('l'), "[Folders]"},
+		{keyPress('h'), "[Folders]"}, {keyPress('l'), "[Details]"}, {keyPress('l'), "[Details]"},
+		{keyPress('h'), "[Folders]"}, {enter, "[Details]"}, {keyPress('h'), "[Folders]"},
+		{tea.KeyPressMsg{Code: tea.KeyTab}, "[Devices]"}, {keyPress('l'), "[Details]"}, {keyPress('h'), "[Devices]"},
 	} {
 		m = sendAll(m, step.key)
 		shown := screen(m)

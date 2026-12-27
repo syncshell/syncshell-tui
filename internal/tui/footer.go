@@ -40,11 +40,11 @@ func (m Model) footerView(width int) string {
 	if m.task != nil {
 		return m.taskFooterView(width)
 	}
-	// The tabs show their keys, and that enter leads to the details is soon
-	// found out. What opens something is not, so it stays the longest.
-	hints := []footerHint{{"tab/S-tab", "tabs", 4}, {"hjkl", "moves", 2}}
+	// That tab changes the view and enter leads to the details is soon found
+	// out. What opens something is not, so it stays the longest.
+	hints := []footerHint{{"tab", "views", 4}, {"hjkl", "moves", 2}}
 	if m.activeTab != overviewTab {
-		hints[1].key = "j/k" // the others have nothing to the left or right
+		hints = []footerHint{{"j/k", "moves", 2}} // one list, nothing beside it
 	}
 	if opens := m.opensWhat(); opens != "" {
 		hints = append(hints, footerHint{m.openKey(), opens, 0})

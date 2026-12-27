@@ -98,10 +98,11 @@ func (m Model) tabAt(x int) (int, bool) {
 }
 
 func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
-	column, counts := ansi.StringWidth(" View: "), m.overviewCountLabels()
+	label, counts := m.viewsFor(m.screenLayout(true).masterWidth)
+	column := ansi.StringWidth(" " + label)
 	for view, name := range overviewViews {
 		width := ansi.StringWidth(name)
-		if view < len(counts) {
+		if counts[view] != "" {
 			width += ansi.StringWidth(" (" + counts[view] + ")")
 		}
 		if m.focus == view && m.region == focusMaster {

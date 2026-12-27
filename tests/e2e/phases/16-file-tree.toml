@@ -52,5 +52,5 @@ wire = []
 
 [[stage]]
 name = "leave-tree"
-steps = ["key [", "wait_text \\[Devices\\]", "key [", "wait_text \\[Folders\\]", "key ]", "key ]", "wait_text \\[Files\\]", "wait_text ▶ +□ holiday.txt"]
+steps = ["key shift+tab", "wait_text \\[Devices\\]", "key shift+tab", "wait_text \\[Folders\\]", "key shift+tab", "wait_text \\[Files\\]", "wait_text ▶ +□ holiday.txt"]
 wire = []

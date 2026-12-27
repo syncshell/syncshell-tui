@@ -26,7 +26,7 @@ type screenLayout struct {
 	detailWidth int
 }
 
-func computeLayout(width, height int, tabs, tree bool) screenLayout {
+func computeLayout(width, height int, tabs, tree bool, views int) screenLayout {
 	layout := screenLayout{width: max(1, width), height: max(1, height)}
 	if width < minimumWidth || height < minimumHeight {
 		layout.mode = layoutTooSmall
@@ -49,6 +49,7 @@ func computeLayout(width, height int, tabs, tree bool) screenLayout {
 	if tree {
 		layout.masterWidth = width * 11 / 20 // names, states and sizes side by side
 	}
+	layout.masterWidth = max(layout.masterWidth, views)
 	layout.detailWidth = max(1, width-layout.masterWidth-1)
 	return layout
 }
@@ -57,11 +58,15 @@ func computeLayout(width, height int, tabs, tree bool) screenLayout {
 // A size not yet known is not too small.
 func (m Model) tooSmall() bool {
 	return m.width > 0 && m.height > 0 &&
-		computeLayout(m.width, m.height, m.task == nil, false).mode == layoutTooSmall
+		computeLayout(m.width, m.height, m.task == nil, false, 0).mode == layoutTooSmall
 }
 
 func (m Model) screenLayout(tabs bool) screenLayout {
-	return computeLayout(m.width, m.height, tabs, tabs && m.onFiles())
+	views := 0
+	if tabs && m.activeTab == overviewTab {
+		views = max(m.viewsWidth(), min(m.width/2, m.deviceListWidth()))
+	}
+	return computeLayout(m.width, m.height, tabs, tabs && m.onFiles(), views)
 }
 
 // resizeFilters gives every filter the room its line has. Without a width an

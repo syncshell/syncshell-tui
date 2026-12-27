@@ -76,11 +76,11 @@ func (m Model) ignored() *ignoredState   { t, _ := m.task.(*ignoredState); retur
 func (m Model) helpView() string {
 	return strings.Join([]string{
 		m.styles.accent.Render("Keyboard help"),
-		"  1 / 2 / 3     select workspace",
-		"  Tab / S-Tab   next / previous workspace",
-		"  h / l         Folders, Devices, Files, Details; in forms the tabs",
-		"                in the file tree out and in, and at its edge the next view",
-		"  [ / ]         previous / next view, also from deep in the file tree",
+		"  1 / 2 / 3     Overview, Conflicts, Notifications",
+		"  Tab / S-Tab   next / previous view: Files, Folders, Devices",
+		"  ] / [         the same",
+		"  h / l         to the list / to its details; in forms the tabs",
+		"                in the file tree fold and unfold, out and in",
 		"  j / k         move through vertical choices",
 		"  Enter         open details or choose",
 		"  Ctrl-Enter, o a folder's files; a file in its program",

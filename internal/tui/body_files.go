@@ -654,7 +654,7 @@ func (m Model) updateFilesKey(key tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 		case row.open:
 			m.foldFile(row.key, true)
 		case row.top || row.where != "":
-			return m, nil, false // out of the tree, to the view on the left
+			// this is as far out as it goes
 		default:
 			m.chooseFile(row.key.parent())
 		}

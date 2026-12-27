@@ -97,7 +97,7 @@ func segmented(
 			)
 		}
 	}
-	return styles.accent.Render(label+": ") + strings.Join(parts, " ")
+	return styles.accent.Render(label) + strings.Join(parts, " ")
 }
 
 // bracketed marks the option that has the keys.

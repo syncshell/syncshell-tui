@@ -66,8 +66,9 @@ syncshell-tui
 A local Syncthing is found automatically. If none has ever run, the TUI offers
 to start it.
 
-- press `h` / `l` to switch between **Folders**, **Devices**, **Files** and
-  **Details**, `j` / `k` to select
+- press `Tab` to switch between **Files**, **Folders** and **Devices**
+- press `j` / `k` to select and `l` / `h` to go to the details and back; in the
+  file tree they unfold and fold
 - press `Ctrl-Enter` or `o` on a folder to see its files, and on a file to open
   it in its program
 - press `a` for everything the selected folder or device can do: edit, share,
@@ -138,10 +139,11 @@ Press `?` for this list. The mouse works, too.
 
 | Key          | Action                                             |
 | ------------ | -------------------------------------------------- |
-| `1` `2` `3`  | switch tabs, also `Tab`                            |
-| `h` `l`      | move sideways, also with the arrow keys; in the    |
-|              | file tree fold and unfold, at its edge go on       |
-| `[` `]`      | switch views, also from deep in the file tree      |
+| `1` `2` `3`  | Overview, Conflicts, Notifications                 |
+| `Tab`        | next view: Files, Folders, Devices; `Shift-Tab`    |
+|              | goes back, and `]` `[` do the same                 |
+| `h` `l`      | to the list and to its details, also with the      |
+|              | arrow keys; in the file tree fold and unfold       |
 | `j` `k`      | move up and down, also with the arrow keys         |
 | `Enter`      | open details, or choose                            |
 | `Ctrl-Enter` | open a folder's files, or a file in its program;   |

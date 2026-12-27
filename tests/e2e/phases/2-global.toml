@@ -19,7 +19,7 @@ changes = ["~folder alpha paused=false"]
 
 [[stage]]
 name = "pause-all-devices"
-steps = ["key ctrl+p", "select Pause all remote devices", "key enter", "wait_text All remote devices paused", "key l", "wait_text PAUSED",
+steps = ["key ctrl+p", "select Pause all remote devices", "key enter", "wait_text All remote devices paused", "key tab", "wait_text PAUSED",
   "shot devices-paused"]
 wire = ["PUT /rest/config/devices"]
 changes = ["~device {b} paused=true"]
@@ -69,7 +69,7 @@ changes = ["~folder alpha paused=false"]
 # The same trap when a folder is edited: only the name may change.
 [[stage]]
 name = "edit-with-default-versioning"
-steps = ["key h", "wait_text \\[Folders\\]", "key a", "select Edit folder", "key enter", "wait_text Folder Label", "select Folder Label", "key enter",
+steps = ["key shift+tab", "wait_text \\[Folders\\]", "key a", "select Edit folder", "key enter", "wait_text Folder Label", "select Folder Label", "key enter",
   "key ctrl+u", "type renamed", "key enter", "key ctrl+s", "wait_text Configuration saved"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha label=renamed"]

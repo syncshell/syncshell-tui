@@ -37,9 +37,9 @@ const (
 )
 
 const (
-	foldersFocus = iota
+	filesFocus = iota
+	foldersFocus
 	devicesFocus
-	filesFocus
 	detailsView // of what is selected in one of the lists, beside them
 )
 
@@ -152,6 +152,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		generation:       1,
 		hydrationID:      1,
 		loading:          true,
+		focus:            foldersFocus,
 		region:           focusMaster,
 		overviewFilter:   overviewFilter,
 		disclosures:      make(map[string]uint8),

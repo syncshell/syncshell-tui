@@ -82,16 +82,14 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		return m.selectTab(conflictsTab)
 	case "3":
 		return m.selectTab(notificationsTab)
-	case "tab":
-		m.region = focusMaster
-		return m.selectTab(wrapIndex(m.activeTab+1, 3))
-	case "shift+tab":
-		m.region = focusMaster
-		return m.selectTab(wrapIndex(m.activeTab-1, 3))
+	case "tab", "]":
+		return m.nextView(1), nil
+	case "shift+tab", "[":
+		return m.nextView(-1), nil
 	case "left", "h":
-		return m.moveHorizontal(-1)
+		return m.moveHorizontal(-1), nil
 	case "right", "l":
-		return m.moveHorizontal(1)
+		return m.moveHorizontal(1), nil
 	case "up", "k":
 		if m.region == focusMaster {
 			m.moveSelection(-1)
@@ -114,12 +112,6 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		// Inside tmux the key can work although the terminal does not say so.
 		m.ctrlEnter = m.ctrlEnter || value == "ctrl+enter"
 		return m.openSelected()
-	case "[", "]":
-		if m.activeTab == overviewTab {
-			delta := map[string]int{"[": -1, "]": 1}[value]
-			m.region, m.focus, m.detailSection = focusMaster, wrapIndex(m.focus+delta, len(overviewViews)), 0
-			m.keepSelections()
-		}
 	case "esc":
 		if m.region == focusDetail {
 			m.region = focusMaster
@@ -188,26 +180,26 @@ func (m Model) textInputFocused() bool {
 	return false
 }
 
-func (m Model) moveHorizontal(delta int) (Model, tea.Cmd) {
+// nextView goes through files, folders and devices from wherever one is.
+func (m Model) nextView(delta int) Model {
+	if m.activeTab == overviewTab {
+		m.region, m.focus, m.detailSection = focusMaster, wrapIndex(m.focus+delta, len(overviewViews)), 0
+		m.keepSelections()
+	}
+	return m
+}
+
+// moveHorizontal stays inside the view: between the list and its details.
+func (m Model) moveHorizontal(delta int) Model {
 	if m.activeTab != overviewTab {
-		return m, nil
+		return m
 	}
-	if m.region == focusDetail && delta < 0 {
-		m.region = focusMaster // back to the list that it belongs to
-		return m, nil
+	if delta < 0 {
+		m.region = focusMaster
+	} else if m.region == focusMaster {
+		m.region, m.detailSection = focusDetail, 0
 	}
-	view := m.focus
-	if m.region == focusDetail {
-		view = detailsView
-	}
-	m.detailSection = 0
-	if view = wrapIndex(view+delta, detailsView+1); view == detailsView {
-		m.region = focusDetail
-		return m, nil
-	}
-	m.region, m.focus = focusMaster, view
-	m.keepSelections()
-	return m, nil
+	return m
 }
 
 func (m Model) updateOverviewKey(key tea.KeyPressMsg) (Model, tea.Cmd, bool) {

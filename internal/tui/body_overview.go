@@ -7,9 +7,11 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
@@ -21,8 +23,27 @@ const (
 	focusDetail
 )
 
-// overviewViews are in the order of foldersFocus, devicesFocus and filesFocus.
-var overviewViews = []string{"Folders", "Devices", "Files"}
+// overviewViews are in the order of filesFocus, foldersFocus and devicesFocus.
+var overviewViews = []string{"Files", "Folders", "Devices"}
+
+// viewsWidth is what the row of the views needs with everything in it. A filter
+// does not count, or the list would grow and shrink with every letter.
+func (m Model) viewsWidth() int {
+	counts := []string{"", strconv.Itoa(len(m.snapshot.Config.Folders)), strconv.Itoa(len(m.snapshot.Config.Devices))}
+	return ansi.StringWidth(segmented(m.styles, "View: ", overviewViews, counts, foldersFocus)) + 2
+}
+
+// viewsFor is the label and the counts that fit beside the names of the views
+// when a filter makes the counts longer: a view that is cut off cannot be found.
+func (m Model) viewsFor(width int) (string, []string) {
+	counts := m.overviewCountLabels()
+	for _, label := range []string{"View: ", ""} {
+		if ansi.StringWidth(segmented(m.styles, label, overviewViews, counts, foldersFocus))+2 <= width {
+			return label, counts
+		}
+	}
+	return "", make([]string, len(overviewViews))
+}
 
 type masterRow struct {
 	id   string
@@ -63,7 +84,8 @@ func (m Model) overviewMasterView(width, height int) string {
 	if m.region == focusDetail {
 		view = detailsView
 	}
-	selector := segmented(m.styles, "View", overviewViews, m.overviewCountLabels(), view)
+	label, counts := m.viewsFor(width)
+	selector := segmented(m.styles, label, overviewViews, counts, view)
 	lines := []string{fitCell(" "+selector, width), divider(m.styles, width)}
 	if filter := m.overviewFilterView(); filter != "" {
 		lines = append(lines, fitCell(" "+filter, width))
@@ -113,6 +135,7 @@ func filteredCount(visible, total int, filtered bool) string {
 func (m Model) overviewCountLabels() []string {
 	filtered := m.overviewFilter.Value() != ""
 	return []string{
+		"", // nobody has counted the files that are not unfolded
 		filteredCount(len(m.filteredFolders()), len(m.snapshot.Config.Folders), filtered),
 		filteredCount(len(m.filteredDevices()), len(m.snapshot.Config.Devices), filtered),
 	}
@@ -150,6 +173,7 @@ func (m Model) deviceMasterRows(width int) []masterRow {
 	localShown := false
 	group := "\x00"
 	var rows []masterRow
+	noteWidth := m.deviceNoteWidth()
 	for _, device := range devices {
 		local := device.DeviceID == m.snapshot.System.MyID
 		if local {
@@ -170,18 +194,56 @@ func (m Model) deviceMasterRows(width int) []masterRow {
 			}
 		}
 		state := m.deviceStatus(device)
-		iconName := m.deviceIconName(device)
-		left := "   " + m.icon(iconName) + " " +
-			sanitize(deviceName(device, local))
-		rows = append(rows, masterRow{
-			id:   device.DeviceID,
-			text: masterStatusCell(left, m.styleResourceState(state), width),
-		})
+		left := m.deviceRowName(device)
+		word, note := stateNote(state)
+		right := m.styleResourceState(word)
+		if note != "" {
+			right += " " + m.styleResourceState(resourceStatus{note, state.role})
+		} else {
+			right += strings.Repeat(" ", noteWidth)
+		}
+		rows = append(rows, masterRow{id: device.DeviceID, text: masterStatusCell(left, right, width)})
 	}
 	if len(devices) == 0 {
 		rows = append(rows, masterRow{text: m.styles.muted.Render("  " + m.emptyListText("devices"))})
 	}
 	return rows
+}
+
+func (m Model) deviceRowName(device syncthing.Device) string {
+	return "   " + m.icon(m.deviceIconName(device)) + " " +
+		sanitize(deviceName(device, device.DeviceID == m.snapshot.System.MyID))
+}
+
+// deviceNoteWidth is the column for the notes, if any device has one.
+func (m Model) deviceNoteWidth() int {
+	width := 0
+	for _, device := range m.snapshot.Config.Devices {
+		if _, note := stateNote(m.deviceStatus(device)); note != "" {
+			width = max(width, len(note)+1)
+		}
+	}
+	return width
+}
+
+// deviceListWidth is what names and states need side by side. It takes the
+// longest state for granted, or the list would change with every progress.
+func (m Model) deviceListWidth() int {
+	name := 0
+	for _, device := range m.snapshot.Config.Devices {
+		name = max(name, ansi.StringWidth(m.deviceRowName(device)))
+	}
+	return name + len(" Disconnected") + m.deviceNoteWidth() + 2
+}
+
+// stateNote takes "(Inactive)" off a state: it gets a column of its own, so that
+// the states before it stand in line.
+func stateNote(state resourceStatus) (resourceStatus, string) {
+	word, note, found := strings.Cut(state.label, " (")
+	if !found {
+		return state, ""
+	}
+	return resourceStatus{word, state.role}, "(" + note
 }
 
 func masterStatusCell(left, right string, width int) string {

@@ -42,7 +42,7 @@ func TestComputeLayout(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			layout := computeLayout(test.width, test.height, true, false)
+			layout := computeLayout(test.width, test.height, true, false, 0)
 			if layout.mode != test.mode || layout.bodyHeight != test.bodyHeight ||
 				layout.masterWidth != test.masterWidth {
 				t.Fatalf("layout = %#v", layout)
@@ -81,7 +81,7 @@ func TestShellRendersInitialAndConnectedStates(t *testing.T) {
 	connected := model.View().Content
 	plain := ansi.Strip(connected)
 	if !strings.Contains(plain, "OVERVIEW") ||
-		!strings.Contains(plain, "View: [Folders] (1) Devices (0)") ||
+		!strings.Contains(plain, "Files [Folders] (1) Devices (0)") ||
 		!strings.Contains(plain, "Documents") {
 		t.Fatalf("connected frame:\n%s", connected)
 	}

@@ -8,7 +8,7 @@ b453979d2b43 writes openContextMenu
 ab0a30465c19 writes openNoticeMenu
 8617f2981806 writes updateNoticeKey
 527e89f97741 writes updateMenu
-445909a59861 writes updateMainKey
+43901c0865ed writes updateMainKey
 97a3bc2246ab writes updateKey
 6cc498d8200a writes askConfirmation
 db6e69d09394 writes updateConfirm

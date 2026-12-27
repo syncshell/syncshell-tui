@@ -19,7 +19,7 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 	model := coloredModel()
 	plain := ansi.Strip(model.footerView(120))
 	for _, wanted := range []string{
-		"[tab/S-tab] tabs", "[hjkl] moves",
+		"[tab] views", "[hjkl] moves",
 		"[/] filter", "[enter] details", "[a] actions", "[?] help", "[q] quit",
 	} {
 		if !strings.Contains(plain, wanted) {
@@ -31,7 +31,7 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 		!strings.Contains(styled, model.styles.text.Render("moves")) {
 		t.Fatalf("footer styles = %q", styled)
 	}
-	if !strings.Contains(ansi.Strip(styled), "tabs   [hjkl]") {
+	if !strings.Contains(ansi.Strip(styled), "views   [hjkl]") {
 		t.Fatalf("footer hint spacing = %q", ansi.Strip(styled))
 	}
 }
@@ -83,7 +83,7 @@ func TestFooterIsOneLine(t *testing.T) {
 			}
 		}
 	}
-	if wide := ansi.Strip(files.footerView(125)); !strings.Contains(wide, "details") || !strings.Contains(wide, "tabs") {
+	if wide := ansi.Strip(files.footerView(125)); !strings.Contains(wide, "details") || !strings.Contains(wide, "views") {
 		t.Errorf("there is room for all: %q", wide)
 	}
 	model.width, model.height = 80, 24

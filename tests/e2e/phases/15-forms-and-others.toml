@@ -61,7 +61,7 @@ changes = ["+folder gamma"]
 
 [[stage]]
 name = "share-in-device-form"
-steps = ["key l", "select \\S+ b ", "key a", "select Edit device", "key enter", "wait_text Device Name", "key l", "wait_text beta", "select .*beta", "key enter",
+steps = ["key tab", "select \\S+ b ", "key a", "select Edit device", "key enter", "wait_text Device Name", "key l", "wait_text beta", "select .*beta", "key enter",
   "shot device-sharing", "key ctrl+s", "wait_text Configuration saved"]
 wire = ["PATCH /rest/config/folders/beta"]
 changes = ["~folder beta devices"]

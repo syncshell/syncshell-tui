@@ -34,14 +34,14 @@ wire = []
 
 [[stage]]
 name = "remote-needed"
-steps = ["world folder type \"sendreceive\"", "world pause b true", "world write a for-b.txt", "key l", "select \\S+ b ", "wait_text OUT OF SYNC|SYNCING|% 60",
+steps = ["world folder type \"sendreceive\"", "world pause b true", "world write a for-b.txt", "key tab", "select \\S+ b ", "wait_text OUT OF SYNC|SYNCING|% 60",
   "key a", "select Out of sync items", "key enter", "wait_text for-b.txt 20", "shot remote-needed", "key esc"]
 wire = []
 
 # B deletes a directory in which A has an ignored file: Syncthing keeps it.
 [[stage]]
 name = "failed-items"
-steps = ["key h", "world pause b false", "world put a .stignore kept", "world scan a", "world write b full/shared.txt text",
+steps = ["key shift+tab", "world pause b false", "world put a .stignore kept", "world scan a", "world write b full/shared.txt text",
   "world expect_file a full/shared.txt text", "world put a full/kept text", "world remove b full", "wait_text FAILED 90", "key a", "select Failed items", "key enter",
   "wait_text full 20", "shot failed-items", "key esc"]
 wire = []

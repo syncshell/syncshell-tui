@@ -40,6 +40,6 @@ changes = ["~folder alpha paused=false"]
 
 [[stage]]
 name = "pause-device"
-steps = ["key l", "wait_text \\[Devices\\]", "shot devices", "key j", "wait_text ▶ \\S+ b ", "key p", "wait_text PAUSED", "shot device-paused"]
+steps = ["key tab", "wait_text \\[Devices\\]", "shot devices", "key j", "wait_text ▶ \\S+ b ", "key p", "wait_text PAUSED", "shot device-paused"]
 wire = ["PATCH /rest/config/devices/{b}"]
 changes = ["~device {b} paused=true"]
