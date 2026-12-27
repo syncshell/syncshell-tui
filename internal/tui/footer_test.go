@@ -5,10 +5,12 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -112,5 +114,41 @@ func TestDiscardQuestionShowsItsOwnKeys(t *testing.T) {
 	if !strings.Contains(footer, "discard") || !strings.Contains(footer, "keep editing") ||
 		strings.Contains(footer, "ctrl-s") || strings.Contains(footer, "tabs") {
 		t.Fatalf("footer during the discard question: %q", footer)
+	}
+}
+
+// A change that still runs has the footer, but must not hide what the user
+// just did or what became of something else.
+func TestRunningChangeDoesNotHideNews(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m, pause := m.updateKey(keyPress('p'))
+	if !strings.Contains(screen(m), "folder pause") {
+		t.Fatalf("the running change is not shown:\n%s", screen(m))
+	}
+	for _, key := range []rune{'s', 'a'} {
+		refused := sendAll(m, keyPress(key))
+		if !strings.Contains(screen(refused), refused.feedback.text) || refused.feedback.text == "" {
+			t.Errorf("%c is refused without a visible reason, only %q", key, refused.feedback.text)
+		}
+	}
+
+	// A form saved while the pause runs fails before the pause succeeds.
+	m.task = &editorState{requestID: 1, saving: true}
+	m = sendAll(m, editorSavedMsg{generation: m.generation, requestID: 1, err: &savedPartly{done: "saved: gui; not saved", err: errors.New("options")}})
+	for _, result := range []tea.Msg{nil, pause()} {
+		if result != nil {
+			m = sendAll(m, result)
+		}
+		if !strings.Contains(screen(m), "not saved: options") {
+			t.Errorf("after %T the failed save is not shown:\n%s", result, screen(m))
+		}
+	}
+	if !strings.Contains(screen(m), "Folder paused") {
+		t.Errorf("the pause ended without a word:\n%s", screen(m))
+	}
+	m.err, m.linkErr = nil, errors.New("connection refused")
+	if !strings.Contains(screen(m), "Folder paused") {
+		t.Errorf("the lost connection hides what became of the pause:\n%s", screen(m))
 	}
 }

@@ -85,7 +85,6 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 		return m.startHydration()
 	}
 	m.feedback = footerNote{text: msg.success, role: roleSuccess}
-	m.err = nil
 	if msg.kind == actionIgnoredEntries && m.ignored() != nil {
 		updated, list := m.reloadIgnored()
 		updated, state := updated.startHydration()

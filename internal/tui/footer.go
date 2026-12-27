@@ -19,17 +19,23 @@ type footerHint struct {
 }
 
 func (m Model) footerView(width int) string {
-	if m.operation != "" {
-		return fitCell(" "+m.styles.accent.Render(
-			m.loadingSpinner.View()+" "+sanitize(m.operation)), width)
-	}
-	for _, err := range []error{m.err, m.linkErr} {
-		if err != nil {
-			return fitCell(" "+m.styles.danger.Render(sanitize(err.Error())), width)
-		}
+	// What happened since the last key comes first. A change that still runs or a
+	// lost connection, which the header shows as well, must not hide it.
+	var news []string
+	if m.err != nil {
+		news = append(news, m.styles.danger.Render(sanitize(m.err.Error())))
 	}
 	if m.feedback.text != "" {
-		return fitCell(" "+m.roleStyle(m.feedback.role).Render(sanitize(m.feedback.text)), width)
+		news = append(news, m.roleStyle(m.feedback.role).Render(sanitize(m.feedback.text)))
+	}
+	switch {
+	case len(news) > 0:
+		return fitCell(" "+strings.Join(news, " · "), width)
+	case m.operation != "":
+		return fitCell(" "+m.styles.accent.Render(
+			m.loadingSpinner.View()+" "+sanitize(m.operation)), width)
+	case m.linkErr != nil:
+		return fitCell(" "+m.styles.danger.Render(sanitize(m.linkErr.Error())), width)
 	}
 	if m.task != nil {
 		return m.taskFooterView(width)
