@@ -39,7 +39,7 @@ jobs:
         run: |
           version=$(scripts/next-version.sh "$BUMP")
           git tag "v$version"
-          git push origin "v$version" "HEAD:main"
+          git push --atomic origin "v$version" HEAD:main
           echo "version=$version" >> "$GITHUB_OUTPUT"
         env:
           BUMP: ${{ inputs.bump }}

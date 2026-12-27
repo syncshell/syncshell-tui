@@ -76,30 +76,54 @@ to start it.
 
 ## Install
 
-Download the file for your system from the
-[releases](https://github.com/syncshell/syncshell-tui/releases). Then, for
-example:
+**Arch and Omarchy**: with mise, which Omarchy brings along. The AUR packages
+`syncshell-tui` and `syncshell-tui-bin` are in preparation.
 
 ```bash
-sudo apt install ./syncshell-tui_*_linux_amd64.deb             # Debian, Ubuntu
-sudo dnf install ./syncshell-tui_*_linux_amd64.rpm             # Fedora
-sudo pacman -U ./syncshell-tui-bin_*_linux_amd64.pkg.tar.zst   # Arch, Omarchy
-tar xf syncshell-tui_*.tar.gz                                  # any other
+mise use -g github:syncshell/syncshell-tui
 ```
 
-Or build it with Go 1.26 or newer:
+**Debian and Ubuntu**:
 
 ```bash
+sudo mkdir -p /etc/apt/keyrings
+curl -fsSL https://syncshell.github.io/packages/syncshell.asc |
+  sudo tee /etc/apt/keyrings/syncshell.asc > /dev/null
+echo "deb [signed-by=/etc/apt/keyrings/syncshell.asc] https://syncshell.github.io/packages/deb stable main" |
+  sudo tee /etc/apt/sources.list.d/syncshell.list
+sudo apt update && sudo apt install syncshell-tui
+```
+
+**Fedora**:
+
+```bash
+curl -fsSL https://syncshell.github.io/packages/rpm/syncshell.repo |
+  sudo tee /etc/yum.repos.d/syncshell.repo
+sudo dnf install syncshell-tui
+```
+
+**macOS and Linux** with Homebrew, built from source:
+
+```bash
+brew install syncshell/tap/syncshell-tui
+```
+
+**Windows** with Scoop:
+
+```powershell
+scoop bucket add syncshell https://github.com/syncshell/scoop-bucket
+scoop install syncshell-tui
+```
+
+**Anywhere** with mise or Go 1.26 and newer:
+
+```bash
+mise use -g github:syncshell/syncshell-tui
 go install github.com/syncshell/syncshell-tui/cmd/syncshell-tui@latest
 ```
 
-Package managers will follow:
-
-| System         | Channel                              | Status  |
-| -------------- | ------------------------------------ | ------- |
-| Arch, Omarchy  | AUR: `syncshell-tui`, `-bin`         | Planned |
-| macOS, Linux   | Homebrew tap                         | Planned |
-| Windows        | winget, Scoop                        | Planned |
+Or take a file from the
+[releases](https://github.com/syncshell/syncshell-tui/releases).
 
 The TUI needs a terminal of at least 60 columns by 16 rows. All systems have the
 same features, except that restoring conflict files and opening their folder
@@ -166,9 +190,10 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
-| Future  | TBD        | package managers for Arch, macOS and Windows       |
-|         |            | wording aligned with the Web UI                    |
-|         |            | visible pause state, faster start, many bug fixes  |
+| 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise     |
+|         |            | use the words of Syncthing's Web UI                |
+|         |            | show on every tab what is paused                   |
+|         |            | save only changed fields, many bug fixes           |
 | 0.1.0   | 2026-11-25 | first release                                      |
 
 ## Development
