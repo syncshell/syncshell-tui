@@ -40,9 +40,14 @@ func (m Model) footerView(width int) string {
 	if m.task != nil {
 		return m.taskFooterView(width)
 	}
-	hints := []footerHint{{"tab/S-tab", "tabs", 0}, {"hjkl", "moves", 0}}
+	// The tabs show their keys, and that enter leads to the details is soon
+	// found out. What opens something is not, so it stays the longest.
+	hints := []footerHint{{"tab/S-tab", "tabs", 4}, {"hjkl", "moves", 2}}
 	if m.activeTab != overviewTab {
 		hints[1].key = "j/k" // the others have nothing to the left or right
+	}
+	if opens := m.opensWhat(); opens != "" {
+		hints = append(hints, footerHint{m.openKey(), opens, 0})
 	}
 	// Notifications have no filter: the letters would act as commands.
 	if m.activeTab != notificationsTab {
@@ -50,18 +55,25 @@ func (m Model) footerView(width int) string {
 		if m.onFiles() {
 			finds = "search"
 		}
-		hints = append(hints, footerHint{"/", finds, 1})
-	}
-	if m.activeTab == overviewTab && len(m.detailActions()) > 0 {
-		opens := "files"
-		if m.focus == filesFocus {
-			opens = "open"
-		}
-		hints = append(hints, footerHint{m.openKey(), opens, 1})
+		hints = append(hints, footerHint{"/", finds, 3})
 	}
 	return renderFooterHints(m.styles, width, append(hints,
-		footerHint{"enter", "details", 2}, footerHint{"a", "actions", 0},
+		footerHint{"enter", "details", 5}, footerHint{"a", "actions", 0},
 		footerHint{"?", "help", 0}, footerHint{"q", "quit", 0})...)
+}
+
+// opensWhat names what ctrl+enter and o open now.
+func (m Model) opensWhat() string {
+	if len(m.detailActions()) == 0 {
+		return ""
+	}
+	if m.focus == foldersFocus {
+		return "open in files"
+	}
+	if row, ok := m.chosenFile(); ok && !row.entry.Dir {
+		return "open file"
+	}
+	return "open directory"
 }
 
 func (m Model) taskFooterView(width int) string {

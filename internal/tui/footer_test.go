@@ -60,8 +60,16 @@ func TestFooterIsOneLine(t *testing.T) {
 		view := model
 		view.activeTab = tab
 		footers[name] = view.footerView
-		keep[name] = []string{"[tab/S-tab]tabs", "moves", "[a]actions", "[?]help", "[q]quit"}
+		keep[name] = []string{"[a]actions", "[?]help", "[q]quit"}
 	}
+	// What opens something is worth more room than what people find out.
+	files, _ := filesModel()
+	files.ctrlEnter = true
+	keep["overview"] = append(keep["overview"], "[ctrl+enter]open in files")
+	footers["overview"] = files.footerView
+	files.focus = filesFocus
+	keep["tree"] = append(keep["overview"][:3:3], "[ctrl+enter]open directory")
+	footers["tree"] = files.footerView
 	for name, footer := range footers {
 		for width := minimumWidth; width <= 200; width++ {
 			line := ansi.Strip(footer(width))
@@ -74,6 +82,9 @@ func TestFooterIsOneLine(t *testing.T) {
 				}
 			}
 		}
+	}
+	if wide := ansi.Strip(files.footerView(125)); !strings.Contains(wide, "details") || !strings.Contains(wide, "tabs") {
+		t.Errorf("there is room for all: %q", wide)
 	}
 	model.width, model.height = 80, 24
 	assertFrameGeometry(t, model.View().Content, model.width, model.height)

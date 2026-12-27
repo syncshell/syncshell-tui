@@ -111,6 +111,8 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 			return m.useDetail()
 		}
 	case "ctrl+enter", "o":
+		// Inside tmux the key can work although the terminal does not say so.
+		m.ctrlEnter = m.ctrlEnter || value == "ctrl+enter"
 		return m.openSelected()
 	case "[", "]":
 		if m.activeTab == overviewTab {
