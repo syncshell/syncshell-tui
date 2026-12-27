@@ -33,8 +33,19 @@ go test -tags models ./verification
 This needs Java 11 or later, takes about ten seconds and fetches TLC once. It
 also plants a mistake for every rule and expects the rule to break.
 `go test ./...` checks that the described functions did not change since somebody
-last compared them with the models; `.agents/skills/state-models` says what to do
-then.
+last compared them with the models. When it says that one changed:
+
+1. Read the function and the model's action that names it. One Update of the TUI
+   is one step of the model.
+2. If the code still does what the model says, nothing else is needed. Otherwise
+   change the model from the code, before running it. A rule changes only when
+   the promise to the user changed.
+3. Run the models. A broken rule is either a model that no longer matches or a
+   bug: repeat its path in a test of `internal/tui` before you decide.
+4. New behavior needs a planted mistake that breaks its rule, in the model and in
+   the code.
+5. `go test ./verification -update` records that model and code were compared.
+   Never run it only to make the test pass.
 
 Left out:
 
