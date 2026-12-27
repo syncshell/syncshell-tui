@@ -73,8 +73,8 @@ func joinPanes(styles styleSet, left, right string, layout screenLayout) string 
 // selectedRow marks a list row; the colors in it would not be readable on the
 // selection.
 func (m Model) selectedRow(row string, width int) string {
-	return m.styles.selected.Render(fitCell(
-		" "+m.icons.glyph("selected")+" "+strings.TrimLeft(ansi.Strip(row), " "), width))
+	return m.styles.marker.Render(" "+m.icons.glyph("selected")+" ") +
+		m.styles.selected.Render(fitCell(strings.TrimLeft(ansi.Strip(row), " "), width-3))
 }
 
 func segmented(
@@ -85,12 +85,7 @@ func segmented(
 ) string {
 	parts := make([]string, len(options))
 	for index, option := range options {
-		if index == selected {
-			parts[index] = styles.warning.Render("[") + styles.text.Bold(true).Render(option) +
-				styles.warning.Render("]")
-		} else {
-			parts[index] = styles.strong(styles.muted).Render(option)
-		}
+		parts[index] = bracketed(styles, option, index == selected)
 		if index < len(counts) && counts[index] != "" {
 			parts[index] += " " + styles.strong(styles.info).Render(
 				"("+counts[index]+")",
@@ -98,6 +93,14 @@ func segmented(
 		}
 	}
 	return styles.accent.Render(label+": ") + strings.Join(parts, " ")
+}
+
+// bracketed marks the option that has the keys.
+func bracketed(styles styleSet, option string, selected bool) string {
+	if !selected {
+		return styles.strong(styles.muted).Render(option)
+	}
+	return styles.warning.Render("[") + styles.text.Bold(true).Render(option) + styles.warning.Render("]")
 }
 
 // moveSelected returns the identity delta rows from selected, wrapping around.

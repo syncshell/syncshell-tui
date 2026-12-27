@@ -78,7 +78,7 @@ func (m Model) helpView() string {
 		m.styles.accent.Render("Keyboard help"),
 		"  1 / 2 / 3     select workspace",
 		"  Tab / S-Tab   next / previous workspace",
-		"  h / l         move through horizontal choices",
+		"  h / l         Folders, Devices, Details; in forms the tabs",
 		"  j / k         move through vertical choices",
 		"  Enter         open details or choose",
 		"  Esc           return one level",

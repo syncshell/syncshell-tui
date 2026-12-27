@@ -33,8 +33,12 @@ func (m Model) overviewView(layout screenLayout) string {
 }
 
 func (m Model) overviewMasterView(width, height int) string {
+	view := m.focus
+	if m.region == focusDetail {
+		view = detailsView
+	}
 	selector := segmented(m.styles, "View", []string{"Folders", "Devices"},
-		m.overviewCountLabels(), m.focus)
+		m.overviewCountLabels(), view)
 	filter := ""
 	if m.overviewFilter.Focused() || m.overviewFilter.Value() != "" {
 		filter = m.styles.muted.Render("Filter: ") + m.overviewFilter.View()
@@ -157,11 +161,16 @@ func masterStatusCell(left, right string, width int) string {
 	return edgeCell(left, right+"  ", width)
 }
 
+// detailHeadRows are above the details: their own tab and an empty line, level
+// with the selector and the filter on the left.
+const detailHeadRows = 2
+
 func (m Model) overviewDetailView(width int) string {
+	details := m.folderDetailView(width)
 	if m.focus == devicesFocus {
-		return m.deviceDetailView(width)
+		details = m.deviceDetailView(width)
 	}
-	return m.folderDetailView(width)
+	return " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n\n" + details
 }
 
 func orderedFolders(items []syncthing.Folder) []syncthing.Folder {

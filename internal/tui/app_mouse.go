@@ -35,7 +35,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	}
 	if onDetail {
 		m.region = focusDetail
-		if section, ok := m.detailSectionAt(bodyY, layout.detailWidth); ok {
+		if section, ok := m.detailSectionAt(bodyY-detailHeadRows, layout.detailWidth); ok {
 			m.detailSection = section
 			m.toggleSection()
 		}
@@ -97,7 +97,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 	const prefixWidth = 7
 	counts := m.overviewCountLabels()
 	folderWidth := ansi.StringWidth("Folders (" + counts[0] + ")")
-	if m.focus == foldersFocus {
+	if m.focus == foldersFocus && m.region == focusMaster {
 		folderWidth += 2
 	}
 	if x >= prefixWidth && x < prefixWidth+folderWidth {
@@ -108,7 +108,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 	}
 	deviceStart := prefixWidth + folderWidth + 1
 	deviceWidth := ansi.StringWidth("Devices (" + counts[1] + ")")
-	if m.focus == devicesFocus {
+	if m.focus == devicesFocus && m.region == focusMaster {
 		deviceWidth += 2
 	}
 	if x >= deviceStart && x < deviceStart+deviceWidth {

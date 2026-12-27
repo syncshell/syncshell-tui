@@ -10,7 +10,7 @@ steps = ["wait_text alpha 20", "world offer gamma", "wait_text NOTIFICATIONS \\(
 
 [[stage]]
 name = "accept-offer"
-steps = ["select ! New folder", "key a", "select Add", "key enter", "wait_text Add folder",
+steps = ["select [▲⊗] New folder", "key a", "select Add", "key enter", "wait_text Add folder",
   "select Folder Path", "key enter", "type {root}/fx/a/gamma", "key enter", "shot offer-form",
   "key ctrl+s", "wait_text Configuration saved", "wait_text NOTIFICATIONS \\(1\\) 15"]
 wire = ["POST /rest/config/folders"]
@@ -18,7 +18,7 @@ changes = ["+folder gamma"]
 
 [[stage]]
 name = "ignore-offer"
-steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select ! New folder", "key a",
+steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select [▲⊗] New folder", "key a",
   "select Ignore", "key enter", "wait_text NOTIFICATIONS \\(1\\) 15", "shot offer-ignored"]
 wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
 changes = ["~device {b} ignoredFolders"]
@@ -32,7 +32,7 @@ steps = ["key 1", "world folder type \"sendonly\"", "pause 3", "world write b fr
 
 [[stage]]
 name = "override"
-steps = ["select ▣ alpha", "key a", "select Override changes", "key enter", "shot override-confirm",
+steps = ["select ■ alpha", "key a", "select Override changes", "key enter", "shot override-confirm",
   "key y", "wait_text UP TO DATE 60", "world expect_no_file b from-b.txt"]
 wire = ["POST /rest/db/override"]
 changes = []
@@ -44,7 +44,7 @@ steps = ["world folder type \"receiveonly\"", "pause 3", "world write a local-on
 
 [[stage]]
 name = "revert"
-steps = ["select ▣ alpha", "key a", "select Revert local changes", "key enter", "shot revert-confirm",
+steps = ["select ■ alpha", "key a", "select Revert local changes", "key enter", "shot revert-confirm",
   "key y", "wait_text UP TO DATE 60"]
 wire = ["POST /rest/db/revert"]
 changes = []
@@ -59,7 +59,7 @@ steps = ["world folder type \"sendreceive\"", "world versioning", "world write b
 
 [[stage]]
 name = "restore-version"
-steps = ["select ▣ alpha", "key a", "select Restore versions", "key enter", "wait_text doc.txt",
+steps = ["select ■ alpha", "key a", "select Restore versions", "key enter", "wait_text doc.txt",
   "wait_text From: YYYY-MM-DD +To: YYYY-MM-DD",
   # The newest of the two old versions, then the older one.
   "key l", "key l", "shot version-picked", "key enter", "wait_text Restore 1 selected", "key y",

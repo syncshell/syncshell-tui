@@ -105,7 +105,7 @@ func TestDetailRowsExposeTheirHierarchyThroughIndentation(t *testing.T) {
 	}
 }
 
-func TestOverviewDetailDisclosuresUseSpatialKeys(t *testing.T) {
+func TestEnterOpensAndClosesADetailSection(t *testing.T) {
 	t.Parallel()
 	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
@@ -121,15 +121,38 @@ func TestOverviewDetailDisclosuresUseSpatialKeys(t *testing.T) {
 	if strings.Contains(before, "watch disabled") {
 		t.Fatalf("closed section rendered its fields:\n%s", before)
 	}
-	updated, _ := model.updateKey(keyPress('l'))
-	model = updated
+	model = sendAll(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	after := ansi.Strip(model.View().Content)
 	if !strings.Contains(after, "Rescans") || !strings.Contains(after, "watch disabled") {
 		t.Fatalf("opened section did not render its fields:\n%s", after)
 	}
-	updated, _ = model.updateKey(keyPress('h'))
-	if strings.Contains(ansi.Strip(updated.View().Content), "watch disabled") {
-		t.Fatal("left did not close the focused section")
+	model = sendAll(model, tea.KeyPressMsg{Code: tea.KeyEnter})
+	if strings.Contains(screen(model), "watch disabled") {
+		t.Fatal("enter did not close the focused section")
+	}
+}
+
+// Folders, Devices and Details are one row of views for h and l.
+func TestSidewaysReachesTheDetails(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL", Name: "here"}}
+	m.keepSelections()
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	for _, step := range []struct {
+		key  tea.KeyPressMsg
+		want string
+	}{
+		{keyPress('l'), "[Devices]"}, {keyPress('l'), "[Details]"}, {keyPress('h'), "[Devices]"},
+		{keyPress('h'), "[Folders]"}, {keyPress('h'), "[Details]"}, {keyPress('h'), "[Folders]"},
+		{enter, "[Details]"}, {keyPress('l'), "[Folders]"},
+	} {
+		m = sendAll(m, step.key)
+		shown := screen(m)
+		if !strings.Contains(shown, step.want) || strings.Count(shown, "[Folders]")+strings.Count(shown, "[Devices]")+
+			strings.Count(shown, "[Details]") != 1 {
+			t.Fatalf("after %s: want only %s in\n%s", step.key, step.want, shown)
+		}
 	}
 }
 

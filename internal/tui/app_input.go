@@ -169,16 +169,24 @@ func (m Model) textInputFocused() bool {
 }
 
 func (m Model) moveHorizontal(delta int) (Model, tea.Cmd) {
-	if m.activeTab == overviewTab && m.region == focusMaster {
-		m.focus = wrapIndex(m.focus+delta, 2)
-		m.detailSection = 0
-		m.keepSelections()
+	if m.activeTab != overviewTab {
 		return m, nil
 	}
-	if m.activeTab == overviewTab && m.region == focusDetail {
-		m.setSectionOpen(delta > 0)
+	if m.region == focusDetail && delta < 0 {
+		m.region = focusMaster // back to the list that it belongs to
 		return m, nil
 	}
+	view := m.focus
+	if m.region == focusDetail {
+		view = detailsView
+	}
+	m.detailSection = 0
+	if view = wrapIndex(view+delta, detailsView+1); view == detailsView {
+		m.region = focusDetail
+		return m, nil
+	}
+	m.region, m.focus = focusMaster, view
+	m.keepSelections()
 	return m, nil
 }
 

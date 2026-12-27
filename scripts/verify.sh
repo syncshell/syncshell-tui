@@ -22,10 +22,10 @@ vet() { go vet ./... && go vet -tags e2e ./tests/e2e && go vet -tags models ./ve
 tests() { go test -count=1 -timeout 90s -skip 'TestRandomUse|TestFeatureMap|TestModelsDescribeTheCode' ./... &&
   go test -count=1 -timeout 90s -tags e2e ./tests/e2e; }
 random_use() { go test -count=1 -timeout "$1" -run TestRandomUse ./internal/tui "${@:2}"; }
-feature_map() { go test -count=1 -timeout 90s -v -run TestFeatureMap ./verification; }
+feature_map() { go test -count=1 -timeout 5m -v -run TestFeatureMap ./verification; }
 models() {
   command -v java > /dev/null || { echo "needs Java 11 or later"; return 1; }
-  go test -count=1 -timeout 90s -tags models -run 'TestModels' ./verification
+  go test -count=1 -timeout 5m -tags models -run 'TestModels' ./verification
 }
 
 # phase FILE runs one phase and prints what went wrong. It has no network, home

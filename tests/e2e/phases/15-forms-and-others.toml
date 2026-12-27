@@ -21,7 +21,7 @@ changes = ["~folder alpha label=renamed"]
 [[stage]]
 name = "changed-elsewhere"
 steps = ["key a", "select Edit folder", "key enter", "wait_text Folder Label", "world folder label \"newer\"", "select Folder Label", "key enter", "key ctrl+u",
-  "type older", "key enter", "key ctrl+s", "wait_text not the one this form started from", "shot changed-elsewhere", "key esc", "key y", "wait_text ▣ newer"]
+  "type older", "key enter", "key ctrl+s", "wait_text not the one this form started from", "shot changed-elsewhere", "key esc", "key y", "wait_text ■ newer"]
 wire = []
 changes = ["~folder alpha label=newer"]
 

@@ -39,6 +39,7 @@ const (
 const (
 	foldersFocus = iota
 	devicesFocus
+	detailsView // of the selected folder or device, beside the two lists
 )
 
 // Model is the single owner of application and presentation state.

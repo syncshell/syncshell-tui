@@ -45,6 +45,7 @@ type styleSet struct {
 	magenta   lipgloss.Style
 	activeTab lipgloss.Style
 	selected  lipgloss.Style
+	marker    lipgloss.Style // points at the selected row
 	alert     lipgloss.Style
 	painted   string // starts the painted text and background colors
 	basic     bool
@@ -86,6 +87,10 @@ func newStyleSet(colors palette) styleSet {
 	styles.activeTab = filled(colors.onAccent, accent)
 	styles.alert = styles.warning.Reverse(true).Bold(true)
 	styles.selected = filled(colors.selectedText, colors.selected)
+	styles.marker = styles.selected
+	if colors.selected != nil && colors.success != nil && contrast(colors.success, colors.selected) >= 2 {
+		styles.marker = filled(colors.success, colors.selected)
+	}
 	return styles
 }
 
