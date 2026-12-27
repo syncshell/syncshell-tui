@@ -238,6 +238,7 @@ wrong or has changed? Please open an issue.
 | Mouse                           | ✅         | ❌           | ❌      | ❌         |
 | **Files**                       |            |              |         |            |
 | Browse and search all files     | ✅         | ❌           | ✅      | ❌         |
+| Preview files and images        | ❌         | ❌           | ✅      | ❌         |
 | Restore old versions            | ✅         | ❌           | ✅      | ❌         |
 | Find and compare sync conflicts | ✅         | ❌           | ❌      | ❌         |
 | **Set up**                      |            |              |         |            |
