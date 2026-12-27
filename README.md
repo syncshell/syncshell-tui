@@ -239,8 +239,8 @@ wrong or has changed? Please open an issue.
 | **Measured**                    |            |              |         |            |
 | Start, 3 folders                | 83 ms      | 59 ms        | 74 ms   | **37 ms**  |
 | Start, 100 folders              | 116 ms     | 336 ms       | 152 ms  | **60 ms**  |
-| Memory                          | 14.1 MB    | 10.2 MB      | 10.5 MB | **4.1 MB** |
-| CPU while nothing happens       | 0.3 %      | 2.4 %        | 1.9 %   | **0.0 %**  |
+| Memory                          | 16.9 MB    | 12.2 MB      | 12.0 MB | **5.2 MB** |
+| CPU while nothing happens       | 0.4 %      | 2.1 %        | 2.1 %   | **0.0 %**  |
 | Requests per minute             | 143        | 589          | 17      | **0**      |
 | Program size                    | 13.1 MB    | **9.1 MB**   | 26.6 MB | 10.2 MB    |
 

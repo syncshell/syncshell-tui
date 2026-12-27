@@ -33,7 +33,7 @@ var models = []model{
 		"slotTaken", "startWrite", "startBulk", "updateOperation", "updateBulk", "pauseSelected",
 		"openContextMenu", "openNoticeMenu", "updateNoticeKey", "updateMenu", "updateMainKey", "updateKey",
 		"askConfirmation", "updateConfirm", "restoreConflictAction", "updateConflictRestored",
-		"startLocalAction", "updateLocalAction", "unignoreSelected",
+		"unignoreSelected",
 		"saveEditor", "persistEditor", "writeEditorDocument", "writeConfigChanges", "writeFolderShares",
 		"updateEditorSaved", "updateEditor", "saveSteps.do", "saveSteps.err",
 		"updateVersionsKey", "restoreSelectedVersions", "updateVersionsRestored",

@@ -12,10 +12,10 @@ CONSTANTS N,          \* requests that one form saves with
           MaxStarts,  \* changes the user may start (bound)
           Mistake
 
-\* What holds the slot: startWrite, startBulk, restoreConflictAction and
-\* startLocalAction set m.operation.
+\* What holds the slot: startWrite, startBulk and restoreConflictAction set
+\* m.operation. Opening a file changes nothing and does not take it.
 SlotOps == {"Pause", "Bulk", "Remove", "Restart", "Shutdown", "Conflict",
-            "Local", "Unignore"}
+            "Unignore"}
 Confirmed == {"Remove", "Restart", "Shutdown"}
 \* Save and Versions report to their own view, outside the slot.
 Msg == [n : SlotOps \cup {"Save", "Versions", "Side"}, g : 0..1]
@@ -106,8 +106,7 @@ StartPause ==
 
 StartFromMenu ==
     /\ task \in {"Menu", "NoticeMenu"} /\ Free /\ CanStart /\ task' = "None"
-    /\ \E n \in {"Bulk"} \cup (IF task = "Menu" THEN {"Local"} ELSE {}) :
-         op' = n /\ Send(n)
+    /\ op' = "Bulk" /\ Send("Bulk")
     /\ UNCHANGED <<asks, wait, gen, save, history>>
 
 \* While a change runs, a second one is refused with a note.
@@ -157,7 +156,7 @@ RefuseYes ==
 
 ------------------------------------------------------------------------------
 (* Answers: app_writes.go updateOperation, updateBulk; body_conflicts_actions.go
-   updateConflictRestored, updateLocalAction *)
+   updateConflictRestored *)
 
 AnswerArrives ==
     \E m \in inflight :

@@ -14,8 +14,6 @@ eeb62c7bfefc writes updateMainKey
 db6e69d09394 writes updateConfirm
 b666b85c3873 writes restoreConflictAction
 bddba9fa39ab writes updateConflictRestored
-ccff2e757124 writes startLocalAction
-7d7862fed188 writes updateLocalAction
 d7ebb529f3aa writes unignoreSelected
 5326a0122dd5 writes saveEditor
 8927746296ed writes persistEditor
