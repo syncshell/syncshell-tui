@@ -142,3 +142,14 @@ func TestBulkChangeNamesWhatFailed(t *testing.T) {
 		t.Errorf("operation %q, note %q", partly.operation, partly.feedback.text)
 	}
 }
+
+func TestPauseOfThisDeviceSaysWhy(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL", Name: "here"}}
+	m.focus, m.deviceID = devicesFocus, "LOCAL"
+	m = sendAll(m, keyPress('p'))
+	if m.operation != "" || !strings.Contains(screen(m), "cannot be paused") {
+		t.Fatalf("operation %q, screen:\n%s", m.operation, screen(m))
+	}
+}

@@ -150,7 +150,11 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 			})
 	}
 	device, ok := m.selectedDevice()
-	if !ok || device.DeviceID == m.snapshot.System.MyID {
+	if !ok {
+		return m, nil
+	}
+	if device.DeviceID == m.snapshot.System.MyID {
+		m.feedback = footerNote{text: "This device cannot be paused; ctrl+p can pause all folders", role: roleWarning}
 		return m, nil
 	}
 	return m.startWrite(operationMsg{name: "device pause", success: "Device " + pausedWord(!device.Paused)},
