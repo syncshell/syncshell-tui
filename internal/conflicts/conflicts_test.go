@@ -63,7 +63,7 @@ func TestListGroupsConflictCopiesAndMissingOriginal(t *testing.T) {
 	}
 	result := List(context.Background(), client, []syncthing.Folder{{
 		ID: "folder", Label: "Folder", Path: "/data",
-	}})
+	}}, nil)
 	if len(result.Errors) != 0 || len(result.Groups) != 1 {
 		t.Fatalf("result = %#v", result)
 	}
@@ -83,7 +83,7 @@ func TestListNamesEveryFolderItCouldNotCheck(t *testing.T) {
 	for index := range folders {
 		folders[index].ID = fmt.Sprintf("folder-%02d", index)
 	}
-	if result := List(ctx, &fakeClient{}, folders); len(result.Errors) != len(folders) {
+	if result := List(ctx, &fakeClient{}, folders, nil); len(result.Errors) != len(folders) {
 		t.Fatalf("%d of %d folders named: %q", len(result.Errors), len(folders), result.Errors)
 	}
 }

@@ -73,7 +73,9 @@ func OriginalPath(value string) string {
 
 // List discovers conflicts across folders, reading a few of them at a time. A
 // folder that could not be read, also for lack of time, is named in Errors.
-func List(ctx context.Context, client Client, folders []syncthing.Folder) Result {
+// known has the paths of the conflict copies in folders on this disk. For any
+// other one Syncthing has to list every file, which can take minutes.
+func List(ctx context.Context, client Client, folders []syncthing.Folder, known map[string][]string) Result {
 	groups, errs := make([][]Group, len(folders)), make([]error, len(folders))
 	slots := make(chan struct{}, 4)
 	var wait sync.WaitGroup
@@ -81,7 +83,7 @@ func List(ctx context.Context, client Client, folders []syncthing.Folder) Result
 		slots <- struct{}{}
 		wait.Go(func() {
 			defer func() { <-slots }()
-			groups[index], errs[index] = listFolder(ctx, client, folder)
+			groups[index], errs[index] = listFolder(ctx, client, folder, known)
 		})
 	}
 	wait.Wait()
@@ -94,25 +96,42 @@ func List(ctx context.Context, client Client, folders []syncthing.Folder) Result
 		}
 		result.Groups = append(result.Groups, groups[index]...)
 	}
-	slices.Sort(result.Errors)
-	slices.SortFunc(result.Groups, func(left, right Group) int {
+	result.sort()
+	return result
+}
+
+// Replace returns r with the groups of some folders from a newer result.
+func (r Result) Replace(folders []syncthing.Folder, newer Result) Result {
+	kept := slices.DeleteFunc(slices.Clone(r.Groups), func(group Group) bool {
+		return slices.ContainsFunc(folders, func(folder syncthing.Folder) bool { return folder.ID == group.FolderID })
+	})
+	result := Result{Groups: append(kept, newer.Groups...), Errors: slices.Concat(r.Errors, newer.Errors)}
+	result.sort()
+	return result
+}
+
+func (r *Result) sort() {
+	slices.Sort(r.Errors)
+	slices.SortFunc(r.Groups, func(left, right Group) int {
 		return cmp.Or(
 			cmp.Compare(left.FolderName, right.FolderName),
 			cmp.Compare(left.Path, right.Path),
 		)
 	})
-	return result
 }
 
-func listFolder(ctx context.Context, client Client, folder syncthing.Folder) ([]Group, error) {
+func listFolder(ctx context.Context, client Client, folder syncthing.Folder, known map[string][]string) ([]Group, error) {
 	if folder.Paused {
 		return nil, errors.New("paused") // Syncthing would say "no such folder"
 	}
-	tree, err := client.Browse(ctx, folder.ID, "")
-	if err != nil {
-		return nil, err
+	candidates, ok := known[folder.ID]
+	if !ok {
+		tree, err := client.Browse(ctx, folder.ID, "")
+		if err != nil {
+			return nil, err
+		}
+		candidates = conflictPaths(tree, "")
 	}
-	candidates := conflictPaths(tree, "")
 	if len(candidates) > maxCandidates {
 		return nil, errors.New("conflict index exceeds the safe candidate limit")
 	}

@@ -80,7 +80,7 @@ func TestUncheckedFoldersAreNamed(t *testing.T) {
 		m := slotModel()
 		m.conflicts.requestID, m.conflicts.loading = 1, true
 		m, _ = m.updateConflicts(conflictsMsg{generation: m.generation, requestID: 1,
-			result: conflictdomain.List(context.Background(), &fakeClient{}, folders)})
+			result: conflictdomain.List(context.Background(), &fakeClient{}, folders, nil)})
 		if view := ansi.Strip(m.conflictMasterView(80, 10)); !strings.Contains(view, want) ||
 			strings.Contains(view, "conflicts found") {
 			t.Errorf("view:\n%s", view)
@@ -160,10 +160,11 @@ func TestRReadsTheConflictsAgain(t *testing.T) {
 	m.activeTab, m.conflicts.loaded = conflictsTab, true
 	m.conflicts.groups = []conflictdomain.Group{{ID: "gone", FolderName: "docs", Path: "gone.txt"}}
 	m, command := m.updateKey(keyPress('r'))
-	if !strings.Contains(screen(m), "Loading conflict index") {
+	if !strings.Contains(screen(m), ansi.Strip(m.loadingSpinner.View())+"1 conflict") {
 		t.Fatalf("nothing is read:\n%s", screen(m))
 	}
-	if m = sendAll(m, command()); !strings.Contains(screen(m), "No sync conflicts found") {
+	m, rest := m.updateConflicts(command().(conflictsMsg))
+	if m = sendAll(m, rest()); !strings.Contains(screen(m), "No sync conflicts found") {
 		t.Errorf("still shows what is gone:\n%s", screen(m))
 	}
 }
@@ -284,5 +285,124 @@ func TestCompareShowsBothVersions(t *testing.T) {
 		if m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEscape}); m.task != nil || m.activeTab != conflictsTab {
 			t.Errorf("%s: esc leaves %T", name, m.task)
 		}
+	}
+}
+
+// browsingClient counts who asks for the list of all files.
+type browsingClient struct {
+	*fakeClient
+	browsed []string
+}
+
+func (b *browsingClient) Browse(_ context.Context, folder, _ string) ([]syncthing.BrowseEntry, error) {
+	b.browsed = append(b.browsed, folder)
+	return []syncthing.BrowseEntry{{Name: "far.sync-conflict-20261220-181502-BBBBBBB.txt", Type: "FILE_INFO_TYPE_FILE"}}, nil
+}
+
+// Syncthing had to list all files of all folders for this tab. With a million
+// files that ended after two minutes without a result.
+func TestConflictsAreFoundByTheNamesOnTheDisk(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	const near, deep, coming = "a.sync-conflict-20261220-181502-BBBBBBB.txt", "sub/deep/b.sync-conflict-20261220-181502-BBBBBBB.txt", "c.sync-conflict-20261220-181502-BBBBBBB.txt"
+	write := func(name string) {
+		t.Helper()
+		file := filepath.Join(root, filepath.FromSlash(name))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o700), os.WriteFile(file, nil, 0o600)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{near, deep, "a.txt", ".stversions/" + near, "ignored/" + near, "no.sync-conflict-here.txt"} {
+		write(name)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".stignore"), []byte("ignored\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	there := &syncthing.IndexFile{Name: "x", Type: "FILE_INFO_TYPE_FILE"}
+	known := syncthing.FileInfo{Local: there, Global: there}
+	client := &browsingClient{fakeClient: &fakeClient{config: "/config.xml", needed: []syncthing.FileItem{{Name: coming}, {Name: "plain.txt"}},
+		files: map[string]syncthing.FileInfo{near: known, deep: known, "a.txt": known, coming: {Global: there}, "far.sync-conflict-20261220-181502-BBBBBBB.txt": known}}}
+	m := New(context.Background(), client, Options{})
+	m.link, m.updatedAt = linkOnline, time.Now()
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Path: root}, {ID: "gone", Path: "/not/mounted/here"}, {ID: "paused", Path: root, Paused: true}}
+	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", NeedTotalItems: 1}}
+	load := func() []string {
+		t.Helper()
+		updated, command := m.loadConflicts("")
+		var rest tea.Cmd
+		m, rest = updated.updateConflicts(command().(conflictsMsg))
+		if len(m.conflicts.groups) < 3 || !m.conflicts.loading {
+			t.Errorf("what is on the disk has to wait: %d groups", len(m.conflicts.groups))
+		}
+		m, _ = m.updateConflicts(rest().(conflictsMsg))
+		if m.conflicts.loading {
+			t.Error("the search does not end")
+		}
+		var paths []string
+		for _, group := range m.conflicts.groups {
+			for _, file := range group.Copies {
+				paths = append(paths, group.FolderID+" "+file.Path)
+			}
+		}
+		slices.Sort(paths)
+		return paths
+	}
+	want := []string{"docs " + near, "docs " + coming, "docs " + deep, "gone far.sync-conflict-20261220-181502-BBBBBBB.txt"}
+	if got := load(); !slices.Equal(got, want) {
+		t.Errorf("found %q, want %q", got, want)
+	}
+	if !slices.Equal(client.browsed, []string{"gone"}) {
+		t.Errorf("Syncthing had to list all files of %q", client.browsed)
+	}
+	if !slices.Equal(m.conflicts.errors, []string{"paused: paused"}) {
+		t.Errorf("not checked: %q", m.conflicts.errors)
+	}
+	// Another look sees what has come since, although no total has changed.
+	write("new.sync-conflict-20261221-181502-BBBBBBB.txt")
+	client.files["new.sync-conflict-20261221-181502-BBBBBBB.txt"] = known
+	if got := load(); len(got) != len(want)+1 {
+		t.Errorf("after r: %q", got)
+	}
+}
+
+func TestAnAbortedReadOfNamesLeavesNothingBehind(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "plan.txt"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	source, client := newFilesState().source, &fakeClient{config: "/config.xml"}
+	folders, totals := []syncthing.Folder{{ID: "docs", Path: root}}, map[string]string{"docs": "1"}
+	aborted, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := source.find(aborted, client, folders, "", totals, "plan"); err == nil {
+		t.Error("an aborted read has a result")
+	}
+	if hits, err := source.find(context.Background(), client, folders, "", totals, "plan"); err != nil || len(hits) != 1 {
+		t.Errorf("the next search finds %v, %v", hits, err)
+	}
+}
+
+// The list can be used while Syncthing is still asked for copies to come.
+func TestALateAnswerDoesNotDisturbWhatWasOpened(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.activeTab = conflictsTab
+	m, command := m.loadConflicts("")
+	m, rest := m.updateConflicts(command().(conflictsMsg))
+	late := rest().(conflictsMsg)
+	late.result.Groups = []conflictdomain.Group{{ID: "old"}}
+
+	opened := m
+	opened.beginViewContext()
+	reading := opened.viewCtx
+	opened, _ = opened.updateConflicts(late)
+	if reading.Err() != nil || len(opened.conflicts.groups) != 0 {
+		t.Errorf("the late answer ends what is read (%v) or changes the list: %v", reading.Err(), opened.conflicts.groups)
+	}
+
+	m, _ = m.selectTab(overviewTab)
+	if m, command = m.selectTab(conflictsTab); command == nil || !m.conflicts.loading {
+		t.Error("copies to come are not looked for after a return to the tab")
 	}
 }

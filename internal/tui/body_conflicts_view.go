@@ -30,10 +30,17 @@ func (m Model) conflictHead(width int) (lines []string, listed bool) {
 		filter = m.styles.muted.Render("/ filter")
 	}
 	groups := m.filteredConflicts()
-	lines = []string{edgeCell(" Filter: "+filter,
-		countNoun(len(groups), "conflict")+" ", width), divider(m.styles, width)}
+	count := countNoun(len(groups), "conflict")
 	if m.conflicts.loading {
-		return append(lines, " "+m.loadingSpinner.View()+" Loading conflict index"), false
+		count = m.loadingSpinner.View() + count
+	}
+	lines = []string{edgeCell(" Filter: "+filter, count+" ", width), divider(m.styles, width)}
+	if m.conflicts.loading && len(groups) == 0 {
+		what := "Looking for conflict copies"
+		if files := m.fileCount(); files != "" {
+			what += " in " + files + " files"
+		}
+		return append(lines, " "+m.styles.text.Render(what)), false
 	}
 	unchecked := m.conflicts.errors
 	switch {

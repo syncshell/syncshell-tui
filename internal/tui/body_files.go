@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/filetree"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
@@ -95,6 +96,14 @@ func (m Model) folderTotals(folder syncthing.Folder) string {
 	status := m.snapshot.FolderStatus[folder.ID]
 	return fmt.Sprint(m.folderStatus(folder).label, status.NeedTotalItems, status.Errors, status.PullErrors,
 		status.ReceiveOnlyTotalItems, status.LocalFiles, status.LocalDirectories, status.LocalBytes, folder.Path, folder.Type, m.unscanned(folder.ID))
+}
+
+func (m Model) allTotals() map[string]string {
+	totals := make(map[string]string, len(m.snapshot.Config.Folders))
+	for _, folder := range m.snapshot.Config.Folders {
+		totals[folder.ID] = m.folderTotals(folder)
+	}
+	return totals
 }
 
 func (m Model) folderByID(id string) (syncthing.Folder, bool) {
@@ -235,10 +244,7 @@ func (m Model) updateFileSearchDue(msg fileSearchDueMsg) (Model, tea.Cmd) {
 	}
 	source, client, ctx, generation := m.files.source, m.client, m.ctx, m.generation
 	home, text := m.snapshot.System.Tilde, m.files.search.Value()
-	folders, totals := slices.Clone(m.snapshot.Config.Folders), map[string]string{}
-	for _, folder := range folders {
-		totals[folder.ID] = m.folderTotals(folder)
-	}
+	folders, totals := slices.Clone(m.snapshot.Config.Folders), m.allTotals()
 	return m, func() tea.Msg {
 		hits, err := source.find(ctx, client, folders, home, totals, text)
 		return fileSearchMsg{generation, msg.id, text, hits, err}
@@ -397,11 +403,12 @@ func (s *fileSource) unknown(ctx context.Context, client Client, folder syncthin
 	return patternsOf(ctx, client, folder, root).Ignore(file), entry
 }
 
-// find searches the names of all files. The first time takes a while; later only
-// folders that changed are read again.
-func (s *fileSource) find(ctx context.Context, client Client, folders []syncthing.Folder, home string,
-	totals map[string]string, text string,
-) ([]filetree.Hit, error) {
+// index has the names of all files on this disk, or is nil if there are none to
+// see. The first time takes a while; later only folders that changed are read
+// again, or all of them with again.
+func (s *fileSource) index(ctx context.Context, client Client, folders []syncthing.Folder, home string,
+	totals map[string]string, again bool,
+) (*filetree.Index, error) {
 	s.naming.Lock()
 	defer s.naming.Unlock()
 	var places []filetree.Place
@@ -411,20 +418,72 @@ func (s *fileSource) find(ctx context.Context, client Client, folders []syncthin
 		}
 	}
 	if len(places) == 0 {
+		return nil, nil
+	}
+	all := again || s.names == nil || time.Since(s.readAll) > namesAge // a new name alone changes no totals
+	names, old, started := cmp.Or(s.names, &filetree.Index{}), s.totals, time.Now()
+	names = names.Update(ctx, places, func(id string) bool { return all || old[id] != totals[id] })
+	if ctx.Err() != nil {
+		return nil, ctx.Err() // some are missing
+	}
+	s.names, s.totals = names, totals
+	if all {
+		s.readAll = started
+	}
+	return names, nil
+}
+
+// find searches the names of all files.
+func (s *fileSource) find(ctx context.Context, client Client, folders []syncthing.Folder, home string,
+	totals map[string]string, text string,
+) ([]filetree.Hit, error) {
+	names, err := s.index(ctx, client, folders, home, totals, false)
+	if err != nil {
+		return nil, err
+	}
+	if names == nil {
 		return nil, fmt.Errorf("search needs the files on this computer")
 	}
-	all := time.Since(s.readAll) > namesAge // a new name alone changes no totals
-	if s.names == nil {
-		s.names, s.readAll = filetree.Read(ctx, places), time.Now()
-	} else {
-		old := s.totals
-		s.names = s.names.Update(ctx, places, func(id string) bool { return all || old[id] != totals[id] })
-		if all {
-			s.readAll = time.Now()
+	return names.Search(text, "", searchLimit), nil
+}
+
+// conflicts finds the conflict copies by their names on this disk. Folders that
+// cannot be seen here are missing in the answer.
+func (s *fileSource) conflicts(ctx context.Context, client Client, folders []syncthing.Folder, home string,
+	totals map[string]string, again bool,
+) (map[string][]string, error) {
+	names, err := s.index(ctx, client, folders, home, totals, again)
+	if names == nil {
+		return nil, err
+	}
+	return names.Conflicts(), nil
+}
+
+// comingConflicts adds the copies that a folder still needs. Syncthing can take
+// seconds to list those. The answer has only folders with such copies.
+func (s *fileSource) comingConflicts(ctx context.Context, client Client, folders []syncthing.Folder,
+	statuses map[string]syncthing.FolderStatus, known map[string][]string,
+) map[string][]string {
+	all := make(map[string][]string)
+	for _, folder := range folders {
+		status := statuses[folder.ID]
+		if _, seen := known[folder.ID]; !seen || folder.Paused || status.NeedTotalItems == 0 {
+			continue
+		}
+		special, err := s.exceptions(ctx, client, folder.ID, treeState(folder, status), status)
+		if err != nil {
+			continue // the files on this disk are more than nothing
+		}
+		for _, file := range special.Need {
+			if !file.Deleted && conflictdomain.OriginalPath(file.Name) != "" && !slices.Contains(known[folder.ID], file.Name) {
+				if all[folder.ID] == nil {
+					all[folder.ID] = slices.Clone(known[folder.ID])
+				}
+				all[folder.ID] = append(all[folder.ID], file.Name)
+			}
 		}
 	}
-	s.totals = totals
-	return s.names.Search(text, "", searchLimit), ctx.Err()
+	return all
 }
 
 // fileRow is one line of the tree. A note cannot be chosen.

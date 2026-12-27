@@ -35,7 +35,7 @@ func TestSearch(t *testing.T) {
 	write(t, root, ".stignore", ".stfolder/x", "a.tmp", "build/out.txt", "Notes.md", "old/holiday-notes.txt",
 		"nothing/else.txt", "old/plan.sync-conflict-20261226-101112-ABCDEFG.txt")
 	write(t, inner, "notebook.txt")
-	index := Read(t.Context(), []Place{{"a", root}, {"b", inner}})
+	index := (&Index{}).Update(t.Context(), []Place{{"a", root}, {"b", inner}}, func(string) bool { return true })
 	for _, test := range []struct {
 		text, folder, first string
 		count               int
@@ -66,7 +66,7 @@ func TestUpdateReadsOnlyWhatChanged(t *testing.T) {
 	}
 	put(one, "old.txt")
 	put(two, "old.txt")
-	index := Read(t.Context(), []Place{one, two})
+	index := (&Index{}).Update(t.Context(), []Place{one, two}, func(string) bool { return true })
 	put(one, "new.txt")
 	put(two, "new.txt")
 	index = index.Update(t.Context(), []Place{two, one}, func(id string) bool { return id == "one" })

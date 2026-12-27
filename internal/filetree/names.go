@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/syncshell/syncshell-tui/internal/conflicts"
 )
 
 // Place is one shared folder on this disk.
@@ -37,11 +39,6 @@ type directory struct {
 	folder int
 	path   string // "" is the folder itself
 	names  string // each one ends with a zero byte
-}
-
-// Read walks all folders.
-func Read(ctx context.Context, folders []Place) *Index {
-	return (&Index{}).Update(ctx, folders, func(string) bool { return true })
 }
 
 // Update returns an index of these folders. It walks only those that changed
@@ -162,6 +159,23 @@ func (index *Index) Search(text, folder string, limit int) []Hit {
 		}
 	})
 	return append([]Hit{}, best(slices.Concat(found...))...) // never null
+}
+
+// Conflicts returns the paths of all conflict copies, for each folder.
+func (index *Index) Conflicts() map[string][]string {
+	found := make(map[string][]string, len(index.folders))
+	for _, folder := range index.folders {
+		found[folder.ID] = nil // looked at, even without any
+	}
+	var mu sync.Mutex
+	index.each(func(_ int, folder, directory, name string) {
+		if strings.Contains(name, ".sync-conflict-") && conflicts.OriginalPath(name) != "" {
+			mu.Lock()
+			found[folder] = append(found[folder], path.Join(directory, name))
+			mu.Unlock()
+		}
+	})
+	return found
 }
 
 // match is 0 if a word is missing. The name counts more than the directories,

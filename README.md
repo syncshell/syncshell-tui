@@ -280,6 +280,9 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
+| 0.1.4   | 2026-12-28 | find sync conflicts in seconds, also with many     |
+|         |            | files; they took minutes or never came             |
+|         |            | the logo in two colors                             |
 | 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |
 |         |            | panes that can be resized, unfolded details        |
 |         |            | open and compare both versions of a conflict       |

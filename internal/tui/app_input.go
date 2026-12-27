@@ -248,7 +248,7 @@ func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 	m.conflicts.filter.Blur()
 	m.files.search.Blur()
 	m.activeTab = tab
-	if tab == conflictsTab && !m.conflicts.loaded {
+	if tab == conflictsTab && (!m.conflicts.loaded || m.conflicts.partial) {
 		return m.loadConflicts("")
 	}
 	return m, nil
