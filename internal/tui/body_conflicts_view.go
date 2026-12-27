@@ -11,7 +11,7 @@ import (
 func (m Model) conflictWorkspaceView(layout screenLayout) string {
 	return m.masterDetail(layout,
 		m.conflictMasterView(layout.masterWidth, layout.bodyHeight),
-		m.conflictDetailView(layout.detailWidth))
+		m.conflictDetailView(layout.detailWidth), -1)
 }
 
 func (m Model) conflictMasterView(width, height int) string {

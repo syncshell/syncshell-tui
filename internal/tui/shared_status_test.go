@@ -31,7 +31,7 @@ func TestFolderStatusRolesFollowOmarchy(t *testing.T) {
 		"stopped":  {syncthing.Folder{}, syncthing.FolderStatus{State: "error"}, roleDanger},
 		"errored":  {syncthing.Folder{}, syncthing.FolderStatus{State: "idle", Error: "bad"}, roleDanger},
 		"failed":   {syncthing.Folder{}, syncthing.FolderStatus{State: "idle", PullErrors: 1}, roleDanger},
-		"unknown":  {syncthing.Folder{}, syncthing.FolderStatus{}, roleMuted},
+		"unknown":  {syncthing.Folder{}, syncthing.FolderStatus{Errors: 1}, roleMuted},
 		"unshared": {syncthing.Folder{}, syncthing.FolderStatus{State: "idle"}, roleMuted},
 	} {
 		if got := folderStatus(test.folder, test.status).role; got != test.want {

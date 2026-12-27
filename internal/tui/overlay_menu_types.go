@@ -13,6 +13,12 @@ const (
 	// Editors and pickers.
 	actionTUITheme
 	actionIcons
+	actionOpenTree
+	actionOpenFile
+	actionOpenFileFolder
+	actionShowFile
+	actionFolderDetails
+	actionRescanFiles
 	actionSelectTheme
 	actionSettings
 	actionAdvancedSettings

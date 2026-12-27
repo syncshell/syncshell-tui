@@ -35,9 +35,9 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	}
 	if onDetail {
 		m.region = focusDetail
-		if section, ok := m.detailSectionAt(bodyY-detailHeadRows, layout.detailWidth); ok {
+		if section, ok := m.detailAt(bodyY-overviewHeadRows, layout.detailWidth); ok {
 			m.detailSection = section
-			m.toggleSection()
+			return m.useDetail()
 		}
 		return m, nil
 	}
@@ -47,8 +47,12 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	if bodyY == 0 {
 		return m.clickOverviewSelector(message.X)
 	}
-	if bodyY == 1 {
+	head := m.overviewListRows()
+	if bodyY < head {
 		return m, nil
+	}
+	if m.focus == filesFocus {
+		return m.clickFile(message.X, bodyY-head, layout.bodyHeight-head), nil
 	}
 	rows := m.folderMasterRows(layout.masterWidth)
 	selected := m.folderID
@@ -56,8 +60,8 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 		rows = m.deviceMasterRows(layout.masterWidth)
 		selected = m.deviceID
 	}
-	rows = visibleMasterRows(rows, selected, max(1, layout.bodyHeight-2))
-	index := bodyY - 2
+	rows = visibleMasterRows(rows, selected, max(1, layout.bodyHeight-head))
+	index := bodyY - head
 	if index >= len(rows) || rows[index].id == "" {
 		return m, nil
 	}
@@ -94,27 +98,37 @@ func (m Model) tabAt(x int) (int, bool) {
 }
 
 func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
-	const prefixWidth = 7
-	counts := m.overviewCountLabels()
-	folderWidth := ansi.StringWidth("Folders (" + counts[0] + ")")
-	if m.focus == foldersFocus && m.region == focusMaster {
-		folderWidth += 2
-	}
-	if x >= prefixWidth && x < prefixWidth+folderWidth {
-		m.focus = foldersFocus
-		m.region = focusMaster
-		m.keepSelections()
-		return m, nil
-	}
-	deviceStart := prefixWidth + folderWidth + 1
-	deviceWidth := ansi.StringWidth("Devices (" + counts[1] + ")")
-	if m.focus == devicesFocus && m.region == focusMaster {
-		deviceWidth += 2
-	}
-	if x >= deviceStart && x < deviceStart+deviceWidth {
-		m.focus = devicesFocus
-		m.region = focusMaster
-		m.keepSelections()
+	column, counts := ansi.StringWidth(" View: "), m.overviewCountLabels()
+	for view, name := range overviewViews {
+		width := ansi.StringWidth(name)
+		if view < len(counts) {
+			width += ansi.StringWidth(" (" + counts[view] + ")")
+		}
+		if m.focus == view && m.region == focusMaster {
+			width += 2
+		}
+		if x >= column && x < column+width {
+			m.focus, m.region, m.detailSection = view, focusMaster, 0
+			m.keepSelections()
+			return m, nil
+		}
+		column += width + 1
 	}
 	return m, nil
+}
+
+// clickFile chooses a row; on the arrow of a directory it folds, too.
+func (m Model) clickFile(x, y, height int) Model {
+	rows := m.fileRows()
+	visible, start := visibleSlice(rows, max(0, chosenRow(rows, m.files.chosen)), max(1, height))
+	if y >= len(visible) || rows[start+y].note != "" {
+		return m
+	}
+	row := rows[start+y]
+	m.region = focusMaster
+	m.chooseFile(row.key)
+	if arrow := 3 + 2*row.depth; row.entry.Dir && x >= arrow && x <= arrow+1 {
+		m.foldFile(row.key, row.open)
+	}
+	return m
 }

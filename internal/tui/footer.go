@@ -46,7 +46,18 @@ func (m Model) footerView(width int) string {
 	}
 	// Notifications have no filter: the letters would act as commands.
 	if m.activeTab != notificationsTab {
-		hints = append(hints, footerHint{"/", "filter", 1})
+		finds := "filter"
+		if m.onFiles() {
+			finds = "search"
+		}
+		hints = append(hints, footerHint{"/", finds, 1})
+	}
+	if m.activeTab == overviewTab && len(m.detailActions()) > 0 {
+		opens := "files"
+		if m.focus == filesFocus {
+			opens = "open"
+		}
+		hints = append(hints, footerHint{m.openKey(), opens, 1})
 	}
 	return renderFooterHints(m.styles, width, append(hints,
 		footerHint{"enter", "details", 2}, footerHint{"a", "actions", 0},

@@ -42,12 +42,14 @@ const (
 
 // FileItem is one indexed, queued, failed, or changed path.
 type FileItem struct {
-	Name     string `json:"name"`
-	Path     string `json:"path"`
-	Size     int64  `json:"size"`
-	Error    string `json:"error"`
-	Deleted  bool   `json:"deleted"`
-	Category string `json:"-"`
+	Name     string    `json:"name"`
+	Path     string    `json:"path"`
+	Type     string    `json:"type"`
+	Size     int64     `json:"size"`
+	Modified time.Time `json:"modified"`
+	Error    string    `json:"error"`
+	Deleted  bool      `json:"deleted"`
+	Category string    `json:"-"`
 }
 
 // ItemPage is one page of folder items.
@@ -111,6 +113,8 @@ type RestoreFailures map[string]string
 type BrowseEntry struct {
 	Name     string        `json:"name"`
 	Type     string        `json:"type"`
+	Size     int64         `json:"size"`
+	Modified time.Time     `json:"modTime"`
 	Children []BrowseEntry `json:"children"`
 }
 
@@ -118,11 +122,18 @@ type BrowseEntry struct {
 type FileInfo struct {
 	Local  *IndexFile `json:"local"`
 	Global *IndexFile `json:"global"`
+	// Availability names the connected devices that can send the file now.
+	Availability []struct {
+		ID string `json:"id"`
+	} `json:"availability"`
 }
 
-// IndexFile is the subset needed by conflict and item workflows.
+// IndexFile is one version of a file: the local or the global one.
 type IndexFile struct {
+	Name       string    `json:"name"`
 	Type       string    `json:"type"`
+	Version    []string  `json:"version"`
+	ModifiedBy string    `json:"modifiedBy"`
 	Size       int64     `json:"size"`
 	Modified   time.Time `json:"modified"`
 	Deleted    bool      `json:"deleted"`

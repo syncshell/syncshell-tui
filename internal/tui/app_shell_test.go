@@ -42,7 +42,7 @@ func TestComputeLayout(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			layout := computeLayout(test.width, test.height, true)
+			layout := computeLayout(test.width, test.height, true, false)
 			if layout.mode != test.mode || layout.bodyHeight != test.bodyHeight ||
 				layout.masterWidth != test.masterWidth {
 				t.Fatalf("layout = %#v", layout)

@@ -115,7 +115,7 @@ func TestEnterOpensAndClosesADetailSection(t *testing.T) {
 	}}
 	model.keepSelections()
 	model.region = focusDetail
-	model.detailSection = 1
+	model.detailSection = 2 // after the action and the first heading
 
 	before := ansi.Strip(model.View().Content)
 	if strings.Contains(before, "watch disabled") {
@@ -143,14 +143,14 @@ func TestSidewaysReachesTheDetails(t *testing.T) {
 		key  tea.KeyPressMsg
 		want string
 	}{
-		{keyPress('l'), "[Devices]"}, {keyPress('l'), "[Details]"}, {keyPress('h'), "[Devices]"},
+		{keyPress('l'), "[Devices]"}, {keyPress('l'), "[Files]"}, {keyPress('h'), "[Devices]"},
 		{keyPress('h'), "[Folders]"}, {keyPress('h'), "[Details]"}, {keyPress('h'), "[Folders]"},
 		{enter, "[Details]"}, {keyPress('l'), "[Folders]"},
 	} {
 		m = sendAll(m, step.key)
 		shown := screen(m)
 		if !strings.Contains(shown, step.want) || strings.Count(shown, "[Folders]")+strings.Count(shown, "[Devices]")+
-			strings.Count(shown, "[Details]") != 1 {
+			strings.Count(shown, "[Files]")+strings.Count(shown, "[Details]") != 1 {
 			t.Fatalf("after %s: want only %s in\n%s", step.key, step.want, shown)
 		}
 	}
@@ -264,7 +264,7 @@ func TestAFailedWatcherIsNotShownAsEnabled(t *testing.T) {
 			m.snapshot.Config.Folders[0].Paused = test.paused
 			m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", WatchError: test.failure}}
 			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-			m = sendAll(m, enter, keyPress('j'), enter) // open "Configuration"
+			m = sendAll(m, enter, keyPress('j'), keyPress('j'), enter) // open "Configuration"
 			if view := screen(m); !strings.Contains(view, test.want) {
 				t.Errorf("does not say %q:\n%s", test.want, view)
 			}

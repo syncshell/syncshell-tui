@@ -140,7 +140,11 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 	if m.activeTab != overviewTab || m.link != linkOnline {
 		return m, nil
 	}
-	if m.focus == foldersFocus {
+	if m.focus == filesFocus && m.files.chosen.path != "" {
+		m.feedback = footerNote{text: "Only a whole folder can be paused; choose it in the tree", role: roleWarning}
+		return m, nil
+	}
+	if m.focus != devicesFocus {
 		folder, ok := m.selectedFolder()
 		if !ok {
 			return m, nil
@@ -240,6 +244,9 @@ func (m Model) startBulkPause(
 }
 
 func (m Model) scanSelected() (Model, tea.Cmd) {
+	if m.activeTab == overviewTab && m.focus == filesFocus {
+		return m.rescanFiles()
+	}
 	if m.activeTab != overviewTab || m.focus != foldersFocus || m.link != linkOnline {
 		return m, nil
 	}

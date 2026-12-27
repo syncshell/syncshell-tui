@@ -7,6 +7,7 @@ package localfiles
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -113,6 +114,56 @@ func TestOpenDirectoryPassesARealPath(t *testing.T) {
 		}
 		if _, err := os.Stat(opened); err == nil {
 			t.Errorf("%s: the file manager was called", path)
+		}
+	}
+}
+
+// What opens a file gets exactly this file, and never one that would run.
+func TestOpenShowsFilesAndNeverStartsThem(t *testing.T) {
+	root, bin := t.TempDir(), t.TempDir()
+	for _, name := range []string{"notes.txt", "run.sh", "evil.desktop", "unknown.xyz", "sub/deep.txt"} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, nil, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := errors.Join(os.Symlink("/etc", filepath.Join(root, "link")),
+		os.Symlink("/etc/passwd", filepath.Join(root, "passwd.txt"))); err != nil {
+		t.Fatal(err)
+	}
+	opened := filepath.Join(bin, "opened")
+	for name, script := range map[string]string{
+		"gio":      "#!/bin/sh\ncase $2 in *.xyz) exit 1;; esac\nprintf 'file %s' \"$2\" > " + opened + "\n",
+		"xdg-open": "#!/bin/sh\nprintf 'folder %s' \"$1\" > " + opened + "\n",
+	} {
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", bin)
+	for relative, want := range map[string]struct {
+		opened string
+		fails  bool
+	}{
+		"notes.txt":        {"file " + root + "/notes.txt", false},
+		"run.sh":           {"file " + root + "/run.sh", false}, // as a text
+		"sub/deep.txt":     {"file " + root + "/sub/deep.txt", false},
+		"sub":              {"folder " + root + "/sub", false},
+		"":                 {"folder " + root, false},
+		"evil.desktop":     {"folder " + root, true},
+		"unknown.xyz":      {"folder " + root, true},
+		"passwd.txt":       {"", true},
+		"link/passwd":      {"", true},
+		"gone.txt":         {"", true},
+		"../../etc/passwd": {"", true},
+	} {
+		_ = os.Remove(opened)
+		err := Open(t.Context(), root, "/home/me", relative)
+		if got, _ := os.ReadFile(opened); string(got) != want.opened || (err != nil) != want.fails {
+			t.Errorf("%q: opened %q, error %v, want %q", relative, got, err, want.opened)
 		}
 	}
 }

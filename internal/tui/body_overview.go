@@ -21,15 +21,41 @@ const (
 	focusDetail
 )
 
+// overviewViews are in the order of foldersFocus, devicesFocus and filesFocus.
+var overviewViews = []string{"Folders", "Devices", "Files"}
+
 type masterRow struct {
 	id   string
 	text string
 }
 
+// The overview starts with one row for the views and a rule below it, on both
+// sides. A filter takes one more row of the list while it is used.
+const overviewHeadRows = 2
+
 func (m Model) overviewView(layout screenLayout) string {
 	return m.masterDetail(layout,
 		m.overviewMasterView(layout.masterWidth, layout.bodyHeight),
-		m.overviewDetailView(layout.detailWidth))
+		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
+}
+
+// overviewFilterView is empty while nothing is filtered.
+func (m Model) overviewFilterView() string {
+	label, input := "Filter: ", m.overviewFilter
+	if m.focus == filesFocus {
+		label, input = "Search: ", m.files.search
+	}
+	if !input.Focused() && input.Value() == "" {
+		return ""
+	}
+	return m.styles.muted.Render(label) + input.View()
+}
+
+func (m Model) overviewListRows() int {
+	if m.overviewFilterView() != "" {
+		return overviewHeadRows + 1
+	}
+	return overviewHeadRows
 }
 
 func (m Model) overviewMasterView(width, height int) string {
@@ -37,11 +63,14 @@ func (m Model) overviewMasterView(width, height int) string {
 	if m.region == focusDetail {
 		view = detailsView
 	}
-	selector := segmented(m.styles, "View", []string{"Folders", "Devices"},
-		m.overviewCountLabels(), view)
-	filter := ""
-	if m.overviewFilter.Focused() || m.overviewFilter.Value() != "" {
-		filter = m.styles.muted.Render("Filter: ") + m.overviewFilter.View()
+	selector := segmented(m.styles, "View", overviewViews, m.overviewCountLabels(), view)
+	lines := []string{fitCell(" "+selector, width), divider(m.styles, width)}
+	if filter := m.overviewFilterView(); filter != "" {
+		lines = append(lines, fitCell(" "+filter, width))
+	}
+	limit := max(1, height-len(lines))
+	if m.focus == filesFocus {
+		return strings.Join(append(lines, m.filesMasterRows(width, limit)...), "\n")
 	}
 	rows := m.folderMasterRows(width)
 	selected := m.folderID
@@ -49,9 +78,7 @@ func (m Model) overviewMasterView(width, height int) string {
 		rows = m.deviceMasterRows(width)
 		selected = m.deviceID
 	}
-	visible := visibleMasterRows(rows, selected, max(1, height-2))
-	lines := []string{fitCell(" "+selector, width), fitCell(" "+filter, width)}
-	for _, row := range visible {
+	for _, row := range visibleMasterRows(rows, selected, limit) {
 		line := fitCell(row.text, width)
 		if row.id != "" && row.id == selected {
 			line = m.selectedRow(row.text, width)
@@ -161,16 +188,17 @@ func masterStatusCell(left, right string, width int) string {
 	return edgeCell(left, right+"  ", width)
 }
 
-// detailHeadRows are above the details: their own tab and an empty line, level
-// with the selector and the filter on the left.
-const detailHeadRows = 2
-
 func (m Model) overviewDetailView(width int) string {
-	details := m.folderDetailView(width)
-	if m.focus == devicesFocus {
+	details := ""
+	switch m.focus {
+	case devicesFocus:
 		details = m.deviceDetailView(width)
+	case filesFocus:
+		details = m.fileDetailView(width)
+	default:
+		details = m.folderDetailView(width)
 	}
-	return " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n\n" + details
+	return " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n" + divider(m.styles, width) + "\n" + details
 }
 
 func orderedFolders(items []syncthing.Folder) []syncthing.Folder {
@@ -336,6 +364,7 @@ func (m *Model) moveSelection(delta int) {
 	}
 	if m.focus == foldersFocus {
 		m.folderID = moveSelected(m.filteredFolders(), m.folderID, delta, folderIdentity)
+		m.files.chosen = fileKey{folder: m.folderID}
 		return
 	}
 	m.deviceID = moveSelected(m.filteredDevices(), m.deviceID, delta, deviceIdentity)
@@ -344,6 +373,9 @@ func (m *Model) moveSelection(delta int) {
 func (m *Model) keepSelections() {
 	m.folderID = moveSelected(m.filteredFolders(), m.folderID, 0, folderIdentity)
 	m.deviceID = moveSelected(m.filteredDevices(), m.deviceID, 0, deviceIdentity)
+	if _, ok := m.folderByID(m.files.chosen.folder); !ok {
+		m.files.chosen = fileKey{folder: m.folderID}
+	}
 }
 
 func folderIdentity(folder syncthing.Folder) string { return folder.ID }

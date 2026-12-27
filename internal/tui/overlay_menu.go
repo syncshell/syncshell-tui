@@ -21,8 +21,11 @@ func (m Model) openContextMenu() Model {
 	case conflictsTab:
 		return m.openConflictMenu()
 	}
-	if m.focus == foldersFocus {
+	switch m.focus {
+	case foldersFocus:
 		return m.openFolderMenu()
+	case filesFocus:
+		return m.openFileMenu()
 	}
 	return m.openDeviceMenu()
 }
@@ -33,6 +36,7 @@ func (m Model) openFolderMenu() Model {
 		return m
 	}
 	entries := []actionEntry{
+		{label: "Open in file tree", kind: actionOpenTree},
 		{label: "Edit folder", kind: actionEditFolder},
 		{label: "Add folder", kind: actionAddFolder},
 		{label: "Ignore patterns", kind: actionIgnores},
@@ -156,6 +160,9 @@ func (m Model) selectionIs(subject string) bool {
 	case "folder":
 		folder, ok := m.selectedFolder()
 		return ok && folder.ID == id
+	case "file":
+		row, ok := m.chosenFile()
+		return ok && row.key.folder+"\x00"+row.key.path == id
 	case "device":
 		device, ok := m.selectedDevice()
 		return ok && device.DeviceID == id
@@ -171,6 +178,16 @@ func (m Model) selectionIs(subject string) bool {
 
 func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	switch entry.kind {
+	case actionOpenTree:
+		return m.openTree()
+	case actionOpenFile, actionOpenFileFolder:
+		return m.openFile(entry.kind == actionOpenFileFolder)
+	case actionShowFile:
+		return m.showInTree(m.files.chosen, false), nil
+	case actionFolderDetails:
+		m.focus, m.region, m.detailSection = foldersFocus, focusDetail, 0
+	case actionRescanFiles:
+		return m.rescanFiles()
 	case actionIcons:
 		return m.nextIcons(), nil
 	case actionTUITheme:

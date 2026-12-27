@@ -59,13 +59,18 @@ func fillBlock(content string, width, height int) string {
 	return strings.Join(lines, "\n")
 }
 
-func joinPanes(styles styleSet, left, right string, layout screenLayout) string {
+// joinPanes puts two panes side by side. rule is the row with a horizontal line
+// in both, or -1.
+func joinPanes(styles styleSet, left, right string, layout screenLayout, rule int) string {
 	leftLines := strings.Split(fillBlock(left, layout.masterWidth, layout.bodyHeight), "\n")
 	rightLines := strings.Split(fillBlock(right, layout.detailWidth, layout.bodyHeight), "\n")
 	separator := styles.separator.Render("│")
 	lines := make([]string, layout.bodyHeight)
 	for index := range lines {
 		lines[index] = leftLines[index] + separator + rightLines[index]
+		if index == rule {
+			lines[index] = leftLines[index] + styles.separator.Render("┼") + rightLines[index]
+		}
 	}
 	return strings.Join(lines, "\n")
 }

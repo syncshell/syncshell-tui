@@ -39,7 +39,8 @@ const (
 const (
 	foldersFocus = iota
 	devicesFocus
-	detailsView // of the selected folder or device, beside the two lists
+	filesFocus
+	detailsView // of what is selected in one of the lists, beside them
 )
 
 // Model is the single owner of application and presentation state.
@@ -89,6 +90,8 @@ type Model struct {
 	deviceID       string
 	noticeID       string
 	conflicts      conflictState
+	files          filesState
+	ctrlEnter      bool // the terminal tells ctrl+enter from enter
 	width          int
 	height         int
 
@@ -155,6 +158,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		width:            80,
 		height:           24,
 		conflicts:        newConflictState(),
+		files:            newFilesState(),
 		loadingSpinner:   spinner.New(spinner.WithSpinner(spinner.Dot)),
 		ticking:          true, // from Init
 		icons:            newIconSet(options.Icons),
@@ -194,6 +198,11 @@ func (m Model) Init() tea.Cmd {
 func (m Model) Update(message tea.Msg) (tea.Model, tea.Cmd) {
 	m.unchanged = false
 	updated, command := m.update(message)
+	updated, follow := updated.followFiles()
+	if follow != nil {
+		updated.unchanged = false
+		command = tea.Batch(command, follow)
+	}
 	if !updated.unchanged {
 		updated.screen.current = false
 	}
@@ -227,6 +236,21 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		m.intro = nil
 	case introMsg:
 		return m.updateIntro()
+	case tea.KeyboardEnhancementsMsg:
+		m.ctrlEnter = msg.SupportsKeyDisambiguation()
+		return m, nil
+	case fileListMsg:
+		return m.updateFileList(msg)
+	case fileInfoDueMsg:
+		return m.updateFileInfoDue(msg)
+	case fileInfoMsg:
+		return m.updateFileInfo(msg)
+	case fileSearchDueMsg:
+		return m.updateFileSearchDue(msg)
+	case fileSearchMsg:
+		return m.updateFileSearch(msg)
+	case fileOpenedMsg:
+		return m.updateFileOpened(msg)
 	case tea.TerminalVersionMsg:
 		if m.iconsAuto && bringsNerdFont(msg.Name) {
 			m.icons = newIconSet(IconNerd)

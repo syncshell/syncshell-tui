@@ -3,7 +3,11 @@
 
 package tui
 
-import "strings"
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 const sectionCount = 3
 
@@ -17,7 +21,7 @@ func (m Model) detailKey() string {
 		}
 		return ""
 	}
-	if folder, ok := m.selectedFolder(); ok {
+	if folder, ok := m.selectedFolder(); ok && m.focus == foldersFocus {
 		return "folder:" + folder.ID
 	}
 	return ""
@@ -47,7 +51,7 @@ func (m *Model) setSectionOpen(open bool) {
 	if !ok {
 		mask = defaultSections(key)
 	}
-	bit := uint8(1 << m.detailSection)
+	bit := uint8(1 << (m.detailSection - len(m.detailActions())))
 	if open {
 		mask |= bit
 	} else {
@@ -57,7 +61,7 @@ func (m *Model) setSectionOpen(open bool) {
 }
 
 func (m *Model) toggleSection() {
-	m.setSectionOpen(!m.sectionOpen(m.detailKey(), m.detailSection))
+	m.setSectionOpen(!m.sectionOpen(m.detailKey(), m.detailSection-len(m.detailActions())))
 }
 
 func (m Model) appendDetailSection(
@@ -68,7 +72,7 @@ func (m Model) appendDetailSection(
 	rows []string,
 ) []string {
 	open := m.sectionOpen(key, section)
-	selected := m.region == focusDetail && m.detailSection == section
+	selected := m.region == focusDetail && m.detailSection == len(m.detailActions())+section
 	lines = append(lines, m.sectionTitle(title, open, selected))
 	if open {
 		lines = append(lines, rows...)
@@ -76,12 +80,42 @@ func (m Model) appendDetailSection(
 	return lines
 }
 
-func (m Model) detailSectionAt(y, width int) (int, bool) {
-	if y < 1 {
-		return 0, false
+// detailCount is how many rows of the details can be selected: the actions at
+// the top, then the headings.
+func (m Model) detailCount() int {
+	count := len(m.detailActions())
+	if m.focus != filesFocus && m.detailKey() != "" {
+		count += sectionCount
+	}
+	return count
+}
+
+// useDetail does what the selected row of the details is for.
+func (m Model) useDetail() (Model, tea.Cmd) {
+	actions := m.detailActions()
+	if m.detailSection < len(actions) {
+		return m.dispatchAction(actions[m.detailSection])
+	}
+	if m.detailSection < m.detailCount() {
+		m.toggleSection()
+	}
+	return m, nil
+}
+
+// detailAt finds the selectable row in line y of the details.
+func (m Model) detailAt(y, width int) (int, bool) {
+	actions, line := len(m.detailActions()), 1
+	if m.focus == filesFocus {
+		line = 2 // the name and the place
+	}
+	if y >= line && y < line+actions {
+		return y - line, true
+	}
+	if actions > 0 {
+		line += actions + 1
 	}
 	key := m.detailKey()
-	if key == "" {
+	if m.focus == filesFocus || key == "" {
 		return 0, false
 	}
 	var rows [sectionCount][]string
@@ -92,10 +126,9 @@ func (m Model) detailSectionAt(y, width int) (int, bool) {
 		device, _ := m.selectedDevice()
 		rows = m.deviceSections(device, width)
 	}
-	line := 1
 	for section := range sectionCount {
 		if y == line {
-			return section, true
+			return actions + section, true
 		}
 		line++
 		if m.sectionOpen(key, section) {

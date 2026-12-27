@@ -44,6 +44,9 @@ func (m Model) updateKey(key tea.KeyPressMsg) (Model, tea.Cmd) {
 	if m.task != nil {
 		return m.task.updateKey(m, key)
 	}
+	if updated, command, handled := m.updateFilesKey(key); handled {
+		return updated, command
+	}
 	if updated, command, handled := m.updateOverviewKey(key); handled {
 		return updated, command
 	}
@@ -93,19 +96,27 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		if m.region == focusMaster {
 			m.moveSelection(-1)
 		} else if m.region == focusDetail && m.activeTab == overviewTab {
-			m.detailSection = wrapIndex(m.detailSection-1, sectionCount)
+			m.detailSection = wrapIndex(m.detailSection-1, m.detailCount())
 		}
 	case "down", "j":
 		if m.region == focusMaster {
 			m.moveSelection(1)
 		} else if m.region == focusDetail && m.activeTab == overviewTab {
-			m.detailSection = wrapIndex(m.detailSection+1, sectionCount)
+			m.detailSection = wrapIndex(m.detailSection+1, m.detailCount())
 		}
 	case "enter":
 		if m.region == focusMaster {
-			m.region = focusDetail
+			m.region, m.detailSection = focusDetail, 0
 		} else if m.region == focusDetail && m.activeTab == overviewTab {
-			m.toggleSection()
+			return m.useDetail()
+		}
+	case "ctrl+enter", "o":
+		return m.openSelected()
+	case "[", "]":
+		if m.activeTab == overviewTab {
+			delta := map[string]int{"[": -1, "]": 1}[value]
+			m.region, m.focus, m.detailSection = focusMaster, wrapIndex(m.focus+delta, len(overviewViews)), 0
+			m.keepSelections()
 		}
 	case "esc":
 		if m.region == focusDetail {
@@ -121,6 +132,9 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 			return m, nil
 		}
 		m.feedback = footerNote{text: refreshingFeedback, role: roleMuted}
+		m.files.source.forget()
+		clear(m.files.lists)
+		m.files.info = fileInfo{}
 		return m.startHydration()
 	}
 	return m, nil
@@ -141,6 +155,10 @@ func (m Model) paste(message tea.PasteMsg) (Model, tea.Cmd) {
 	case m.activeTab == conflictsTab:
 		m.conflicts.filter, command = m.conflicts.filter.Update(oneLine(message))
 		m.keepConflictSelection()
+	case m.focus == filesFocus:
+		m.files.search, command = m.files.search.Update(oneLine(message))
+		updated, search := m.searchSoon()
+		return updated, tea.Batch(command, search)
 	default:
 		m.overviewFilter, command = m.overviewFilter.Update(oneLine(message))
 		m.keepSelections()
@@ -155,7 +173,7 @@ func oneLine(message tea.PasteMsg) tea.PasteMsg {
 }
 
 func (m Model) textInputFocused() bool {
-	if m.overviewFilter.Focused() || m.conflicts.filter.Focused() {
+	if m.overviewFilter.Focused() || m.conflicts.filter.Focused() || m.files.search.Focused() {
 		return true
 	}
 	if m.editor() != nil && m.editor().form != nil && m.editor().form.inputFocused() {
@@ -191,7 +209,7 @@ func (m Model) moveHorizontal(delta int) (Model, tea.Cmd) {
 }
 
 func (m Model) updateOverviewKey(key tea.KeyPressMsg) (Model, tea.Cmd, bool) {
-	if m.activeTab != overviewTab {
+	if m.activeTab != overviewTab || m.focus == filesFocus {
 		return m, nil, false
 	}
 	value := key.String()
@@ -225,6 +243,7 @@ func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 	// A click can leave a search field that still takes the keys.
 	m.overviewFilter.Blur()
 	m.conflicts.filter.Blur()
+	m.files.search.Blur()
 	m.activeTab = tab
 	if tab == conflictsTab && !m.conflicts.loaded {
 		return m.loadConflicts("")

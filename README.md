@@ -30,20 +30,21 @@
 
 Syncshell TUI is a keyboard-first terminal interface for
 [Syncthing](https://github.com/syncthing/syncthing). It shows folders and
-devices live, resolves sync conflicts, answers notifications and edits the
-configuration, without a browser. It is one small binary that talks to Syncthing
-directly, on this computer or on a remote one. It belongs to
-[Syncshell](https://github.com/syncshell/syncshell), but does not need it.
+devices live, tells the state of every file, resolves sync conflicts, answers
+notifications and edits the configuration, without a browser. It is one small
+binary that talks to Syncthing directly, on this computer or on a remote one. It
+belongs to [Syncshell](https://github.com/syncshell/syncshell), but does not
+need it.
 
 ![Folders with their state on the left, details of the selected folder on the right](assets/overview.png)
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <h4>Devices</h4>
-      <a href="assets/devices.png">
-        <img src="assets/devices.png" width="100%"
-          alt="This device and remote devices with their sync status">
+      <h4>File tree</h4>
+      <a href="assets/files.png">
+        <img src="assets/files.png" width="100%"
+          alt="Files with their sync state, and both versions of the chosen one">
       </a>
     </td>
     <td width="50%" valign="top">
@@ -65,8 +66,10 @@ syncshell-tui
 A local Syncthing is found automatically. If none has ever run, the TUI offers
 to start it.
 
-- press `h` / `l` to switch between **Folders** and **Devices**, `j` / `k` to
-  select
+- press `h` / `l` to switch between **Folders**, **Devices**, **Files** and
+  **Details**, `j` / `k` to select
+- press `Ctrl-Enter` or `o` on a folder to see its files, and on a file to open
+  it in its program
 - press `a` for everything the selected folder or device can do: edit, share,
   ignore patterns, out of sync items, restore versions, remove
 - press `p` to pause or resume it; the header shows on every tab what is paused
@@ -133,21 +136,36 @@ work on Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
 
 Press `?` for this list. The mouse works, too.
 
-| Key         | Action                                              |
-| ----------- | --------------------------------------------------- |
-| `1` `2` `3` | switch tabs, also `Tab`                             |
-| `h` `l`     | move sideways, also with the arrow keys             |
-| `j` `k`     | move up and down, also with the arrow keys          |
-| `Enter`     | open details, or choose                             |
-| `/`         | filter the list                                     |
-| `a`         | actions for the selection                           |
-| `p`         | pause or resume; on this device all folders         |
-| `s`         | rescan the selected folder                          |
-| `r`         | refresh                                             |
-| `Ctrl-P`    | global actions                                      |
-| `Ctrl-S`    | save a form                                         |
-| `Esc`       | go back                                             |
-| `q`         | quit                                                |
+| Key          | Action                                             |
+| ------------ | -------------------------------------------------- |
+| `1` `2` `3`  | switch tabs, also `Tab`                            |
+| `h` `l`      | move sideways, also with the arrow keys; in the    |
+|              | file tree fold and unfold, at its edge go on       |
+| `[` `]`      | switch views, also from deep in the file tree      |
+| `j` `k`      | move up and down, also with the arrow keys         |
+| `Enter`      | open details, or choose                            |
+| `Ctrl-Enter` | open a folder's files, or a file in its program;   |
+|              | `o` does the same in every terminal                |
+| `/`          | filter the list; in the file tree search all files |
+| `a`          | actions for the selection                          |
+| `p`          | pause or resume; on this device all folders        |
+| `s`          | rescan the selected folder or directory            |
+| `r`          | refresh                                            |
+| `Ctrl-P`     | global actions                                     |
+| `Ctrl-S`     | save a form                                        |
+| `Esc`        | go back                                            |
+| `q`          | quit                                               |
+
+## File tree
+
+The **Files** view shows every file with its state: what is on this device, as a
+full, partly filled or empty dot, and in green, yellow or red whether that is
+the latest version. A directory shows the worst of what is in it, so the way
+down leads to the file. The details compare the version on this device with the
+latest one, and say who can send it.
+
+The states are as of Syncthing's last scan. If Syncthing runs on another
+computer, the tree shows what it knows of the files, and cannot open them.
 
 ## Options
 
@@ -166,9 +184,9 @@ By default the TUI uses the colors of your terminal and follows them when they
 change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it
 runs. Your own themes go to `~/.config/syncshell/themes/<name>/colors.toml`.
 
-The icons come from [Nerd Fonts](https://www.nerdfonts.com) where your terminal or
-an installed font has them, otherwise they are plain Unicode. If you see boxes,
-press `Ctrl-P` and choose **Icons**.
+The icons come from [Nerd Fonts](https://www.nerdfonts.com) where your terminal
+or an installed font has them, otherwise they are plain Unicode. If you see
+boxes, press `Ctrl-P` and choose **Icons**.
 
 For a remote Syncthing, keep the API key in a file that only you can read:
 
@@ -194,7 +212,8 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
-| 0.1.2   | 2026-12-27 | use Nerd Font icons where they are available       |
+| 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
+|         |            | use Nerd Font icons where they are available       |
 |         |            | tell the version after go install                  |
 | 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise    |
 |         |            | use the words of Syncthing's Web UI                |

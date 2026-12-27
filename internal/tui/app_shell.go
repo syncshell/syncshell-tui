@@ -74,9 +74,9 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 
 // masterDetail shows a list beside its details, or only the focused of the two
 // where both do not fit.
-func (m Model) masterDetail(layout screenLayout, master, detail string) string {
+func (m Model) masterDetail(layout screenLayout, master, detail string, rule int) string {
 	if layout.mode == layoutWide {
-		return joinPanes(m.styles, master, detail, layout)
+		return joinPanes(m.styles, master, detail, layout, rule)
 	}
 	if m.region == focusDetail {
 		return detail

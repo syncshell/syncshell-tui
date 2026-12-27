@@ -232,6 +232,12 @@ func newRandomUse(t *testing.T) *randomUse {
 		versions: syncthing.Versions{
 			"a.txt": {{VersionTime: time.Unix(10, 0)}, {VersionTime: time.Unix(20, 0)}}, "b.txt": {{VersionTime: time.Unix(5, 0)}},
 		},
+		tree: map[string][]syncthing.BrowseEntry{
+			"":     {{Name: "work", Type: aDirectory}, {Name: "a.txt", Type: aFile, Size: 5}, {Name: "x.tmp", Type: aFile}},
+			"work": {{Name: "plan.txt", Type: aFile, Size: 3000}, {Name: "evil\x1b[2J\n.txt", Type: aFile}},
+		},
+		needed:  []syncthing.FileItem{{Name: "work/new.txt", Type: aFile, Size: 7}, {Name: "a.txt", Deleted: true}},
+		files:   map[string]syncthing.FileInfo{"a.txt": {Local: &syncthing.IndexFile{Name: "a.txt", Size: 5}}},
 		ignored: syncthing.IgnoredEntries{Devices: []syncthing.IgnoredDevice{{DeviceID: "OLD", Name: "old"}}},
 		snapshot: syncthing.Snapshot{
 			System:         syncthing.SystemStatus{MyID: "LOCAL", StartTime: time.Now().Add(-time.Hour), URVersionMax: 3},
@@ -314,7 +320,7 @@ func (u *randomUse) anyStep(random *rand.Rand) step {
 	case n < 41:
 		return step{what: "wait", a: random.IntN(200)}
 	case n < 46:
-		every := strings.Fields("a c e f h j k l n p q r s t u y N O S X 1 2 3 / ? [ ] space tab backspace up down ctrl+c ctrl+p ctrl+s enter esc")
+		every := strings.Fields("a c e f g h j k l n o p q r s t u y G N O S X 1 2 3 / ? [ ] space tab backspace up down ctrl+c ctrl+p ctrl+s enter esc")
 		return step{what: "key", key: every[random.IntN(len(every))]}
 	}
 	if menu, ok := u.m.task.(*actionMenu); ok {
@@ -324,7 +330,7 @@ func (u *randomUse) anyStep(random *rand.Rand) step {
 		u.planned = append(u.planned, step{what: "key", key: "enter"}, step{what: "answer"}, step{what: "answer"})
 		return u.anyStep(random)
 	}
-	keys := "a a ctrl+p ctrl+p p s 1 2 3 3 tab j j k h l enter r / ? S"
+	keys := "a a ctrl+p ctrl+p p s 1 2 3 3 tab j j k h l l o o ] enter r / ? S"
 	switch u.m.task.(type) {
 	case *confirmState:
 		keys = "y y n"

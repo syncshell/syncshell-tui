@@ -1,0 +1,56 @@
+# Phase XVI: the file tree against what is really on both disks.
+id = 16
+title = "the file tree: moving, states, details, search and rescan"
+folder = "alpha"
+size = [130, 36]
+
+[[stage]]
+name = "tree-prepare"
+steps = ["wait_text alpha 20", "world write a work/plan.txt", "world write a notes.txt", "world put a work/deep/holiday.txt", "world scan a",
+  "wait_text 3 files 60", "wait_text UP TO DATE 60", "world expect b /rest/db/status?folder=alpha localFiles 3"]
+
+# From the list into the tree, unfolded, and down to a file with h and l.
+[[stage]]
+name = "open-tree"
+steps = ["key o", "wait_text \\[Files\\]", "wait_text work", "wait_text notes.txt", "key l", "wait_text ▶ +▷ ■ work", "key l", "wait_text plan.txt",
+  "key l", "wait_text ▶ +▷ ■ deep", "key j", "wait_text ▶ +□ plan.txt", "wait_text This computer has the newest version", "wait_text Can be fetched from",
+  "shot tree-file", "key l", "wait_text \\[Details\\]", "key h", "wait_text \\[Files\\]", "key h", "wait_text ▶ +▽ ■ work", "key h", "wait_text ▶ +▷ ■ work"]
+wire = []
+changes = []
+
+# A send only folder does not take what B changes, so each state stays.
+[[stage]]
+name = "tree-states"
+steps = ['world folder type "sendonly"', 'world expect a /rest/config/folders/alpha type "sendonly"', "pause 3",
+  "world write b work/plan.txt changed over there", "world write b new.txt", "world remove b notes.txt", "wait_text 1 item out of sync 60",
+  "wait_text new.txt +Not Here Yet 30", "wait_text notes.txt +Deleted Elsewhere 30", "key l", "wait_text plan.txt +Newer Elsewhere 30", "shot tree-states"]
+wire = []
+
+[[stage]]
+name = "tree-details"
+steps = ["key l", "wait_text ▶ +▷ ■ deep", "key j", "wait_text ▶ +□ plan.txt", "wait_text ≠",
+  "key enter", "wait_text \\[Details\\]", "key esc", "wait_text \\[Files\\]"]
+wire = []
+
+[[stage]]
+name = "rescan-directory"
+steps = ["world put a work/deep/fresh.txt", "key k", "wait_text ▶ +▷ ■ deep", "key s", "wait_text Rescan requested",
+  "world expect a /rest/db/file?folder=alpha&file=work/deep/fresh.txt local.name \"work/deep/fresh.txt\"", "key l", "wait_text fresh.txt"]
+wire = ["POST /rest/db/scan"]
+
+[[stage]]
+name = "search-files"
+steps = ["key /", "type holi", "wait_text holiday.txt +alpha/work/deep", "key enter", "key enter", "wait_text \\[Details\\]",
+  "wait_text Show in file tree", "key j", "key j", "key enter", "wait_text \\[Files\\]", "wait_text ▶ +□ holiday.txt", "shot search-shown"]
+wire = []
+
+# No desktop is there in the sandbox: it says so and starts nothing.
+[[stage]]
+name = "open-without-desktop"
+steps = ["key o", "wait_text holiday.txt: "]
+wire = []
+
+[[stage]]
+name = "leave-tree"
+steps = ["key [", "wait_text \\[Devices\\]", "key [", "wait_text \\[Folders\\]", "key ]", "key ]", "wait_text \\[Files\\]", "wait_text ▶ +□ holiday.txt"]
+wire = []

@@ -35,9 +35,9 @@ func TestVisualPrimitivesKeepCellGeometry(t *testing.T) {
 	if value := centerCell("sync", 10); ansi.StringWidth(value) != 10 {
 		t.Fatalf("centerCell width = %d for %q", ansi.StringWidth(value), value)
 	}
-	layout := computeLayout(120, 40, true)
+	layout := computeLayout(120, 40, true, false)
 	model := New(context.Background(), &fakeClient{}, Options{})
-	content := joinPanes(model.styles, "left", "right", layout)
+	content := joinPanes(model.styles, "left", "right", layout, -1)
 	lines := strings.Split(content, "\n")
 	if len(lines) != layout.bodyHeight {
 		t.Fatalf("pane height = %d", len(lines))

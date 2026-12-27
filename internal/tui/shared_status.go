@@ -5,6 +5,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -126,20 +127,17 @@ func folderStateCode(folder syncthing.Folder, status syncthing.FolderStatus) str
 	if folder.Paused {
 		return "paused"
 	}
-	if status.Error != "" || status.Errors > 0 || status.PullErrors > 0 {
-		if status.Error != "" || status.State == "error" {
-			return "stopped"
-		}
-		return "faileditems"
-	}
-	if status.State == "error" {
+	if status.Error != "" || status.State == "error" {
 		return "stopped"
-	}
-	if status.State != "" && status.State != "idle" {
-		return status.State
 	}
 	if status.State == "" {
 		return "unknown"
+	}
+	if status.Errors > 0 || status.PullErrors > 0 {
+		return "faileditems"
+	}
+	if status.State != "idle" {
+		return status.State
 	}
 	if status.NeedTotalItems > 0 {
 		return "outofsync"
@@ -155,4 +153,10 @@ func folderStateCode(folder syncthing.Folder, status syncthing.FolderStatus) str
 		return "unshared"
 	}
 	return "idle"
+}
+
+// treeState is the word for a folder's state without its number.
+func treeState(folder syncthing.Folder, status syncthing.FolderStatus) string {
+	word, _, _ := strings.Cut(folderState(folder, status), " (")
+	return word
 }

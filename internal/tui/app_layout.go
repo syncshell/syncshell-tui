@@ -26,7 +26,7 @@ type screenLayout struct {
 	detailWidth int
 }
 
-func computeLayout(width, height int, tabs bool) screenLayout {
+func computeLayout(width, height int, tabs, tree bool) screenLayout {
 	layout := screenLayout{width: max(1, width), height: max(1, height)}
 	if width < minimumWidth || height < minimumHeight {
 		layout.mode = layoutTooSmall
@@ -46,6 +46,9 @@ func computeLayout(width, height int, tabs bool) screenLayout {
 	}
 	layout.mode = layoutWide
 	layout.masterWidth = width / 3
+	if tree {
+		layout.masterWidth = width * 11 / 20 // names, states and sizes side by side
+	}
 	layout.detailWidth = max(1, width-layout.masterWidth-1)
 	return layout
 }
@@ -54,17 +57,18 @@ func computeLayout(width, height int, tabs bool) screenLayout {
 // A size not yet known is not too small.
 func (m Model) tooSmall() bool {
 	return m.width > 0 && m.height > 0 &&
-		computeLayout(m.width, m.height, m.task == nil).mode == layoutTooSmall
+		computeLayout(m.width, m.height, m.task == nil, false).mode == layoutTooSmall
 }
 
 func (m Model) screenLayout(tabs bool) screenLayout {
-	return computeLayout(m.width, m.height, tabs)
+	return computeLayout(m.width, m.height, tabs, tabs && m.onFiles())
 }
 
 // resizeFilters gives every filter the room its line has. Without a width an
 // empty one shows only the first letter of its hint.
 func (m *Model) resizeFilters() {
 	m.overviewFilter.SetWidth(max(12, m.width/3))
+	m.files.search.SetWidth(max(12, m.width/3))
 	// " Filter: " before it and "999 conflicts " after it.
 	m.conflicts.filter.SetWidth(max(12, m.screenLayout(true).masterWidth-24))
 	if m.versions() != nil {

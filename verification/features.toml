@@ -15,7 +15,7 @@
 # separated by spaces. "gap: why" says why there is none; class C may leave "".
 
 # Requests that change nothing in Syncthing.
-reads = ["Browse", "ConfigDocument", "ConfigPath", "DefaultResource", "Endpoint", "Events", "FileInfo", "FolderItems",
+reads = ["Browse", "BrowseDirectory", "ConfigDocument", "ConfigPath", "DefaultResource", "Endpoint", "Events", "FileInfo", "FolderItems",
   "Hydrate", "HydrateBase", "HydrateDetails", "HydrateDevices", "HydrateFolders", "IgnorePatterns", "IgnoredEntries",
   "Local", "Logs", "RandomString", "RecentChanges", "Resource", "Section", "SystemPaths", "Themes", "ValidateDeviceID",
   "Versions"]
@@ -49,7 +49,8 @@ name = "scan"
 class = "A"
 rules = "R1 R2"
 [feature.ways]
-"key updateMainKey s" = "1/rescan-folder"
+"key updateMainKey s" = "1/rescan-folder 16/rescan-directory"
+"menu actionRescanFiles" = "gap: the same as s, which 16/rescan-directory proves"
 "key updateConflictKey s" = "5/rescan-selected-conflict"
 "key updateConflictKey S" = "5/conflict-found"
 "menu actionScanAll" = "2/scan-all"
@@ -218,6 +219,19 @@ rules = "R7"
 "shows rescanDescription" = "TestAFailedWatcherIsNotShownAsEnabled"
 
 [[feature]]
+name = "show files with their state, as the desktop app does"
+class = "B"
+rules = "R7"
+[feature.ways]
+"menu actionOpenTree" = "TestFolderOpensInTheTree"
+"key updateMainKey ctrl+enter o" = "16/open-tree TestFolderOpensInTheTree"
+"key updateFilesKey / enter" = "16/search-files"
+"key updateFilesKey right l left h down j" = "16/open-tree TestTreeMovesInAndOut"
+"menu actionShowFile" = "TestSearchFindsAFileAndShowsItsPlace"
+"menu actionOpenFile" = "gap: needs a desktop; internal/localfiles tests what it starts"
+"menu actionOpenFileFolder" = "gap: needs a desktop; internal/localfiles tests what it starts"
+
+[[feature]]
 name = "refuse to leave or to lose something"
 class = "B"
 rules = "R4 R5 R6"
@@ -297,6 +311,10 @@ class = "C"
 "key updateConflictKey up k down j" = ""
 "key updateConflictKey / enter esc" = ""
 "key updateOverviewKey / enter esc" = ""
+"key updateMainKey [ ]" = "16/leave-tree"
+"key updateFilesKey up k pgdown pgup home g end G space esc" = ""
+"menu actionFolderDetails" = ""
+"click clickFile" = ""
 "click updateMouseClick" = ""
 "click clickOverviewSelector" = ""
 

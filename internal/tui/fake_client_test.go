@@ -33,7 +33,12 @@ type fakeClient struct {
 	resource       json.RawMessage // a folder or device outside configDocument
 	defaults       json.RawMessage // of a new folder or device
 	defaultIgnores json.RawMessage
-	ignores        []string // of every folder
+	ignores        []string                           // of every folder
+	tree           map[string][]syncthing.BrowseEntry // directory -> entries, of every folder
+	needed         []syncthing.FileItem
+	files          map[string]syncthing.FileInfo
+	asked          []string // paths of FileInfo
+	config         string   // set if the files are on this disk
 	versions       syncthing.Versions
 	ignored        syncthing.IgnoredEntries
 	failures       syncthing.RestoreFailures // of a restore of versions
@@ -134,7 +139,7 @@ func set(item map[string]any, fields map[string]json.RawMessage) {
 }
 
 func (f *fakeClient) Endpoint() string   { return "http://127.0.0.1:8384" }
-func (f *fakeClient) ConfigPath() string { return "" }
+func (f *fakeClient) ConfigPath() string { return f.config }
 func (f *fakeClient) Local() bool        { return true }
 
 func (f *fakeClient) SystemPaths(ctx context.Context) (syncthing.SystemPaths, error) {
@@ -285,7 +290,7 @@ func (f *fakeClient) Logs(ctx context.Context, _ time.Time) (syncthing.LogRespon
 func (f *fakeClient) FolderItems(ctx context.Context, kind syncthing.ItemKind, _, _ string, _, _ int) (syncthing.ItemPage, error) {
 	page := syncthing.ItemPage{Files: []syncthing.FileItem{{Name: "changed.txt"}}}
 	if kind == syncthing.ItemsNeeded {
-		page = syncthing.ItemPage{Queued: []syncthing.FileItem{{Name: "queued.txt"}}}
+		page = syncthing.ItemPage{Queued: []syncthing.FileItem{{Name: "queued.txt"}}, Rest: f.needed}
 	}
 	return page, f.request(ctx)
 }
@@ -294,8 +299,15 @@ func (f *fakeClient) Browse(ctx context.Context, _, _ string) ([]syncthing.Brows
 	return nil, f.request(ctx)
 }
 
-func (f *fakeClient) FileInfo(ctx context.Context, _, _ string) (syncthing.FileInfo, error) {
-	return syncthing.FileInfo{}, f.request(ctx)
+func (f *fakeClient) BrowseDirectory(ctx context.Context, _, directory string) ([]syncthing.BrowseEntry, error) {
+	return f.tree[directory], f.request(ctx)
+}
+
+func (f *fakeClient) FileInfo(ctx context.Context, _, path string) (syncthing.FileInfo, error) {
+	f.mu.Lock()
+	f.asked = append(f.asked, path)
+	f.mu.Unlock()
+	return f.files[path], f.request(ctx)
 }
 
 func (f *fakeClient) SetFolderPaused(ctx context.Context, id string, paused bool) error {
@@ -504,6 +516,8 @@ func coloredModel() Model {
 }
 
 // slotModel is online with one folder and a pending "Restart needed" notice.
+func width(line string) int { return ansi.StringWidth(line) }
+
 func slotModel() Model {
 	m := clientModel(&fakeClient{})
 	m.updatedAt = time.Now()

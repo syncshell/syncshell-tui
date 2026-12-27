@@ -166,6 +166,18 @@ func (c *Client) Browse(ctx context.Context, folderID, prefix string) ([]BrowseE
 	return entries, err
 }
 
+// BrowseDirectory reads the entries of one directory from the index. On a large
+// folder this takes seconds, as Syncthing reads everything below.
+func (c *Client) BrowseDirectory(ctx context.Context, folderID, directory string) ([]BrowseEntry, error) {
+	query := url.Values{"folder": {folderID}, "levels": {"0"}}
+	if directory != "" {
+		query.Set("prefix", directory)
+	}
+	var entries []BrowseEntry
+	err := c.get(ctx, "db/browse", query, &entries)
+	return entries, err
+}
+
 // FileInfo reads local and global index state for one path.
 func (c *Client) FileInfo(ctx context.Context, folderID, path string) (FileInfo, error) {
 	var result FileInfo

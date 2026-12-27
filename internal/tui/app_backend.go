@@ -24,6 +24,7 @@ type Client interface {
 	HydrateFolders(context.Context, *syncthing.Snapshot)
 	HydrateDevices(context.Context, *syncthing.Snapshot)
 	Events(context.Context, int64, int, int, []string) ([]syncthing.Event, error)
+	BrowseDirectory(context.Context, string, string) ([]syncthing.BrowseEntry, error)
 	SetFolderPaused(context.Context, string, bool) error
 	SetDevicePaused(context.Context, string, bool) error
 	Scan(context.Context, string, string) error

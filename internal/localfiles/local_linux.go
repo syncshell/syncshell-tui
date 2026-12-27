@@ -145,16 +145,6 @@ func OpenDirectory(ctx context.Context, root, home, relativePath string) error {
 	return nil
 }
 
-func localFolderPath(root, home string) (string, error) {
-	if root == "~" || strings.HasPrefix(root, "~/") {
-		root = filepath.Join(home, strings.TrimPrefix(root, "~"))
-	}
-	if !filepath.IsAbs(root) {
-		return "", errors.New("local actions require an absolute Syncthing folder path")
-	}
-	return root, nil
-}
-
 func openDirectory(root, relative string) (int, error) {
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {

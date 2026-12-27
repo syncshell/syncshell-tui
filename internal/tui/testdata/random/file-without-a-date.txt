@@ -1,0 +1,9 @@
+# the screen shows "0001-01-01"
+answer
+click 46 16
+answer 2
+key enter
+answer
+answer
+key j
+key j

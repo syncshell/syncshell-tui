@@ -202,8 +202,8 @@ func (m Model) itemsTotal(state *itemsState, folderID string) int {
 	return completion.NeedItems + completion.NeedDeletes
 }
 
-// itemStatus says what is with a listed item, in the words of FILE-STATES.md in
-// the Syncshell directory. Whether a needed item has an older version here is
+// itemStatus says what is with a listed item, in the words that all Syncshell
+// programs share. Whether a needed item has an older version here is
 // not known: Syncthing may run on another computer.
 func (m Model) itemStatus(kind syncthing.ItemKind, folderID string, item syncthing.FileItem) resourceStatus {
 	switch kind {
