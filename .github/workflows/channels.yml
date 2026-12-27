@@ -37,7 +37,8 @@ jobs:
           fetch-depth: 0
       - shell: bash
         run: scripts/winget.sh "$(git describe --tags --abbrev=0 | sed s/^v//)" manifests
-      - run: winget validate --manifest manifests
+      # Its winget is older than the schema and warns about the header.
+      - run: winget validate --ignore-warnings --manifest manifests
       - run: |
           winget settings --enable LocalManifestFiles
           winget install --manifest manifests --accept-package-agreements --accept-source-agreements --disable-interactivity
