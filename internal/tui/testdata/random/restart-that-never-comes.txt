@@ -1,0 +1,25 @@
+# R9: "waiting for Syncthing restart" does not end
+elsewhere 5
+key ctrl+p
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key j
+key enter
+answer
+answer
+key y

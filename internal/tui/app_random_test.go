@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -198,6 +199,7 @@ type randomUse struct {
 	allowed []string          // what the user has said yes to
 	asks    map[string]string // the open question and what a yes to it changes
 	renamed int               // changes made elsewhere
+	newest  map[string]string // the last of them, by the write that could undo it
 	formSaw int               // changes that the open form was read after
 	good    bool              // the last read or poll worked
 	idle    bool              // nobody uses it any more, only the end counts
@@ -221,7 +223,9 @@ func newRandomUse(t *testing.T) *randomUse {
 			"devices":[{"deviceID":"LOCAL","name":"here"},{"deviceID":"REMOTE","name":"laptop"}],
 			"options":{"unackedNotificationIDs":["authenticationUserAndPassword","crAutoEnabled","fsWatcherNotification"],
 				"minHomeDiskFree":{"value":1,"unit":"%"},"urAccepted":0,"urSeen":0},
-			"gui":{"address":"127.0.0.1:8384","apiKey":"key"}}`),
+			"gui":{"address":"127.0.0.1:8384","apiKey":"key"},
+			"ldap":{"address":"","bindDN":"cn=%s"},
+			"defaults":{"folder":{"id":"","path":"~","devices":[]},"device":{"deviceID":"","name":""},"ignores":{"lines":[]}}}`),
 		quiet:    eventPollSeconds * time.Second,
 		defaults: json.RawMessage(`{"id":"","label":"","path":"~","devices":[]}`),
 		ignores:  []string{"*.tmp"},
@@ -238,7 +242,7 @@ func newRandomUse(t *testing.T) *randomUse {
 			Errors:         []syncthing.SystemError{{When: time.Unix(5, 0), Message: "disk full"}}, RestartRequired: true,
 		},
 	}
-	u := &randomUse{t: t, client: client, m: New(t.Context(), client, Options{})}
+	u := &randomUse{t: t, client: client, m: New(t.Context(), client, Options{}), newest: map[string]string{}}
 	u.request(u.m.Init())
 	u.update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	for u.m.updatedAt.IsZero() || u.m.loading {
@@ -279,6 +283,16 @@ func (u *randomUse) anyStep(random *rand.Rand) step {
 		u.planned = u.planned[1:]
 		return one
 	}
+	// What is open changes elsewhere more often than by chance.
+	if editor := u.m.editor(); editor != nil && random.IntN(25) == 0 {
+		what := 0
+		if editor.fullConfig() {
+			what = 3
+		} else if editor.section == syncthing.SectionLDAP {
+			what = 4
+		}
+		return step{what: "elsewhere", a: what}
+	}
 	if u.m.versions() != nil && random.IntN(12) == 0 {
 		return step{what: "elsewhere", a: 1 + random.IntN(2)}
 	}
@@ -294,7 +308,7 @@ func (u *randomUse) anyStep(random *rand.Rand) step {
 	case n < 36:
 		return step{what: "paste"}
 	case n < 38:
-		return step{what: "elsewhere", a: random.IntN(3)}
+		return step{what: "elsewhere", a: random.IntN(6)}
 	case n < 40:
 		return step{what: "event", a: random.IntN(len(randomEvents))}
 	case n < 41:
@@ -317,7 +331,12 @@ func (u *randomUse) anyStep(random *rand.Rand) step {
 	case *editorState:
 		keys = "j j k h l enter enter esc x 1 backspace ctrl+s ctrl+s y n"
 	case *versionsState:
-		keys = "j j k l h space space enter enter y y n N O X / f t r r esc"
+		keys = "j j k l h space space enter enter N O X / f t r r esc"
+		if u.m.versions().confirm {
+			keys = "y y y n esc"
+		} else if len(u.m.versions().selection) > 0 {
+			keys = "enter enter enter j l h X r esc"
+		}
 	case helpTask:
 		keys = "j esc"
 	case *itemsState, *viewerState, *ignoredState:
@@ -361,9 +380,22 @@ func (u *randomUse) do(one step) {
 			return
 		}
 		u.renamed++
-		u.client.editItem(syncthing.ResourceFolder, "docs", func(folder map[string]any) {
-			folder["label"] = fmt.Sprintf("elsewhere %d", u.renamed)
-		})
+		value := fmt.Sprintf("elsewhere %d", u.renamed)
+		switch one.a {
+		case 3:
+			u.newest["patch options"] = value
+			u.client.editSection("options", func(config map[string]any, name string) {
+				config[name].(map[string]any)["minHomeDiskFree"] = map[string]any{"value": 100 + u.renamed, "unit": value}
+			})
+		case 4:
+			u.newest["replace ldap"] = value
+			u.client.editSection("ldap", func(config map[string]any, name string) { config[name].(map[string]any)["address"] = value })
+		case 5:
+			u.client.stuck = true
+		default:
+			u.newest["replace folder/docs"] = value
+			u.client.editItem(syncthing.ResourceFolder, "docs", func(folder map[string]any) { folder["label"] = value })
+		}
 	case "event":
 		u.client.events = []syncthing.Event{{ID: u.m.snapshot.Cursor + 1, Type: randomEvents[one.a%len(randomEvents)], Data: u.client.configDocument}}
 	case "wait":
@@ -392,7 +424,8 @@ func (u *randomUse) press(name string) {
 // allow notes the change that the question on the screen stands for.
 func (u *randomUse) allow() {
 	if versions := u.m.versions(); versions != nil && versions.confirm {
-		u.allowed = append(u.allowed, "restore "+versions.folderID)
+		picked, _ := json.Marshal(versions.selection)
+		u.allowed = append(u.allowed, "restore "+versions.folderID+" "+string(picked))
 	}
 	if question := u.m.confirm(); question != nil && !question.busy {
 		u.allowed = append(u.allowed, u.asks[question.title])
@@ -416,17 +449,15 @@ func questions(config syncthing.Config) map[string]string {
 
 // update hands one message to the TUI and checks what must hold after each.
 func (u *randomUse) update(message tea.Msg) {
-	before := u.m
+	before, question := u.m, openQuestion(u.m)
 	next, command := u.m.Update(message)
 	u.m = next.(Model)
 	u.request(command)
 	if before.confirm() == nil && u.m.confirm() != nil {
 		u.asks = questions(u.m.snapshot.Config)
 	}
-	if question := before.confirm(); question != nil && !question.busy && u.m.confirm() == nil {
-		if _, pressed := message.(tea.KeyPressMsg); !pressed {
-			u.fail("R4: %T closed the question %q", message, question.title)
-		}
+	if _, pressed := message.(tea.KeyPressMsg); question != "" && !pressed && openQuestion(u.m) != question {
+		u.fail("R4: %T closed the question %q", message, question)
 	}
 	if before.operation != "" && u.m.operation != "" && u.m.operation != before.operation && u.m.restart == nil {
 		u.fail("R1: %q took the place of %q", u.m.operation, before.operation)
@@ -435,6 +466,20 @@ func (u *randomUse) update(message tea.Msg) {
 	if searching := u.chosen != nil; !u.m.unchanged && !u.idle && (!searching || len(u.steps)%3 == 0) {
 		u.look()
 	}
+}
+
+// openQuestion is the question that waits for an answer. The state behind the
+// model is shared, so it has to be read before the next message.
+func openQuestion(m Model) string {
+	switch {
+	case m.confirm() != nil && !m.confirm().busy:
+		return m.confirm().title
+	case m.editor() != nil && m.editor().discardConfirm:
+		return "Discard unsaved changes?"
+	case m.versions() != nil && m.versions().confirm:
+		return "Restore?"
+	}
+	return ""
 }
 
 // look checks the screen.
@@ -454,6 +499,12 @@ func (u *randomUse) look() {
 			u.fail("the screen shows %q", wrong)
 		}
 	}
+	if err := taskError(u.m); err != nil && openQuestion(u.m) == "" && !u.m.tooSmall() && !shows(plain, err.Error()) {
+		u.fail("R7: the view hides that reading failed: %v", err)
+	}
+	if news := cmp.Or(errorText(u.m.err), u.m.feedback.text); news != "" && !u.m.tooSmall() && !shows(plain, news) {
+		u.fail("R2: %q is not on the screen", news)
+	}
 	if strings.Contains(plain, "● CONNECTED") && !u.good {
 		u.fail("R7: connected, but the last answer was an error")
 	}
@@ -466,6 +517,42 @@ func (u *randomUse) look() {
 			u.fail("R8: the form edits %q, which takes no text, and no key ends it", field.spec.label)
 		}
 	}
+}
+
+// taskError is what went wrong in the open view, unless it reads again.
+func taskError(m Model) error {
+	var err error
+	loading := false
+	switch task := m.task.(type) {
+	case *editorState:
+		err, loading = task.err, task.loading
+	case *versionsState:
+		err, loading = task.err, task.loading
+	case *itemsState:
+		err, loading = task.err, task.loading
+	case *viewerState:
+		err, loading = task.err, task.loading
+	case *ignoredState:
+		err, loading = task.err, task.loading
+	}
+	if loading {
+		return nil
+	}
+	return err
+}
+
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+// shows reports whether the screen has the beginning of a text; the rest may
+// not fit.
+func shows(screen, text string) bool {
+	words := []rune(strings.Join(strings.Fields(text), " "))
+	return strings.Contains(strings.Join(strings.Fields(screen), " "), string(words[:min(len(words), 20)]))
 }
 
 func (u *randomUse) request(command tea.Cmd) {
@@ -483,13 +570,14 @@ func (u *randomUse) answer(which, failing int) {
 	which %= len(u.due)
 	command := u.due[which]
 	u.due = slices.Delete(slices.Clone(u.due), which, which+1)
-	writes, renamed, cutOff := len(u.client.writes), u.renamed, len(u.client.cutOff)
+	writes, cutOff := len(u.client.writes), len(u.client.cutOff)
 	var baseline json.RawMessage
 	if u.m.editor() != nil {
 		baseline = u.m.editor().baseline
 	}
 	u.client.failIn = failing
 	message := command()
+	failed := failing > 0 && u.client.failIn == 0
 	u.client.failIn = 0
 	if value := reflect.ValueOf(message); value.IsValid() && value.Kind() == reflect.Slice && value.Type().Elem() == reflect.TypeFor[tea.Cmd]() {
 		for index := range value.Len() {
@@ -501,7 +589,8 @@ func (u *randomUse) answer(which, failing int) {
 	case nil, tea.RawMsg, tea.QuitMsg, spinner.TickMsg:
 		return
 	}
-	u.checkWrites(u.client.writes[writes:], baseline, renamed)
+	_, form := message.(editorSavedMsg)
+	u.checkWrites(u.client.writes[writes:], baseline, form)
 	for _, write := range u.client.cutOff[cutOff:] {
 		// A scan belongs to the search for conflicts and ends with it,
 		// prioritizing only changes an order, new access data ends everything.
@@ -540,24 +629,33 @@ func (u *randomUse) answer(which, failing int) {
 	default:
 		return
 	}
-	if generation == before.generation && !u.told(before) {
+	if generation != before.generation || u.m.tooSmall() {
+		return
+	}
+	if !u.told(before) {
 		u.fail("R2: nothing new on the screen says what became of the change")
 	}
+	if failed && u.m.err == nil && taskError(u.m) == nil && u.m.feedback.role == roleSuccess {
+		u.fail("R2: a refused request is told as %q", u.m.feedback.text)
+	}
 }
 
-// told reports whether the user learns what became of a change.
+// told reports whether the screen says what became of a change.
 func (u *randomUse) told(before Model) bool {
-	if u.m.feedback != before.feedback && u.m.feedback.text != "" || u.m.err != nil || u.m.restart != nil {
-		return true
+	screen := ansi.Strip(u.m.View().Content)
+	if versions := u.m.versions(); versions != nil && len(versions.failures) > 0 {
+		return shows(screen, "permission denied")
 	}
-	if editor := u.m.editor(); editor != nil && editor.err != nil {
-		return true
+	for _, err := range []error{u.m.err, taskError(u.m)} {
+		if err != nil {
+			return shows(screen, err.Error())
+		}
 	}
-	versions := u.m.versions()
-	return versions != nil && (versions.err != nil || len(versions.failures) > 0)
+	return u.m.restart != nil || u.m.feedback != before.feedback && u.m.feedback.text != "" && shows(screen, u.m.feedback.text)
 }
 
-func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, renamed int) {
+// checkWrites gets what a form was read as, if the writes come from one.
+func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, form bool) {
 	for _, write := range writes {
 		for _, needsYes := range []string{"delete", "override", "revert", "restart", "shutdown", "restore"} {
 			if !strings.HasPrefix(write, needsYes) {
@@ -569,10 +667,12 @@ func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, renam
 			}
 			u.allowed = slices.Delete(u.allowed, yes, yes+1) // one yes, one change
 		}
-		newest := fmt.Sprintf(`"elsewhere %d"`, renamed)
-		if renamed > 0 && strings.HasPrefix(write, "replace folder/docs") && !strings.Contains(string(baseline), newest) &&
-			!strings.Contains(write, newest) && u.m.editor() != nil && u.m.editor().resourceKind == syncthing.ResourceFolder {
-			u.fail("R10: %s overwrites the newer name %s", write, newest)
+		for start, newest := range u.newest {
+			// Options are written field by field, so only that field counts.
+			undoes := strings.HasPrefix(write, start) && (start != "patch options" || strings.Contains(write, "minHomeDiskFree"))
+			if undoes && !strings.Contains(write, `"`+newest+`"`) && !strings.Contains(string(baseline), `"`+newest+`"`) && form {
+				u.fail("R10: %s overwrites the newer %s", write, newest)
+			}
 		}
 	}
 }
@@ -580,18 +680,11 @@ func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, renam
 // leave lets every answer come and presses esc: the main view must be there.
 func (u *randomUse) leave() {
 	u.update(tea.WindowSizeMsg{Width: 120, Height: 36})
+	u.close(true)
 	for range len(u.due) {
 		u.answer(0, 0)
 	}
-	for range 4 {
-		u.press("esc")
-		if editor := u.m.editor(); editor != nil && editor.discardConfirm {
-			u.press("y")
-		}
-	}
-	if u.m.task != nil {
-		u.fail("R8: esc does not leave %T", u.m.task)
-	}
+	u.close(false)
 	if u.m.link.ended() {
 		if u.m.operation != "" && len(u.due) == 0 {
 			u.fail("R9: %q does not end", u.m.operation)
@@ -600,7 +693,10 @@ func (u *randomUse) leave() {
 	}
 	// Some minutes without a key: nothing hangs, and the TUI is still connected.
 	u.idle = true
-	for end := time.Now().Add(3 * time.Minute); time.Now().Before(end); {
+	// The answers come one after the other here, so waiting for a restart that
+	// never comes takes longer than its two minutes.
+	start := time.Now()
+	for time.Since(start) < 3*time.Minute || u.m.operation != "" && time.Since(start) < 10*time.Minute {
 		if len(u.due) == 0 {
 			u.fail("R8: nothing brings the next try")
 		}
@@ -613,6 +709,22 @@ func (u *randomUse) leave() {
 		u.fail("R8: not connected again")
 	}
 	u.look()
+}
+
+// close leaves every view with esc, also one that still reads. Only a change on
+// its way may hold it.
+func (u *randomUse) close(running bool) {
+	for range 4 {
+		u.press("esc")
+		if editor := u.m.editor(); editor != nil && editor.discardConfirm {
+			u.press("y")
+		}
+	}
+	held := u.m.editor() != nil && u.m.editor().saving || u.m.versions() != nil && u.m.versions().restoring ||
+		u.m.confirm() != nil && u.m.confirm().busy
+	if u.m.task != nil && !(running && held) {
+		u.fail("R8: esc does not leave %T", u.m.task)
+	}
 }
 
 func (u *randomUse) fail(format string, values ...any) {

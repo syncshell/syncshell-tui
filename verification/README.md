@@ -39,6 +39,8 @@ then.
 Left out:
 
 - Which item a yes hits (R5), other views, and R10: tests check them.
+- What the screen draws. The models know that something is told, random use looks
+  whether it can be read.
 - What still runs when the user ends the link by changing the access data. The
   TUI says then that it has to be started again.
 - Prioritizing a file. It only changes the order of a queue, and leaving the list
@@ -56,6 +58,9 @@ window and shows no `<nil>` or similar.
 go test -run TestRandomUse ./internal/tui -use 1m
 ```
 
+It cannot restore a conflict copy, as only a real Syncthing passes the check of
+who owns the API. The end-to-end phases do that.
+
 What it finds is shortened and kept in `internal/tui/testdata/random`. Give the
 file a name that says what happened. `go test ./...` repeats only these.
 
@@ -71,4 +76,5 @@ what became of it.
 go test -v -run TestFeatureMap ./verification   # -v lists the gaps
 ```
 
-The stages run in `tests/e2e` against two real Syncthing instances.
+The stages run in `tests/e2e` against two real Syncthing instances. For class B
+the map only knows that a test runs the code, not how well it looks.

@@ -42,6 +42,7 @@ type fakeClient struct {
 	cutOff []string // writes whose request was cancelled before it arrived
 	refuse string   // the first write that starts like this fails
 	failIn int      // the request with this number from now on fails, 0 for none
+	stuck  bool     // it says yes to a restart, but never starts again
 
 	mu           sync.Mutex
 	events       []syncthing.Event
@@ -108,6 +109,18 @@ func (f *fakeClient) editItem(kind syncthing.ResourceKind, id string, change fun
 			if fields, _ := item.(map[string]any); fields["id"] == id || fields["deviceID"] == id {
 				change(fields)
 			}
+		}
+	})
+}
+
+// editSection finds a section such as "ldap" or "defaults/folder".
+func (f *fakeClient) editSection(section syncthing.ConfigSection, change func(parent map[string]any, name string)) {
+	f.edit(func(config map[string]any) {
+		parent, name, nested := strings.Cut(string(section), "/")
+		if !nested {
+			change(config, parent)
+		} else if inner, ok := config[parent].(map[string]any); ok {
+			change(inner, name)
 		}
 	})
 }
@@ -225,7 +238,13 @@ func (f *fakeClient) Section(ctx context.Context, section syncthing.ConfigSectio
 	if section == syncthing.SectionDefaultIgnores && f.defaultIgnores != nil {
 		return f.defaultIgnores, f.request(ctx)
 	}
-	return json.RawMessage(`{}`), f.request(ctx)
+	document := json.RawMessage(`{}`)
+	f.editSection(section, func(parent map[string]any, name string) {
+		if parent[name] != nil {
+			document, _ = json.Marshal(parent[name])
+		}
+	})
+	return document, f.request(ctx)
 }
 
 // ValidateDeviceID takes any spelling, like Syncthing, and answers an empty ID
@@ -331,7 +350,9 @@ func (f *fakeClient) Restart(ctx context.Context) error {
 	if err := f.write(ctx, "restart", nil); err != nil {
 		return err
 	}
-	f.snapshot.System.StartTime = time.Now()
+	if !f.stuck {
+		f.snapshot.System.StartTime = time.Now()
+	}
 	return nil
 }
 
@@ -376,7 +397,15 @@ func (f *fakeClient) DeleteResource(ctx context.Context, kind syncthing.Resource
 }
 
 func (f *fakeClient) ReplaceSection(ctx context.Context, section syncthing.ConfigSection, document json.RawMessage) error {
-	return f.write(ctx, "replace "+string(section), document)
+	if err := f.write(ctx, "replace "+string(section), document); err != nil {
+		return err
+	}
+	f.editSection(section, func(parent map[string]any, name string) {
+		var value any
+		_ = json.Unmarshal(document, &value)
+		parent[name] = value
+	})
+	return nil
 }
 
 func (f *fakeClient) PatchConfig(ctx context.Context, fields map[string]json.RawMessage) error {
@@ -418,7 +447,7 @@ func (f *fakeClient) ReplaceIgnorePatterns(ctx context.Context, id string, patte
 // RestoreVersions takes the restored versions out of the archive, like the real
 // one.
 func (f *fakeClient) RestoreVersions(ctx context.Context, id string, picked syncthing.RestoreSelection) (syncthing.RestoreFailures, error) {
-	if err := f.write(ctx, "restore "+id, nil); err != nil {
+	if err := f.write(ctx, "restore "+id, picked); err != nil {
 		return nil, err
 	}
 	left := syncthing.Versions{}

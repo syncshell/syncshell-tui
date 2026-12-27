@@ -153,6 +153,9 @@ func TestVersionRestoreKeepsOnlyPartialFailuresSelected(t *testing.T) {
 	if m.versions() == nil || len(m.versions().selection) != 1 || m.versions().selection["failed.txt"].IsZero() {
 		t.Fatalf("after a partial restore: %#v", m.versions())
 	}
+	if view := m.versionsView(); !strings.Contains(view, "failed.txt: permission denied") {
+		t.Errorf("does not say what failed:\n%s", view)
+	}
 }
 
 func TestVersionSetsPickOnlyWhatTheFilterShows(t *testing.T) {
