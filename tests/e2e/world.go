@@ -153,6 +153,8 @@ func (w *world) start(folder string) error {
 	return w.startProxy()
 }
 
+var errNeedsSandbox = errors.New("needs a sandbox without a network, such as bwrap --unshare-net")
+
 // startCold leaves an empty home. The Syncthing that the TUI starts there has
 // default settings and announces itself, so this runs only without a network;
 // it also keeps launch away from the user's own service.
@@ -163,7 +165,7 @@ func (w *world) startCold() error {
 	}
 	for _, address := range addresses {
 		if network, ok := address.(*net.IPNet); !ok || !network.IP.IsLoopback() {
-			return errors.New("a cold phase needs a sandbox without a network, such as bwrap --unshare-net")
+			return errNeedsSandbox
 		}
 	}
 	w.cold = true

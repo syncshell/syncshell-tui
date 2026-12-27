@@ -57,7 +57,7 @@ var hostTheme, liveMode bool
 
 // tuiDir and tuiArgs pick the TUI under test, by default this repo's; another
 // TUI (such as a reference implementation) runs in the same world.
-var tuiDir, tuiArgs string
+var tuiDir, tuiArgs, tuiBuilt string
 
 func main() {
 	// Inside the live window, the same binary relays for the TUI.
@@ -72,6 +72,7 @@ func main() {
 	flag.BoolVar(&hostTheme, "host-theme", false, "let the TUI read the host's Omarchy theme")
 	flag.BoolVar(&liveMode, "live", false, "run the TUI in a real terminal window on the host's Hyprland and shoot it too (implies -host-theme)")
 	flag.StringVar(&tuiDir, "tui", "./cmd/syncshell-tui", "main package of the TUI under test, built in its own module")
+	flag.StringVar(&tuiBuilt, "built", "", "the TUI under test, already built")
 	flag.StringVar(&tuiArgs, "tui-args", "--config {config} --color always", "TUI arguments; {config} is A's config.xml")
 	flag.Parse()
 	hostTheme = hostTheme || liveMode
@@ -112,6 +113,9 @@ func run(phasePath string) (int, error) {
 	if runtime.GOOS == "windows" {
 		binary += ".exe"
 	}
+	if tuiBuilt != "" {
+		binary = tuiBuilt
+	}
 	w := newWorld(filepath.Join(base, "world"))
 	w.direct = ph.Direct
 	defer w.stop()
@@ -134,6 +138,10 @@ func run(phasePath string) (int, error) {
 	}
 	if desk != nil {
 		defer desk.close()
+	}
+	if errors.Is(err, errNeedsSandbox) {
+		report = append(report, "- skipped: "+err.Error())
+		return 0, err
 	}
 	if err != nil {
 		report = append(report, "world: invalid: "+err.Error())
@@ -167,10 +175,12 @@ func run(phasePath string) (int, error) {
 }
 
 func buildAndStart(w *world, binary string, ph phase) error {
-	build := exec.Command("go", "build", "-o", binary, ".")
-	build.Dir = tuiDir
-	if out, err := build.CombinedOutput(); err != nil {
-		return fmt.Errorf("build: %v: %s", err, out)
+	if tuiBuilt == "" {
+		build := exec.Command("go", "build", "-o", binary, ".")
+		build.Dir = tuiDir
+		if out, err := build.CombinedOutput(); err != nil {
+			return fmt.Errorf("build: %v: %s", err, out)
+		}
 	}
 	if ph.Cold {
 		return w.startCold()

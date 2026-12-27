@@ -32,4 +32,4 @@ name = "long-form"
 steps = ["key a", "select Edit folder", "key enter", "wait_text Folder Label", "key h", "wait_text Folder Type",
   "select Maximum Total Size", "shot long-form-end", "key enter", "key ctrl+u", "type 5000", "key enter", "key ctrl+s", "wait_text Configuration saved"]
 wire = ["PUT /rest/config/folders/alpha"]
-changes = ["~folder alpha blockSize"]
+changes = ["~folder alpha xattrFilter"]
