@@ -28,6 +28,22 @@ jobs:
           scoop install syncshell-tui
       - run: syncshell-tui -version
 
+  # Not the published package, but the manifests for it.
+  winget:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: bash
+        run: scripts/winget.sh "$(git describe --tags --abbrev=0 | sed s/^v//)" manifests
+      - run: winget validate --manifest manifests
+      - run: |
+          winget settings --enable LocalManifestFiles
+          winget install --manifest manifests --accept-package-agreements --accept-source-agreements --disable-interactivity
+          Join-Path $env:LOCALAPPDATA Microsoft WinGet Links >> $env:GITHUB_PATH
+      - run: syncshell-tui -version
+
   apt:
     runs-on: ubuntu-latest
     steps:

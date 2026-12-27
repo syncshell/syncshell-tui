@@ -152,20 +152,6 @@ aur_sources:
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui.git
     skip_upload: true
 
-winget:
-  - name: syncshell-tui
-    publisher: Syncshell
-    publisher_url: https://github.com/syncshell
-    package_identifier: Syncshell.SyncshellTUI
-    homepage: https://github.com/syncshell/syncshell-tui
-    short_description: Keyboard-first terminal interface for Syncthing
-    license: MIT
-    license_url: https://github.com/syncshell/syncshell-tui/blob/main/LICENSE
-    repository:
-      owner: syncshell
-      name: winget-pkgs
-    skip_upload: true
-
 source:
   enabled: true
   name_template: '{{ .ProjectName }}_{{ .Version }}'
