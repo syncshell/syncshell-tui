@@ -213,6 +213,7 @@ they are tested, also with real Syncthings.
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
 | 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
+|         |            | say in the corner how syncing stands               |
 |         |            | use Nerd Font icons where they are available       |
 |         |            | tell the version after go install                  |
 | 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise    |
