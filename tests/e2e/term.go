@@ -146,6 +146,10 @@ func (t *term) selectEntry(pattern string) error {
 	if err != nil {
 		return err
 	}
+	// A form that still loads would take the key later, unseen.
+	if err := t.waitText(marked.String(), 10*time.Second); err != nil {
+		return err
+	}
 	// Down first, then back up past the start, for a target above the cursor.
 	for i := range 80 {
 		before := t.text()
@@ -155,14 +159,27 @@ func (t *term) selectEntry(pattern string) error {
 		if err := t.key(map[bool]string{true: "down", false: "up"}[i < 40]); err != nil {
 			return err
 		}
-		// The next key only when this one shows, however slow the screen is. A
-		// list of one never moves.
-		line := marked.FindString(before)
-		for deadline := time.Now().Add(time.Second); marked.FindString(t.text()) == line && time.Now().Before(deadline); {
-			time.Sleep(20 * time.Millisecond)
-		}
+		// The next key only when this one shows. A list of one never moves.
+		t.waitChange(func() string { return marked.FindString(t.text()) }, marked.FindString(before))
 	}
 	return fmt.Errorf("no menu entry %q", pattern)
+}
+
+// leave presses esc and waits until that shows: read together with the next
+// key it would be alt+key.
+func (t *term) leave() error {
+	before := t.text()
+	err := t.key("esc")
+	t.waitChange(t.text, before)
+	return err
+}
+
+// waitChange waits until look differs from before, for a second at most, as
+// some keys change nothing.
+func (t *term) waitChange(look func() string, before string) {
+	for deadline := time.Now().Add(time.Second); look() == before && time.Now().Before(deadline); {
+		time.Sleep(20 * time.Millisecond)
+	}
 }
 
 // shot waits for two equal frames, then saves the text and a PNG of the cells.

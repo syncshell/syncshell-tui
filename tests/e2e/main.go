@@ -194,9 +194,12 @@ func runSteps(t *term, desk *live, w *world, folder string, steps []string, runD
 		var err error
 		switch verb {
 		case "key", "type":
-			if verb == "key" && (arg == "a" || arg == "ctrl+p") {
+			switch {
+			case verb == "key" && (arg == "a" || arg == "ctrl+p"):
 				err = t.openMenu(arg)
-			} else {
+			case verb == "key" && arg == "esc":
+				err = t.leave()
+			default:
 				err = t.key(arg)
 			}
 		case "wait_text":
