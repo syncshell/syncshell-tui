@@ -2,7 +2,7 @@
 
 Syncshell TUI talks directly to the selected Syncthing REST and Event APIs.
 The initial release target is Syncthing 2.1.x, tested on Linux against
-disposable Syncthing 2.1.3 and 2.1.7 peers.
+disposable Syncthing 2.1.3, 2.1.7 and 2.2.0 peers.
 
 ## Platforms
 
@@ -117,3 +117,32 @@ Success, warning, danger and info keep the hue that the terminal or theme gives
 to green, yellow, red and cyan. Text and symbols remain present when colors are
 muted or unavailable, and without colors the active tab is shown in reverse
 video.
+
+## Terminal tab status
+
+The TUI reports its state through the Program Status Protocol (OSC 7501), so
+a terminal that supports it, such as Rex, can show it on the tab. Terminals
+without support ignore the sequence.
+
+| State     | When                                                            |
+| --------- | --------------------------------------------------------------- |
+| `working` | connecting, starting or restarting Syncthing, syncing, scanning |
+| `blocked` | Syncthing not running yet, an offer waits, or a reconnect is    |
+|           | needed (`kind=question`)                                        |
+| `error`   | Syncthing unreachable, not installed or not started, or a       |
+|           | folder has errors                                               |
+| `idle`    | up to date, paused, out of sync, or Syncthing shut down         |
+
+Messages carry counts, never names from other devices. Conflicts are not
+reported. The TUI keeps one root record, sends it only when it changes, and
+clears it when you quit. Inside tmux the sequence does not reach the outer
+terminal; tmux forwards only sequences wrapped for its passthrough.
+
+## Omarchy
+
+Start the TUI through Omarchy's launcher, so that Hyprland applies its rules for
+terminal programs. Another app ID can tile differently:
+
+```sh
+omarchy launch or focus tui --app-id=org.omarchy.syncshell-tui syncshell-tui
+```

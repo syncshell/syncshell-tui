@@ -1,220 +1,192 @@
-# Syncshell TUI
+<h1 align="center">Syncshell TUI = <strong>Sync</strong>thing in your <strong>shell</strong></h1>
 
-Syncshell TUI is a keyboard-first terminal control surface for an existing
-Syncthing daemon. It connects directly to Syncthing's REST and Event APIs; no
-Syncshell plugin process or additional daemon is required.
+<p align="center">
+  <a href="https://github.com/syncshell/syncshell-tui/actions/workflows/ci.yml">
+    <img
+      alt="CI"
+      src="https://img.shields.io/github/actions/workflow/status/syncshell/syncshell-tui/ci.yml?branch=main&amp;style=flat-square&amp;logo=github&amp;logoColor=white&amp;label=CI&amp;labelColor=2e3440"
+    ></a>
+  <a href="https://github.com/syncshell/syncshell-tui/releases">
+    <img
+      alt="Latest version"
+      src="https://img.shields.io/github/v/tag/syncshell/syncshell-tui?sort=semver&amp;style=flat-square&amp;label=version&amp;logo=git&amp;logoColor=white&amp;labelColor=2e3440&amp;color=5e81ac"
+    ></a>
+  <a href="COMPATIBILITY.md">
+    <img
+      alt="Linux, macOS, Windows, FreeBSD"
+      src="https://img.shields.io/badge/Linux%20%7C%20macOS%20%7C%20Windows%20%7C%20FreeBSD-9ece6a?style=flat-square&amp;logo=gnometerminal&amp;logoColor=white&amp;label=terminal&amp;labelColor=2e3440"
+    ></a>
+  <a href="https://github.com/syncthing/syncthing/releases/tag/v2.1.3">
+    <img
+      alt="Tested with Syncthing ≥ v2.1.3"
+      src="https://img.shields.io/badge/tested%20Syncthing-%E2%89%A5%20v2.1.3-26b6db?style=flat-square&amp;logo=syncthing&amp;logoColor=white&amp;labelColor=2e3440"
+    ></a>
+  <a href="LICENSE">
+    <img
+      alt="License"
+      src="https://img.shields.io/github/license/syncshell/syncshell-tui?style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white&amp;labelColor=2e3440&amp;color=ebcb8b"
+    ></a>
+</p>
 
-The three-tab interface covers live folder/device state, sync conflicts, and
-actionable notifications. Context and global action pickers provide folder,
-device, sharing, versioning, settings, diagnostics, and daemon-management
-workflows without requiring a browser handoff.
+Syncshell TUI is a keyboard-first terminal interface for
+[Syncthing](https://github.com/syncthing/syncthing). It shows folders and
+devices live, resolves sync conflicts, answers notifications and edits the
+configuration, without a browser. It is one small binary that talks to Syncthing
+directly, on this computer or on a remote one. It belongs to
+[Syncshell](https://github.com/syncshell/syncshell), but does not need it.
 
-## Requirements
+![Folders with their state on the left, details of the selected folder on the right](assets/overview.png)
 
-- Go 1.25 or newer for source builds
-- a running Syncthing instance with REST API access
-- a terminal at least 60 columns by 16 rows that supports an alternate screen
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>Devices</h4>
+      <a href="assets/devices.png">
+        <img src="assets/devices.png" width="100%"
+          alt="This device and remote devices with their sync status">
+      </a>
+    </td>
+    <td width="50%" valign="top">
+      <h4>Conflict review (beta)</h4>
+      <a href="assets/conflicts.png">
+        <img src="assets/conflicts.png" width="100%"
+          alt="A conflict copy beside the current file, with restore available">
+      </a>
+    </td>
+  </tr>
+</table>
 
-## Run
+## Quick start
 
-For an unambiguous local Syncthing installation, configuration and credentials
-are discovered automatically:
-
-```sh
-go run ./cmd/syncshell-tui
+```bash
+syncshell-tui
 ```
 
-Where Syncthing has never run, with no configuration in the default places and
-no `-config` or `-endpoint`, the TUI offers to start it: press `s`. It starts
-Syncthing's user unit with `systemctl --user` when there is one, otherwise
-`syncthing serve --no-browser` in the background, and connects once a
-configuration appears. It never enables a start at login. When Syncthing
-cannot be reached at start, the TUI retries every 2 seconds; `r` retries at
-once.
+A local Syncthing is found automatically. If none has ever run, the TUI offers
+to start it.
 
-Select a local configuration explicitly when more than one exists:
+- press `h` / `l` to switch between **Folders** and **Devices**, `j` / `k` to
+  select
+- press `a` for everything the selected folder or device can do: edit, share,
+  ignore patterns, out of sync items, restore versions, remove
+- press `p` to pause or resume it; the header shows on every tab what is paused
+- press `Ctrl-P` for the rest: add folders and devices, settings, pause or
+  rescan all, logs, restart
+- press `2` for sync conflicts and `3` for notifications
 
-```sh
-go run ./cmd/syncshell-tui -config /path/to/config.xml
+## Install
+
+Download the file for your system from the
+[releases](https://github.com/syncshell/syncshell-tui/releases). Then, for
+example:
+
+```bash
+sudo apt install ./syncshell-tui_*_linux_amd64.deb             # Debian, Ubuntu
+sudo dnf install ./syncshell-tui_*_linux_amd64.rpm             # Fedora
+sudo pacman -U ./syncshell-tui-bin_*_linux_amd64.pkg.tar.zst   # Arch, Omarchy
+tar xf syncshell-tui_*.tar.gz                                  # any other
 ```
 
-Choose portable Unicode icons, Nerd Font icons, or ASCII symbols explicitly:
+Or build it with Go 1.26 or newer:
 
-```sh
-go run ./cmd/syncshell-tui -icons nerd
+```bash
+go install github.com/syncshell/syncshell-tui/cmd/syncshell-tui@latest
 ```
 
-The default is `unicode`. Font detection is intentionally not guessed.
+Package managers will follow:
 
-The default theme `auto` follows your terminal, light or dark. The TUI asks it
-for its background, text and palette, keeps its hues, and makes a color lighter
-or darker only where it could not be read otherwise. It asks again when the
-terminal reports a change and when its window gets the focus, so it follows
-Omarchy and a day and night switch while it runs.
+| System         | Channel                              | Status  |
+| -------------- | ------------------------------------ | ------- |
+| Arch, Omarchy  | AUR: `syncshell-tui`, `-bin`         | Planned |
+| macOS, Linux   | Homebrew tap                         | Planned |
+| Windows        | winget, Scoop                        | Planned |
 
-`-theme dark` and `-theme light` ask for one of the two: the TUI paints its own
-background if your terminal is not like that, or does not say. Or choose a fixed
-theme:
+The TUI needs a terminal of at least 60 columns by 16 rows. All systems have the
+same features, except that restoring conflict files and opening their folder
+work on Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
 
-```sh
-go run ./cmd/syncshell-tui -theme nord
+## Keybindings
+
+Press `?` for this list. The mouse works, too.
+
+| Key         | Action                                              |
+| ----------- | --------------------------------------------------- |
+| `1` `2` `3` | switch tabs, also `Tab`                             |
+| `h` `l`     | move sideways, also with the arrow keys             |
+| `j` `k`     | move up and down, also with the arrow keys          |
+| `Enter`     | open details, or choose                             |
+| `/`         | filter the list                                     |
+| `a`         | actions for the selection                           |
+| `p`         | pause or resume; on this device all folders         |
+| `s`         | rescan the selected folder                          |
+| `r`         | refresh                                             |
+| `Ctrl-P`    | global actions                                      |
+| `Ctrl-S`    | save a form                                         |
+| `Esc`       | go back                                             |
+| `q`         | quit                                                |
+
+## Options
+
+| Option                             | Use                                             |
+| ---------------------------------- | ----------------------------------------------- |
+| `-config FILE`                     | choose one of several local Syncthings          |
+| `-endpoint URL -api-key-file FILE` | connect to a remote one                         |
+| `-expected-device-id ID`           | refuse to connect to any other device           |
+| `-tls-certificate FILE`            | trust exactly this certificate                  |
+| `-theme NAME`                      | `auto`, `dark`, `light`, or a theme like `nord` |
+| `-icons NAME`                      | `unicode`, `nerd` or `ascii`                    |
+| `-color MODE`                      | `auto`, `always` or `never`                     |
+
+By default the TUI uses the colors of your terminal and follows them when they
+change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it
+runs. Your own themes go to `~/.config/syncshell/themes/<name>/colors.toml`.
+
+For a remote Syncthing, keep the API key in a file that only you can read:
+
+```bash
+chmod 600 ~/.config/syncthing-api-key
+syncshell-tui -endpoint https://host.example:8384 \
+  -api-key-file ~/.config/syncthing-api-key
 ```
 
-`Ctrl-P` -> `TUI theme` switches between these and every discovered
-`colors.toml` theme for the current run. Themes may live in Omarchy's stock or
-user directories, or in `~/.config/syncshell/themes/<name>/colors.toml` on any
-distribution. `SIGUSR2`, the redraw hint Omarchy sends to terminal apps, does
-no harm and needs no answer; following the desktop needs no hook.
+## Safe with your data
 
-Color output follows the standard `NO_COLOR` convention in `-color auto`
-mode. An explicit application choice overrides that environment default:
+- Removing, overriding, reverting and restoring versions ask first, and name
+  exactly what will change.
+- Saving a form sends only the fields that you changed. It never overwrites what
+  somebody else changed in the meantime.
+- Restoring a conflict file never replaces an existing file.
+- Removing a folder removes it from Syncthing. Your files stay.
 
-```sh
-go run ./cmd/syncshell-tui -color always
-```
+[verification/](verification/README.md) describes the rules behind this and how
+they are tested, also with real Syncthings.
 
-The complete policy is `-color auto|always|never`. Choosing a theme from inside
-the TUI also counts as an explicit color choice unless `-color never` locked
-color off.
+## Roadmap and prior releases
 
-Remote endpoints require an API key in a private regular file:
+| Release | Date       | What changed                                       |
+| ------- | ---------- | -------------------------------------------------- |
+| Future  | TBD        | package managers for Arch, macOS and Windows       |
+|         |            | wording aligned with the Web UI                    |
+|         |            | visible pause state, faster start, many bug fixes  |
+| 0.1.0   | 2026-11-25 | first release                                      |
 
-```sh
-chmod 600 /path/to/syncthing-api-key
-go run ./cmd/syncshell-tui \
-  -endpoint https://host.example/syncthing \
-  -api-key-file /path/to/syncthing-api-key \
-  -expected-device-id DEVICE-ID
-```
+## Development
 
-TLS verification remains enabled by default. Use `-tls-certificate` to pin a
-certificate. `-insecure-tls` is an explicit per-invocation opt-out and should
-only be used for a target whose identity is verified another way.
-
-## Build
-
-```sh
-make verify
-make build
-./bin/syncshell-tui
-```
-
-Release builds use the pinned Charm v2 dependencies in `go.mod`. GoReleaser
-produces checksummed Linux AMD64 and ARM64 archives from version tags.
-
-On Omarchy, launch a dedicated tiled terminal through the canonical TUI
-launcher so Hyprland applies its terminal rules:
-
-```sh
-omarchy launch or focus tui --app-id=org.omarchy.syncshell-tui \
-  "$(pwd)/bin/syncshell-tui" -icons nerd -color always
-```
-
-Using an arbitrary terminal app-id bypasses Omarchy's `TUI.*` and
-`org.omarchy.*` window matching and can produce inconsistent tiling behavior.
-
-Checks, explained in [verification/README.md](verification/README.md):
-
-```sh
+```bash
+make build                 # builds bin/syncshell-tui
 go test ./...              # while working
-scripts/verify.sh          # before a push: adds race and models, needs Java
-scripts/verify.sh --long   # before a release: adds random use and end-to-end
+scripts/verify.sh          # before a push, needs Java
+scripts/verify.sh --long   # before a release, needs bwrap and syncthing
 ```
 
-The end-to-end phases drive the TUI by keyboard against two disposable Syncthing
-instances. They need `bwrap` and `syncthing` 2.x, and run without a network, so
-your own Syncthing and your files stay out of reach. A single phase also runs
-with `go run -tags e2e ./tests/e2e -phase tests/e2e/phases/1-overview.toml`.
+The end-to-end tests use throwaway Syncthings without a network. Your own is out
+of reach.
 
-## Workflows
+## Security and license
 
-Overview uses a Folders/Devices selector, a compact resource list, and details
-for the selected item. Press `h`/`l` or left/right to switch resource types,
-then `j`/`k` or up/down to move through the list. Press `/` before typing to
-filter locally and `a` for contextual actions. Folder and device editors use
-typed, tabbed forms while retaining the daemon's complete resource documents
-as private baselines, so unknown fields are not discarded. Sharing and ignore
-patterns live in the same forms. Secret values are masked as `[unchanged]`.
-Press `Ctrl-S` to save or `Esc` to close; discarding a changed draft requires
-an explicit confirmation.
+The TUI runs with your permissions and sends nothing to anyone but Syncthing.
+The API key allows changing Syncthing's whole configuration, so the TUI reads it
+only from Syncthing's own configuration or from a private file, never from the
+command line.
 
-Settings uses the same tabs as Syncshell Web: General, GUI, Connections,
-Ignored Devices, and Ignored Folders. Advanced Configuration exposes typed
-sections for the full daemon configuration. Full-config saves re-read the
-daemon state first and refuse to overwrite a concurrent external change.
-
-The conflict tab discovers indexed Syncthing conflict names. Press `/` to
-filter, `s` to scan the selected directory, or `S` to scan every folder. Local
-open/restore actions appear only after host verification. Restoring a conflict
-copy never replaces an existing original.
-
-The Notifications tab does not treat viewing as acknowledgement. Select a card
-and press `Enter` to acknowledge it or apply its specific action. Other cards
-remain pending. Its parenthesized count uses the terminal's native success,
-warning, or danger color for the highest displayed severity.
-
-Press `Ctrl-P` for settings/defaults, bulk pause/resume and rescans, ignored
-offers, recent changes, listener/discovery diagnostics, logs, restart, and
-shutdown. Syncthing updates stay with your package manager or the Syncthing web
-GUI.
-
-## Terminal tab status
-
-The TUI reports its state through the Program Status Protocol (OSC 7501), so
-a terminal that supports it, such as Rex, can show it on the tab. Terminals
-without support ignore the sequence.
-
-| State     | When                                                            |
-| --------- | --------------------------------------------------------------- |
-| `working` | connecting, starting or restarting Syncthing, syncing, scanning |
-| `blocked` | Syncthing not running yet, an offer waits, or a reconnect is    |
-|           | needed (`kind=question`)                                        |
-| `error`   | Syncthing unreachable, not installed or not started, or a       |
-|           | folder has errors                                               |
-| `idle`    | up to date, paused, out of sync, or Syncthing shut down         |
-
-Messages carry counts, never names from other devices. Conflicts are not
-reported. The TUI keeps one root record, sends it only when it changes, and
-clears it when you quit. Inside tmux the sequence does not reach the outer
-terminal; tmux forwards only sequences wrapped for its passthrough.
-
-## Keyboard
-
-- `1`, `2`, `3`: switch tabs
-- `Tab`, `Shift-Tab`: switch main workspaces forward or backward
-- `h`, `l` or left/right: move through horizontal choices
-- `j`, `k` or up/down: move through vertical choices
-- `Enter`: open details, toggle a checkbox/share, or edit the selected field
-- `Esc`: return one level
-- `/`: filter the current list
-- `p`: pause or resume the selected folder or remote device; on this device all
-  folders. The header shows on every tab what is paused
-- `s`: rescan the selected folder
-- `r`: refresh
-- `a`: actions for the selected folder, device, conflict, or notice
-- `Ctrl-P`: global commands
-- `Ctrl-S`: save the open form
-- `e`: edit an encryption password on a selected sharing row
-- `?`: contextual help
-- `c`: connection details on the start screen after a failed connection
-- `q` or `Ctrl-C`: quit, after confirming any unsaved form changes; not while
-  a form saves or versions are restored
-
-Mouse clicks cover main and form tabs, the Overview selector, resource rows,
-detail disclosures, and typed form controls. Every mouse route has a keyboard
-equivalent.
-
-Icons are font glyphs rather than embedded multicolor images. Syncshell colors
-them by semantic role: folders and time use yellow, healthy/local/LAN states
-use green, internet and information use cyan, relays and uploads use magenta,
-offline devices use muted text, and errors use red. Those roles follow the
-active terminal or fixed Omarchy palette. The Overview selector's `[` and `]`
-also use its yellow role.
-
-## License
-
-Syncshell TUI is licensed under MPL-2.0.
-
-See [COMPATIBILITY.md](COMPATIBILITY.md) for tested daemon versions,
-connection modes, and local-action requirements. [PARITY.md](PARITY.md) maps
-the implementation plan to its automated and live evidence.
+Syncshell TUI is licensed under the [MPL-2.0](LICENSE).
