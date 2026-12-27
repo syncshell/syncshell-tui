@@ -239,6 +239,7 @@ wrong or has changed? Please open an issue.
 | **Files**                       |            |              |         |            |
 | Browse and search all files     | ✅         | ❌           | ✅      | ❌         |
 | Preview files and images        | ❌         | ❌           | ✅      | ❌         |
+| Choose the sort order           | ❌         | ❌           | ✅      | ❌         |
 | Restore old versions            | ✅         | ❌           | ✅      | ❌         |
 | Find and compare sync conflicts | ✅         | ❌           | ❌      | ❌         |
 | **Set up**                      |            |              |         |            |
@@ -247,6 +248,7 @@ wrong or has changed? Please open an issue.
 | All settings of both            | ✅         | 🟡           | 🟡      | 🟡         |
 | Syncthing's own settings        | ✅         | ✅           | ❌      | ❌         |
 | Encrypted folders               | ✅         | ❌           | ❌      | ❌         |
+| Device ID as a QR code          | ✅         | ✅           | ❌      | ✅         |
 | **Performance**                 |            |              |         |            |
 | Start, 3 folders                |            |              |         |            |
 | Start, 100 folders              |            |              |         |            |
