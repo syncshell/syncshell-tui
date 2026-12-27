@@ -34,9 +34,10 @@ type Folder struct {
 	Versioning       FolderVersioning `json:"versioning"`
 }
 
-// FolderVersioning contains the configured versioner type.
+// FolderVersioning contains the configured versioner and its limits.
 type FolderVersioning struct {
-	Type string `json:"type"`
+	Type   string            `json:"type"`
+	Params map[string]string `json:"params"`
 }
 
 // FolderDevice is one folder-sharing relationship.

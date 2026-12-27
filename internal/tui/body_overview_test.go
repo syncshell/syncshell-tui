@@ -421,3 +421,50 @@ func TestLongValuesKeepTheirLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestFolderDetailsSayWhatIsReceivedKeptAndShared(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL", Name: "xps"}, {DeviceID: "B", Name: "optiplex"}, {DeviceID: "A", Name: "a-server-with-a-long-name"}, {DeviceID: "C", Name: "phone"}}
+	folder := syncthing.Folder{ID: "docs", Label: "docs", Versioning: syncthing.FolderVersioning{Type: "staggered", Params: map[string]string{"maxAge": "7776000"}},
+		Devices: []syncthing.FolderDevice{{DeviceID: "LOCAL"}, {DeviceID: "B"}, {DeviceID: "A"}}}
+	m.snapshot.Config.Folders = []syncthing.Folder{folder}
+	m.snapshot.FolderStats = map[string]syncthing.FolderStats{"docs": {LastFile: &syncthing.LastFileChange{Filename: "shinygo/.git/index", At: time.Now().Add(-46*24*time.Hour - time.Hour)}}}
+	for width, want := range map[int][]string{
+		70: {"shinygo/.git/index · 46d ago", "Staggered · 90 days", "a-server-with-a-long-name, optiplex"},
+		42: {"….git/index · 46d ago", "Staggered · 90 days", "optiplex"},
+	} {
+		view := ansi.Strip(m.folderDetailView(width))
+		for _, text := range want {
+			if !strings.Contains(view, text) {
+				t.Errorf("%d columns: no %q in\n%s", width, text, view)
+			}
+		}
+		if strings.Contains(view, "phone") || strings.Contains(view, "xps") {
+			t.Errorf("a device that does not have the folder:\n%s", view)
+		}
+		for line := range strings.SplitSeq(view, "\n") {
+			if ansi.StringWidth(line) > width {
+				t.Errorf("%d columns: %q", width, line)
+			}
+		}
+	}
+	for want, versioning := range map[string]syncthing.FolderVersioning{
+		"Staggered · no time limit":           {Type: "staggered", Params: map[string]string{"maxAge": "0"}},
+		"Staggered · 365 days":                {Type: "staggered"},
+		"Trash Can · 30 days":                 {Type: "trashcan", Params: map[string]string{"cleanoutDays": "30"}},
+		"Trash Can · no time limit":           {Type: "trashcan"},
+		"Simple · 5 versions · no time limit": {Type: "simple"},
+		"Simple · 1 version · 7 days":         {Type: "simple", Params: map[string]string{"keep": "1", "cleanoutDays": "7"}},
+		"External":                            {Type: "external", Params: map[string]string{"command": "x"}},
+	} {
+		if got := versioningText(versioning); got != want {
+			t.Errorf("%+v: %q, want %q", versioning, got, want)
+		}
+	}
+	for since, want := range map[time.Duration]string{time.Second: "just now", 5 * time.Minute: "5m ago", 26 * time.Hour: "1d ago"} {
+		if got := ago(since); got != want {
+			t.Errorf("%v: %q", since, got)
+		}
+	}
+}

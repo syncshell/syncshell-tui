@@ -38,6 +38,20 @@ need it.
 
 ![Folders with their state on the left, details of the selected folder on the right](assets/overview.png)
 
+- **Every file with its state:** browse and search all folders, see what is
+  missing, newer elsewhere or failed, and why
+- **Conflicts:** open both versions or compare them side by side
+- **Everything configurable:** folders, devices, sharing, ignore patterns,
+  versioning, encrypted folders, advanced settings
+- **Live:** state, connected devices, rates and uptime at a glance
+- **Careful:** asks before anything is removed or overwritten, and never
+  overwrites changes made elsewhere
+- **At home in your terminal:** your colors, Nerd Font icons, mouse and vim keys
+- **Easy to start:** finds Syncthing by itself, works over SSH, shows your device
+  ID as a QR code
+
+How it compares with other TUIs is [below](#compared-with-other-tuis).
+
 <table>
   <tr>
     <td width="50%" valign="top">
@@ -232,21 +246,20 @@ wrong or has changed? Please open an issue.
 | All settings of both            | ✅         | 🟡           | 🟡      | 🟡         |
 | Syncthing's own settings        | ✅         | ✅           | ❌      | ❌         |
 | Encrypted folders               | ✅         | ❌           | ❌      | ❌         |
-| **Measured**                    |            |              |         |            |
-| Start, 3 folders                | 94 ms      | 73 ms        | 83 ms   | **43 ms**  |
-| Start, 100 folders              | 118 ms     | 357 ms       | 145 ms  | **63 ms**  |
-| Memory                          | 19.4 MB    | 14.1 MB      | 12.9 MB | **6.1 MB** |
-| CPU while nothing happens       | 1.0 %      | 2.6 %        | 2.3 %   | **0.0 %**  |
-| Requests per minute             | 173        | 561          | 17      | **0**      |
-| Program size                    | 13.3 MB    | **9.1 MB**   | 26.6 MB | 10.2 MB    |
+| **Performance**                 |            |              |         |            |
+| Start, 3 folders                |            |              |         |            |
+| Start, 100 folders              |            |              |         |            |
+| Start, 1 million files          |            |              |         |            |
+| Memory                          |            |              |         |            |
+| CPU while nothing happens       |            |              |         |            |
+| CPU of Syncthing meanwhile      |            |              |         |            |
+| Requests per minute             |            |              |         |            |
+| Program size                    |            |              |         |            |
 
 - 1: folders only, no devices.
 - 2: every folder starts as "Up to Date" until something changes.
 - 3: folders, and devices that ask to connect.
-- **Measured** on a virtual server with 3 cores that was also syncing. Start is
-  the median time until the first folder shows, memory and requests are while
-  nothing happens with 20 folders. Below 100 ms the differences are hard to
-  notice.
+- **Performance:** a clean measurement of all four follows.
 
 ## Safe with your data
 
@@ -268,6 +281,7 @@ they are tested, also with real Syncthings.
 |         |            | panes that can be resized, unfolded details        |
 |         |            | open and compare both versions of a conflict       |
 |         |            | uptime and live rates, the device ID as a QR code  |
+|         |            | much less work for Syncthing with many files       |
 | 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
 |         |            | say in the corner how syncing stands               |
 |         |            | use Nerd Font icons where they are available       |

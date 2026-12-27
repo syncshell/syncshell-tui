@@ -2,6 +2,10 @@ version: 2
 
 project_name: syncshell-tui
 
+before:
+  hooks:
+    - scripts/licenses.sh THIRD-PARTY-LICENSES.txt
+
 builds:
   - id: syncshell-tui
     main: ./cmd/syncshell-tui
@@ -46,6 +50,7 @@ archives:
       {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}{{ with .Arm }}v{{ . }}{{ end }}
     files:
       - LICENSE
+      - THIRD-PARTY-LICENSES.txt
       - README.md
       - COMPATIBILITY.md
 
@@ -63,6 +68,11 @@ nfpms:
     description: Keyboard-first terminal interface for Syncthing
     license: MIT
     bindir: /usr/bin
+    contents: &licenses
+      - src: LICENSE
+        dst: /usr/share/licenses/{{ .PackageName }}/LICENSE
+      - src: THIRD-PARTY-LICENSES.txt
+        dst: /usr/share/licenses/{{ .PackageName }}/THIRD-PARTY-LICENSES.txt
     formats:
       - archlinux
   - id: syncshell-tui-linux-packages
@@ -75,6 +85,7 @@ nfpms:
     description: Keyboard-first terminal interface for Syncthing
     license: MIT
     bindir: /usr/bin
+    contents: *licenses
     recommends:
       - syncthing
     rpm:
@@ -106,6 +117,9 @@ aurs:
       - IlyaZar <36898027+ilyaZar@users.noreply.github.com>
     optdepends:
       - 'syncthing: the program that it controls'
+    package: |-
+      install -Dm755 syncshell-tui "${pkgdir}/usr/bin/syncshell-tui"
+      install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" LICENSE THIRD-PARTY-LICENSES.txt
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui-bin.git
     skip_upload: true
 

@@ -33,7 +33,7 @@ func TestComputeLayout(t *testing.T) {
 		masterWidth int
 	}{
 		{"wide", 120, 40, layoutWide, 33, 40},
-		{"wide threshold", 100, 24, layoutWide, 17, 33},
+		{"wide threshold", 90, 24, layoutWide, 17, 30},
 		{"compact", 80, 24, layoutCompact, 17, 80},
 		{"minimum", 60, 16, layoutCompact, 9, 60},
 		{"too narrow", 59, 24, layoutTooSmall, 24, 0},

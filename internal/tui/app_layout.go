@@ -6,7 +6,7 @@ package tui
 const (
 	minimumWidth  = 60
 	minimumHeight = 16
-	wideWidth     = 100
+	wideWidth     = 90
 )
 
 type layoutMode uint8

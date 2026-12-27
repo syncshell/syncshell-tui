@@ -5,6 +5,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,9 +80,8 @@ func (m Model) folderActivityRows(
 				formatCount(status.ReceiveOnlyTotalItems),
 				formatBytes(status.ReceiveOnlyChangedBytes)), width))
 	}
-	if change := m.snapshot.FolderStats[folder.ID].LastFile; change != nil {
-		lines = append(lines, m.fieldRow(m.icon("shuffle"), "Latest Change",
-			sanitize(change.Filename), width))
+	if change := m.snapshot.FolderStats[folder.ID].LastFile; change != nil && change.Filename != "" {
+		lines = append(lines, m.lastReceivedRow(*change, width))
 	}
 	return lines
 }
@@ -91,7 +91,7 @@ func (m Model) folderConfigurationRows(folder syncthing.Folder, width int) []str
 		rescanDescription(folder, m.snapshot.FolderStatus[folder.ID]), width)}
 	if folder.Versioning.Type != "" {
 		rows = append(rows, m.fieldRow(m.icon("archive"), "File Versioning",
-			versioningLabel(folder.Versioning.Type), width))
+			versioningText(folder.Versioning), width))
 	}
 	if folder.IgnorePerms {
 		rows = append(rows, m.fieldRow(m.icon("shield-user"),
@@ -111,6 +111,7 @@ func (m Model) folderInformationRows(folder syncthing.Folder, width int) []strin
 		m.fieldRow(m.icon("folder-open"), "Folder Path", sanitize(folder.Path), width),
 		m.fieldRow(m.icon("arrow-left-right"), "Folder Type", types[folder.Type], width),
 	}
+	rows = append(rows, m.sharedWithRows(folder, width)...)
 	if folder.Label != "" {
 		rows = append(rows, m.fieldRow(m.icon("tag"), "Folder ID",
 			sanitize(folder.ID), width))
@@ -258,6 +259,83 @@ func pullOrderLabel(value string) string {
 		return label
 	}
 	return titleCase(value)
+}
+
+// lastReceivedRow is not about changes made here: Syncthing only remembers what
+// came from another device.
+func (m Model) lastReceivedRow(change syncthing.LastFileChange, width int) string {
+	const label = "Last Received"
+	when := " · " + ago(time.Since(change.At))
+	if change.Deleted {
+		when = " deleted" + when
+	}
+	name := sanitize(change.Filename)
+	if over := ansi.StringWidth("   i "+label+"  "+name+when) + 1 - width; over > 0 {
+		name = "…" + ansi.TruncateLeft(name, over+1, "") // the file, rather than the way there
+	}
+	return m.fieldRow(m.icon("shuffle"), label, name+when, width)
+}
+
+func ago(since time.Duration) string {
+	if since < time.Minute {
+		return "just now"
+	}
+	first, _, _ := strings.Cut(shortDuration(since), " ")
+	return first + " ago"
+}
+
+// sharedWithRows names the other devices, in as many rows as they need.
+func (m Model) sharedWithRows(folder syncthing.Folder, width int) []string {
+	var names []string
+	for _, device := range m.snapshot.Config.Devices {
+		if device.DeviceID != m.snapshot.System.MyID && slices.ContainsFunc(folder.Devices, func(member syncthing.FolderDevice) bool {
+			return member.DeviceID == device.DeviceID
+		}) {
+			names = append(names, sanitize(deviceName(device, false)))
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	slices.Sort(names)
+	const label = "Shared With"
+	room := max(10, width-len("   i "+label)-3)
+	var rows []string
+	for index, line := range wrappedLines(strings.Join(names, ", "), room) {
+		line = strings.TrimRight(line, " ")
+		if index == 0 {
+			rows = append(rows, m.fieldRow(m.icon("lan"), label, line, width))
+		} else {
+			rows = append(rows, edgeCell("", line+" ", width))
+		}
+	}
+	return rows
+}
+
+// versioningText adds how long old versions stay, with the values that
+// Syncthing takes for missing ones.
+func versioningText(versioning syncthing.FolderVersioning) string {
+	number := func(name string, missing int) int {
+		if value, err := strconv.Atoi(versioning.Params[name]); err == nil {
+			return value
+		}
+		return missing
+	}
+	limits := ""
+	days := number("cleanoutDays", 0)
+	switch versioning.Type {
+	case "staggered":
+		days = number("maxAge", 365*24*3600) / (24 * 3600)
+	case "simple":
+		limits = countNoun(number("keep", 5), "version") + " · "
+	case "trashcan":
+	default:
+		return versioningLabel(versioning.Type)
+	}
+	if limits += countNoun(days, "day"); days <= 0 {
+		limits = strings.TrimSuffix(limits, countNoun(days, "day")) + "no time limit"
+	}
+	return versioningLabel(versioning.Type) + " · " + limits
 }
 
 func versioningLabel(value string) string {

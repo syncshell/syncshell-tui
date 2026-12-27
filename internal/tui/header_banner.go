@@ -19,7 +19,7 @@ var bannerLogo = []string{
 }
 
 const (
-	bannerWidth  = 100
+	bannerWidth  = wideWidth
 	bannerHeight = 30
 )
 
