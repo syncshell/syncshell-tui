@@ -12,6 +12,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strings"
 	"syscall"
 
 	tea "charm.land/bubbletea/v2"
@@ -22,6 +24,16 @@ import (
 )
 
 var version = "dev"
+
+// shownVersion knows the version of "go install ...@v1.2.3", too, which sets
+// nothing at build time.
+func shownVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if version == "dev" && ok && strings.HasPrefix(info.Main.Version, "v") && !strings.Contains(info.Main.Version, "-") {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return version
+}
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -76,7 +88,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return err
 	}
 	if parsed.showVersion {
-		fmt.Fprintln(output, version)
+		fmt.Fprintln(output, shownVersion())
 		return nil
 	}
 	iconProfile, err := tui.ParseIconProfile(parsed.icons)
