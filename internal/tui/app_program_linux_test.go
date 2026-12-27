@@ -7,8 +7,10 @@ package tui
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -70,6 +72,70 @@ func TestProgramHandlesPTYResizeAndRestoresTerminal(t *testing.T) {
 	defer client.mu.Unlock()
 	if client.eventMaximum != 1 || client.eventActive != 0 {
 		t.Fatalf("event polls: maximum=%d active=%d", client.eventMaximum, client.eventActive)
+	}
+}
+
+// resizedWhileDrawing changes the terminal during its first view: after the
+// program read the size and before it listens for changes.
+type resizedWhileDrawing struct {
+	Model
+	resize func()
+	sizes  chan<- tea.WindowSizeMsg
+}
+
+func (m resizedWhileDrawing) View() tea.View {
+	m.resize()
+	return m.Model.View()
+}
+
+func (m resizedWhileDrawing) Update(message tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := message.(tea.WindowSizeMsg); ok {
+		m.sizes <- size
+	}
+	updated, command := m.Model.Update(message)
+	m.Model = updated.(Model)
+	return m, command
+}
+
+func TestProgramLearnsASizeChangedDuringTheStart(t *testing.T) {
+	master, terminal, err := pty.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer master.Close()
+	defer terminal.Close()
+	if err := pty.Setsize(terminal, &pty.Winsize{Cols: 80, Rows: 24}); err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = io.Copy(io.Discard, master) }()
+	sizes := make(chan tea.WindowSizeMsg, 16)
+	var once sync.Once
+	ctx, stop := context.WithCancel(t.Context())
+	program := tea.NewProgram(resizedWhileDrawing{
+		Model: New(ctx, &fakeClient{blockEvents: true, eventStarted: make(chan struct{}, 1)}, Options{}),
+		resize: func() {
+			once.Do(func() { _ = pty.Setsize(terminal, &pty.Winsize{Cols: 120, Rows: 40}) })
+		},
+		sizes: sizes,
+	}, tea.WithInput(terminal), tea.WithOutput(terminal), tea.WithContext(ctx))
+	done := make(chan struct{})
+	go func() {
+		_, _ = program.Run()
+		close(done)
+	}()
+	defer func() {
+		stop()
+		<-done
+	}()
+	for timeout := time.After(3 * time.Second); ; {
+		select {
+		case size := <-sizes:
+			if size.Width == 120 && size.Height == 40 {
+				return
+			}
+		case <-timeout:
+			t.Fatal("the program still draws for the size from before its first view")
+		}
 	}
 }
 

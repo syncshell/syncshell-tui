@@ -198,7 +198,9 @@ func New(parent context.Context, selected Client, options Options) Model {
 
 // Init begins hydration without blocking terminal input.
 func (m Model) Init() tea.Cmd {
-	terminal := requestTerminalColors()
+	// Bubble Tea reads the size once and listens for changes only after the
+	// first view; a tiling window manager resizes a new window in between.
+	terminal := tea.Batch(requestTerminalColors(), tea.RequestWindowSize)
 	if m.iconsAuto {
 		terminal = tea.Batch(terminal, tea.RequestTerminalVersion)
 	}
