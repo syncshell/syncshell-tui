@@ -18,7 +18,7 @@ changes = ["+folder beta"]
 name = "edit-folder"
 steps = ["select ▣ beta", "key a", "select Edit folder", "key enter", "wait_text Edit folder",
   "select Folder Label", "key enter", "key ctrl+u", "type beta-renamed", "key enter",
-  "key ctrl+s", "wait_text Configuration saved", "wait_text beta-renamed", "shot folder-edited"]
+  "key ctrl+s", "wait_text Configuration saved", "wait_text ▣ beta-renamed", "shot folder-edited"]
 wire = ["PUT /rest/config/folders/beta"]
 changes = ["~folder beta label=beta-renamed"]
 

@@ -372,6 +372,7 @@ func reap(home string) {
 //	forget_b           A drops device b, which keeps asking to connect
 //	local_folder ID    A gets folder ID shared with nobody
 //	option NAME JSON   A gets that option
+//	ldap FIELD JSON    A gets that LDAP setting
 //	folder FIELD JSON  A's folder gets that field
 //	refuse METHOD PATH the next write of the TUI that starts like this fails
 //
@@ -400,9 +401,10 @@ func (w *world) do(folder, action string) error {
 	case "folder":
 		field, value, _ := strings.Cut(arg, " ")
 		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{field: json.RawMessage(value)}, nil)
-	case "option":
+	case "option", "ldap":
 		name, value, _ := strings.Cut(arg, " ")
-		return w.api(w.a, "PATCH", "/rest/config/options", map[string]any{name: json.RawMessage(value)}, nil)
+		section := map[string]string{"option": "options", "ldap": "ldap"}[verb]
+		return w.api(w.a, "PATCH", "/rest/config/"+section, map[string]any{name: json.RawMessage(value)}, nil)
 	case "refuse":
 		w.mu.Lock()
 		defer w.mu.Unlock()

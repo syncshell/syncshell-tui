@@ -15,13 +15,15 @@ import (
 )
 
 // questions are what the TUI asks before it removes or overwrites something,
-// and the request that a yes allows.
+// and the request that a yes allows. One that ends with a slash goes on with the
+// ID of what the question named.
 var questions = map[*regexp.Regexp]string{
 	regexp.MustCompile(`Remove folder (.+)\?`):                "DELETE /rest/config/folders/",
 	regexp.MustCompile(`Remove device (.+)\?`):                "DELETE /rest/config/devices/",
 	regexp.MustCompile(`Override remote changes for (\S+)\?`): "POST /rest/db/override",
 	regexp.MustCompile(`Revert local changes for (\S+)\?`):    "POST /rest/db/revert",
 	regexp.MustCompile(`Restart Syncthing\?`):                 "POST /rest/system/restart",
+	regexp.MustCompile(`Shutdown Syncthing\?`):                "POST /rest/system/shutdown",
 	regexp.MustCompile(`Restore \d+ selected files`):          "POST /rest/folder/versions",
 }
 
@@ -46,7 +48,10 @@ func useAtRandom(t *term, w *world, duration time.Duration, runDir string) error
 		screen := t.text()
 		if key == "y" {
 			for question, request := range questions {
-				if question.MatchString(screen) {
+				if named := question.FindStringSubmatch(screen); named != nil {
+					if strings.HasSuffix(request, "/") {
+						request += w.idOf(named[1])
+					}
 					allowed = append(allowed, request)
 				}
 			}
@@ -63,9 +68,14 @@ func useAtRandom(t *term, w *world, duration time.Duration, runDir string) error
 		writes := w.writes()
 		for _, write := range writes[seen:] {
 			for _, request := range questions {
-				if strings.HasPrefix(write, request) && !slices.Contains(allowed, request) {
-					return fmt.Errorf("%s without a yes", write)
+				if !strings.HasPrefix(write, request) {
+					continue
 				}
+				yes := slices.Index(allowed, write)
+				if yes < 0 {
+					return fmt.Errorf("%s without a yes; said yes to %q", write, allowed)
+				}
+				allowed = slices.Delete(allowed, yes, yes+1) // one yes, one request
 			}
 		}
 		seen = len(writes)
@@ -96,6 +106,23 @@ func useAtRandom(t *term, w *world, duration time.Duration, runDir string) error
 		return err
 	}
 	return onlyByRequests(configChanges(before, after), w.writes()[first:])
+}
+
+// idOf finds the folder or device that a question calls by its name.
+func (w *world) idOf(name string) string {
+	config, err := w.config()
+	if err != nil {
+		return "unknown"
+	}
+	for section, key := range map[string]string{"folders": "id", "devices": "deviceID"} {
+		for id, item := range byKey(config[section], key) {
+			fields, _ := item.(map[string]any)
+			if id == name || fields["label"] == name || fields["name"] == name {
+				return id
+			}
+		}
+	}
+	return "unknown"
 }
 
 // randomKeys picks a key that means something on this screen, or in a menu the

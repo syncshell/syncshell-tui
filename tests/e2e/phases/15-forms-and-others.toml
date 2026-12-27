@@ -26,6 +26,21 @@ wire = []
 changes = ["~folder alpha label=newer"]
 
 [[stage]]
+name = "settings-changed-elsewhere"
+steps = ["key ctrl+p", "select Settings", "key enter", "wait_text Minimum Free", "world option minHomeDiskFree {\"value\":7,\"unit\":\"%\"}",
+  "select Minimum Free Disk Space", "key enter", "key ctrl+u", "type 3", "key enter", "key ctrl+s", "wait_text not the one this form started from",
+  "key esc", "key y"]
+wire = []
+changes = ["~options minHomeDiskFree"]
+
+[[stage]]
+name = "ldap-changed-elsewhere"
+steps = ["key ctrl+p", "select LDAP settings", "key enter", "wait_text ▸ .*[Aa]ddress", "world ldap address \"newer:636\"", "select (?i)address", "key enter",
+  "type older:636", "key enter", "key ctrl+s", "wait_text not the one this form started from", "key esc", "key y"]
+wire = []
+changes = ["~ldap address=newer:636"]
+
+[[stage]]
 name = "added-meanwhile"
 steps = ["key ctrl+p", "select Add folder", "key enter", "wait_text Folder Label", "select Folder ID", "key enter", "key ctrl+u", "type beta", "key enter",
   "select Folder Path", "key enter", "key ctrl+u", "type {root}/fx/a/mine", "key enter", "world local_folder beta", "key ctrl+s", "wait_text (?i)already", "shot added-meanwhile",
