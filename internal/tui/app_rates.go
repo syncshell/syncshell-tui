@@ -60,7 +60,6 @@ func (m Model) updateRates(msg ratesMsg) (Model, tea.Cmd) {
 		})
 	m.ratesKnown, m.rates, m.connectionRates, m.ratesFrom = known, rates, each, msg.connections
 	m.snapshot.Connections = msg.connections
-	m, light := m.startPulse()
-	m.unchanged = same && light == nil // nothing to draw
-	return m, tea.Batch(next, light)
+	m.unchanged = same // nothing to draw
+	return m, next
 }

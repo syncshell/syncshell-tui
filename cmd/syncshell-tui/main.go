@@ -68,7 +68,7 @@ func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	flags.StringVar(&parsed.icons, "icons", "auto", "icon profile: auto, nerd, unicode, or ascii")
 	flags.StringVar(&parsed.color, "color", "auto", "color mode: auto, always, or never")
 	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto, dark, light, or a discovered theme name")
-	flags.BoolVar(&parsed.intro, "intro", true, "let the logo move, after the start and while something is transferred")
+	flags.BoolVar(&parsed.intro, "intro", true, "show the logo after the start")
 	flags.BoolVar(&parsed.showVersion, "version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
