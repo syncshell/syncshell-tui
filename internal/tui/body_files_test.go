@@ -15,6 +15,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/syncshell/syncshell-tui/internal/filetree"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -275,5 +276,30 @@ func BenchmarkTreeKey(b *testing.B) {
 		next, _ := m.Update(keyPress('j'))
 		m = next.(Model)
 		_ = m.View()
+	}
+}
+
+// The dot of a folder means the same as those of its files: a yellow one above
+// green files looked wrong while the folder was only scanned.
+func TestDotOfAFolderSaysWhetherItIsInSync(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		status syncthing.FolderStatus
+		paused bool
+		state  string
+		dot    filetree.Role
+	}{
+		"scanning":           {syncthing.FolderStatus{State: "scanning"}, false, "Scanning", filetree.Success},
+		"scanning and needs": {syncthing.FolderStatus{State: "scanning", NeedTotalItems: 1}, false, "Scanning", filetree.Warning},
+		"up to date":         {syncthing.FolderStatus{State: "idle"}, false, "", filetree.Success},
+		"failed":             {syncthing.FolderStatus{State: "idle", Errors: 1}, false, "Failed Items", filetree.Danger},
+		"paused":             {syncthing.FolderStatus{State: "idle"}, true, "Paused", filetree.Muted},
+	} {
+		m, _ := filesModel()
+		m.snapshot.Config.Folders[0].Paused = test.paused
+		m.snapshot.FolderStatus["docs"] = test.status
+		if row := m.topRow(m.snapshot.Config.Folders[0]); row.entry.State != test.state || row.entry.Sync != test.dot {
+			t.Errorf("%s: %q with dot %d, want %q with %d", name, row.entry.State, row.entry.Sync, test.state, test.dot)
+		}
 	}
 }

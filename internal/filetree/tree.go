@@ -163,6 +163,9 @@ func List(folder Folder, directory string, entries []Entry, special Exceptions) 
 	compared, note := Compared(folder.State)
 	usual := Entry{Here: Latest, Sync: Success,
 		Help: "Up to Date: the same as the latest version in the cluster, as of the last scan."}
+	if folder.State == "Scanning" || folder.State == "Waiting to Scan" {
+		usual.Help += "\nSyncthing is looking for newer changes."
+	}
 	if !compared {
 		usual.Sync, usual.Help = Muted, Meaning(folder.State)
 		special = Exceptions{}

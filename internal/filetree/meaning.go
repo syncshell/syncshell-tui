@@ -80,6 +80,22 @@ func FolderHere(status syncthing.FolderStatus) Here {
 	return Latest
 }
 
+// FolderSync is the color of a folder's mark. It means the same as for the files
+// in it: a folder that is being scanned was in sync at the last scan, just like
+// they were. That it is scanned is for the word beside it.
+func FolderSync(state string, here Here) Role {
+	compared, _ := Compared(state)
+	switch {
+	case state == "Stopped" || state == "Failed Items":
+		return Danger
+	case !compared:
+		return Muted
+	case here == Another:
+		return Warning
+	}
+	return Success
+}
+
 // Exists tells whether a version is a file that is there.
 func Exists(file *syncthing.IndexFile) bool {
 	return file != nil && file.Name != "" && !file.Deleted && !file.Invalid && !file.Ignored

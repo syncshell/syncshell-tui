@@ -466,10 +466,11 @@ func (m Model) topRow(folder syncthing.Folder) fileRow {
 		state = loadingStatus.label
 	}
 	key := fileKey{folder: folder.ID}
-	entry := filetree.Entry{Name: folderName(folder), Dir: true, Size: status.LocalBytes, Here: filetree.FolderHere(status),
-		Sync: treeRole(shown.role), Help: filetree.FolderHelp(state, folder.Type, status, formatBytes)}
-	if entry.Sync != filetree.Success {
-		entry.State, entry.Role = state, entry.Sync
+	here := filetree.FolderHere(status)
+	entry := filetree.Entry{Name: folderName(folder), Dir: true, Size: status.LocalBytes, Here: here,
+		Sync: filetree.FolderSync(state, here), Help: filetree.FolderHelp(state, folder.Type, status, formatBytes)}
+	if shown.role != roleSuccess {
+		entry.State, entry.Role = state, treeRole(shown.role)
 	}
 	return fileRow{key: key, entry: entry, open: m.files.open[key], top: true, files: status.LocalFiles}
 }
