@@ -456,3 +456,48 @@ func TestNoSilentConnectionAndNoWaitBehindAScan(t *testing.T) {
 		t.Errorf("%d connections after 5 parallel writes, want 8", n)
 	}
 }
+
+// One request for all: what the user did not name, fields that the TUI does
+// not know, and changes made elsewhere must survive it.
+func TestPauseAllSendsOnlyWhatChanges(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		kind    ResourceKind
+		ids     []string
+		current string
+		want    string
+	}{
+		"folders": {ResourceFolder, []string{"a", "b", "gone"},
+			`[{"id":"a","paused":false,"future":{"x":1.50}},{"id":"b","paused":true},{"id":"new","paused":false}]`,
+			`[{"future":{"x":1.50},"id":"a","paused":true}]`},
+		"devices": {ResourceDevice, []string{"PEER"},
+			`[{"deviceID":"PEER","paused":false},{"deviceID":"ME","paused":false}]`,
+			`[{"deviceID":"PEER","paused":true}]`},
+		"nothing to do": {ResourceFolder, []string{"b"}, `[{"id":"b","paused":true}]`, ""},
+	} {
+		var sent []string
+		server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+			if want := "/rest/config/" + string(test.kind) + "s"; request.URL.Path != want {
+				t.Errorf("%s: path %s, want %s", name, request.URL.Path, want)
+			}
+			if request.Method == http.MethodGet {
+				_, _ = io.WriteString(response, test.current)
+				return
+			}
+			body, _ := io.ReadAll(request.Body)
+			sent = append(sent, request.Method+" "+strings.TrimSpace(string(body)))
+		}))
+		client := newTestClient(t, server.URL)
+		if err := client.SetResourcesPaused(context.Background(), test.kind, test.ids, true); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+		server.Close()
+		var want []string
+		if test.want != "" {
+			want = []string{"PUT " + test.want}
+		}
+		if !slices.Equal(sent, want) {
+			t.Errorf("%s: sent %q, want %q", name, sent, want)
+		}
+	}
+}

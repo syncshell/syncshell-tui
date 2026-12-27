@@ -231,10 +231,12 @@ func (m Model) startBulkPause(
 	if paused {
 		verb, done = "pausing", "paused; ctrl+p can resume them"
 	}
-	note := footerNote{text: "All " + noun + " " + done, role: pauseRole(paused)}
-	return m.startBulk(verb+" all "+noun, note, func(ctx context.Context) syncthing.BulkFailures {
-		return m.client.SetResourcesPaused(ctx, kind, ids, paused)
-	})
+	return m.startWrite(operationMsg{name: verb + " all " + noun, success: "All " + noun + " " + done, role: pauseRole(paused)},
+		func(ctx context.Context) error {
+			ctx, cancel := context.WithTimeout(ctx, longOperation)
+			defer cancel()
+			return m.client.SetResourcesPaused(ctx, kind, ids, paused)
+		})
 }
 
 func (m Model) scanSelected() (Model, tea.Cmd) {

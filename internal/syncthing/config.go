@@ -250,23 +250,41 @@ func validSection(section ConfigSection) bool {
 	}
 }
 
-// SetResourcesPaused applies a bounded set of granular pause changes.
+// SetResourcesPaused pauses or resumes several folders or devices in one
+// request, so it happens for all or for none and Syncthing saves only once.
+// They are read right before, and only those that change are sent: whatever is
+// changed elsewhere in the rest of the configuration survives.
 func (c *Client) SetResourcesPaused(
 	ctx context.Context,
 	kind ResourceKind,
 	ids []string,
 	paused bool,
-) BulkFailures {
-	return applyBulk(ids, func(id string) string { return id }, func(id string) error {
-		switch kind {
-		case ResourceFolder:
-			return c.SetFolderPaused(ctx, id, paused)
-		case ResourceDevice:
-			return c.SetDevicePaused(ctx, id, paused)
-		default:
-			return failure("resource kind is invalid", nil)
+) error {
+	path, err := resourceCollectionPath(kind)
+	if err != nil {
+		return err
+	}
+	var current []map[string]json.RawMessage
+	if err := c.get(ctx, path, nil, &current); err != nil {
+		return err
+	}
+	key := map[ResourceKind]string{ResourceFolder: "id", ResourceDevice: "deviceID"}[kind]
+	value := json.RawMessage(strconv.FormatBool(paused))
+	var changed []map[string]json.RawMessage
+	for _, item := range current {
+		var id string
+		if err := json.Unmarshal(item[key], &id); err != nil {
+			return failure("Syncthing sent an entry without an identity", err)
 		}
-	})
+		if slices.Contains(ids, id) && string(item["paused"]) != string(value) {
+			item["paused"] = value
+			changed = append(changed, item)
+		}
+	}
+	if len(changed) == 0 {
+		return nil
+	}
+	return c.jsonRequest(ctx, http.MethodPut, path, nil, changed, nil)
 }
 
 // applyBulk runs independent mutations and keeps every failure by identity.

@@ -57,7 +57,7 @@ type Client interface {
 	RecentChanges(context.Context, int) ([]syncthing.Event, error)
 	Logs(context.Context, time.Time) (syncthing.LogResponse, error)
 	SetUsageReporting(context.Context, int, bool) error
-	SetResourcesPaused(context.Context, syncthing.ResourceKind, []string, bool) syncthing.BulkFailures
+	SetResourcesPaused(context.Context, syncthing.ResourceKind, []string, bool) error
 	SetNotificationOption(context.Context, string, string, bool) error
 	EnableWatchers(context.Context, []syncthing.Folder) syncthing.BulkFailures
 	IgnoredEntries(context.Context) (syncthing.IgnoredEntries, error)

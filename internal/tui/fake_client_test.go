@@ -314,14 +314,14 @@ func (f *fakeClient) setPaused(ctx context.Context, kind syncthing.ResourceKind,
 	return nil
 }
 
-func (f *fakeClient) SetResourcesPaused(ctx context.Context, kind syncthing.ResourceKind, ids []string, paused bool) syncthing.BulkFailures {
-	failures := syncthing.BulkFailures{}
-	for _, id := range ids {
-		if err := f.setPaused(ctx, kind, id, paused); err != nil {
-			failures[id] = err.Error()
-		}
+func (f *fakeClient) SetResourcesPaused(ctx context.Context, kind syncthing.ResourceKind, ids []string, paused bool) error {
+	if err := f.write(ctx, fmt.Sprintf("pause %ss", kind), paused); err != nil {
+		return err
 	}
-	return failures
+	for _, id := range ids {
+		f.editItem(kind, id, func(item map[string]any) { item["paused"] = paused })
+	}
+	return nil
 }
 
 func (f *fakeClient) EnableWatchers(ctx context.Context, folders []syncthing.Folder) syncthing.BulkFailures {

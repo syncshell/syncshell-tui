@@ -132,9 +132,10 @@ func TestChangeErrorSurvivesARefreshUntilTheNextKey(t *testing.T) {
 
 func TestBulkChangeNamesWhatFailed(t *testing.T) {
 	t.Parallel()
-	m, _ := slotModel().pauseAllFolders(true)
-	answer := bulkMsg{generation: m.generation, name: m.operation, done: footerNote{text: "All folders paused"}}
-	if done := sendAll(m, answer); done.operation != "" || done.feedback.text != "All folders paused" {
+	m := slotModel()
+	m.operation = "enabling filesystem watchers"
+	answer := bulkMsg{generation: m.generation, name: m.operation, done: footerNote{text: "Filesystem watchers enabled"}}
+	if done := sendAll(m, answer); done.operation != "" || done.feedback.text != "Filesystem watchers enabled" {
 		t.Errorf("operation %q, note %q", done.operation, done.feedback.text)
 	}
 	answer.failures = syncthing.BulkFailures{"photos": "timeout", "docs": "refused"}
@@ -178,5 +179,24 @@ func TestPauseSaysHowToUndoIt(t *testing.T) {
 	m, pause := slotModel().pauseSelected()
 	if m = sendAll(m, pause()); m.feedback.role != roleWarning || !strings.Contains(screen(m), "docs paused; press p again to resume") {
 		t.Errorf("after the pause:\n%s", screen(m))
+	}
+}
+
+func TestPauseAllSaysHowItEnded(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		failure error
+		want    string
+		role    statusRole
+	}{
+		"done":    {nil, "All folders paused; ctrl+p can resume them", roleWarning},
+		"refused": {errors.New("no space left"), "no space left · pausing all folders failed", roleDanger},
+	} {
+		m, pause := slotModel().pauseAllFolders(true)
+		result := pause().(operationMsg)
+		result.err = test.failure
+		if m = sendAll(m, result); m.operation != "" || m.feedback.role != test.role || !strings.Contains(screen(m), test.want) {
+			t.Errorf("%s: operation %q, screen:\n%s", name, m.operation, screen(m))
+		}
 	}
 }
