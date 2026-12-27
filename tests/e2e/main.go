@@ -194,7 +194,11 @@ func runSteps(t *term, desk *live, w *world, folder string, steps []string, runD
 		var err error
 		switch verb {
 		case "key", "type":
-			err = t.key(arg)
+			if verb == "key" && (arg == "a" || arg == "ctrl+p") {
+				err = t.openMenu(arg)
+			} else {
+				err = t.key(arg)
+			}
 		case "wait_text":
 			pattern, timeout := arg, 10*time.Second
 			if i := strings.LastIndex(arg, " "); i > 0 {

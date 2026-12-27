@@ -128,6 +128,17 @@ func (t *term) waitText(pattern string, timeout time.Duration) error {
 	}
 }
 
+var marked = regexp.MustCompile(`(?m)^\s*[>▸] .*`)
+
+// openMenu presses a menu's key and waits until the menu is there: a key sent
+// before would move in it unseen.
+func (t *term) openMenu(key string) error {
+	if err := t.key(key); err != nil {
+		return err
+	}
+	return t.waitText("Enter choose", 10*time.Second)
+}
+
 // selectEntry moves until the line marked "> " (menus) or "▸ "
 // (forms, lists) matches pattern.
 func (t *term) selectEntry(pattern string) error {
@@ -137,17 +148,19 @@ func (t *term) selectEntry(pattern string) error {
 	}
 	// Down first, then back up past the start, for a target above the cursor.
 	for i := range 80 {
-		if re.MatchString(t.text()) {
-			// Under load the screen can lag behind the keys and move on.
-			time.Sleep(150 * time.Millisecond)
-			if re.MatchString(t.text()) {
-				return nil
-			}
+		before := t.text()
+		if re.MatchString(before) {
+			return nil
 		}
 		if err := t.key(map[bool]string{true: "down", false: "up"}[i < 40]); err != nil {
 			return err
 		}
-		time.Sleep(80 * time.Millisecond)
+		// The next key only when this one shows, however slow the screen is. A
+		// list of one never moves.
+		line := marked.FindString(before)
+		for deadline := time.Now().Add(time.Second); marked.FindString(t.text()) == line && time.Now().Before(deadline); {
+			time.Sleep(20 * time.Millisecond)
+		}
 	}
 	return fmt.Errorf("no menu entry %q", pattern)
 }

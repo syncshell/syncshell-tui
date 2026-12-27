@@ -99,13 +99,13 @@ steps = ["world forget_b", "wait_text New device 60"]
 
 [[stage]]
 name = "dismiss-device"
-steps = ["select ! New device", "key a", "select Dismiss", "key enter", "world expect a /rest/cluster/pending/devices . {}"]
+steps = ["select ! New device", "key a", "select Dismiss", "key enter", "wait_text dismiss offer complete", "world expect a /rest/cluster/pending/devices . {}"]
 wire = ["DELETE /rest/cluster/pending/devices"]
 changes = []
 
 [[stage]]
 name = "ignore-device"
-steps = ["wait_text New device 60", "select ! New device", "key a", "select Ignore", "key enter",
+steps = ["pause 4", "wait_text New device 60", "select ! New device", "key a", "select Ignore", "key enter",
   "wait_text ignore offer complete", "world expect a /rest/cluster/pending/devices . {}"]
 wire = ["PUT /rest/config", "DELETE /rest/cluster/pending/devices"]
 changes = ["~remoteIgnoredDevices"]
