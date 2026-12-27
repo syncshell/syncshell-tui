@@ -1,0 +1,51 @@
+name: channels
+
+# Installs the latest release from each package channel, the way the readme says.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    runs-on: macos-latest
+    steps:
+      - run: brew install syncshell/tap/syncshell-tui
+      - run: syncshell-tui -version
+      - run: brew test syncshell/tap/syncshell-tui
+
+  scoop:
+    runs-on: windows-latest
+    steps:
+      - name: Install Scoop
+        run: |
+          Invoke-RestMethod get.scoop.sh -OutFile install.ps1
+          ./install.ps1 -RunAsAdmin
+          Join-Path $env:USERPROFILE scoop shims >> $env:GITHUB_PATH
+      - run: |
+          scoop bucket add syncshell https://github.com/syncshell/scoop-bucket
+          scoop install syncshell-tui
+      - run: syncshell-tui -version
+
+  apt:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sudo mkdir -p /etc/apt/keyrings
+          curl -fsSL https://syncshell.github.io/packages/syncshell.asc |
+            sudo tee /etc/apt/keyrings/syncshell.asc > /dev/null
+          echo "deb [signed-by=/etc/apt/keyrings/syncshell.asc] https://syncshell.github.io/packages/deb stable main" |
+            sudo tee /etc/apt/sources.list.d/syncshell.list
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends syncshell-tui
+      - run: syncshell-tui -version
+
+  dnf:
+    runs-on: ubuntu-latest
+    container: fedora:latest
+    steps:
+      - run: |
+          curl -fsSL https://syncshell.github.io/packages/rpm/syncshell.repo -o /etc/yum.repos.d/syncshell.repo
+          dnf install -y --setopt=install_weak_deps=False syncshell-tui
+      - run: syncshell-tui -version
