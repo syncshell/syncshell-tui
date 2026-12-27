@@ -144,7 +144,7 @@ func (c *Client) ShareFolder(
 					return nil, false
 				}
 			}
-			return append(devices, map[string]any{"deviceID": deviceID}), true
+			return append(devices, map[string]any{"deviceID": deviceID, "encryptionPassword": "", "introducedBy": ""}), true
 		})
 }
 

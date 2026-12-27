@@ -34,7 +34,6 @@ type Client interface {
 	Resource(context.Context, syncthing.ResourceKind, string) (json.RawMessage, error)
 	DefaultResource(context.Context, syncthing.ResourceKind) (json.RawMessage, error)
 	AddResource(context.Context, syncthing.ResourceKind, json.RawMessage) error
-	ReplaceResource(context.Context, syncthing.ResourceKind, string, json.RawMessage) error
 	DeleteResource(context.Context, syncthing.ResourceKind, string) error
 	Section(context.Context, syncthing.ConfigSection) (json.RawMessage, error)
 	ReplaceSection(context.Context, syncthing.ConfigSection, json.RawMessage) error

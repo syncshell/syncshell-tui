@@ -370,19 +370,6 @@ func (f *fakeClient) AddResource(ctx context.Context, kind syncthing.ResourceKin
 	return nil
 }
 
-func (f *fakeClient) ReplaceResource(ctx context.Context, kind syncthing.ResourceKind, id string, document json.RawMessage) error {
-	if err := f.write(ctx, "replace "+string(kind)+"/"+id, document); err != nil {
-		return err
-	}
-	var fields map[string]json.RawMessage
-	_ = json.Unmarshal(document, &fields)
-	f.editItem(kind, id, func(item map[string]any) {
-		clear(item)
-		set(item, fields)
-	})
-	return nil
-}
-
 func (f *fakeClient) DeleteResource(ctx context.Context, kind syncthing.ResourceKind, id string) error {
 	if err := f.write(ctx, "delete "+string(kind)+"/"+id, nil); err != nil {
 		return err

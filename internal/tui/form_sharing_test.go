@@ -48,8 +48,8 @@ func TestEditedDeviceWritesSharingBeforeItself(t *testing.T) {
 	untrusted.boolValue, untrusted.changed = true, true
 	_, saved := savedEditor(t, m)
 	if saved.err != nil || len(client.writes) != 2 ||
-		!strings.HasPrefix(client.writes[0], "replace folder/docs ") || !strings.Contains(client.writes[0], `"encryptionPassword":"secret"`) ||
-		!strings.HasPrefix(client.writes[1], "replace device/REMOTE ") || !strings.Contains(client.writes[1], `"untrusted":true`) {
+		!strings.HasPrefix(client.writes[0], "patch folder/docs ") || !strings.Contains(client.writes[0], `"encryptionPassword":"secret"`) ||
+		!strings.HasPrefix(client.writes[1], "patch device/REMOTE ") || !strings.Contains(client.writes[1], `"untrusted":true`) {
 		t.Fatalf("error %v, written: %q", saved.err, client.writes)
 	}
 }
@@ -59,7 +59,7 @@ func TestEditedDeviceWritesSharingBeforeItself(t *testing.T) {
 func TestHalfSavedDeviceAddSaysWhatLandedAndReloads(t *testing.T) {
 	t.Parallel()
 	client := deviceSharingClient()
-	client.refuse = "replace folder"
+	client.refuse = "patch folder"
 	m, command := clientModel(client).openNewResourceEditor(syncthing.ResourceDevice, nil)
 	m = loadedEditor(t, m, command)
 	setFormField(t, m.editor().form, "deviceID", "NEWDEV")
@@ -81,7 +81,7 @@ func TestDeviceSharingKeepsConcurrentFolderChanges(t *testing.T) {
 		"devices":[{"deviceID":"REMOTE","name":"Remote"}]
 	}`)
 	_, saved := savedEditor(t, m)
-	want := `replace folder/docs {"devices":[{"deviceID":"OTHER"},{"deviceID":"REMOTE","encryptionPassword":""}],"id":"docs","label":"Renamed"}`
+	want := `patch folder/docs {"devices":[{"deviceID":"OTHER"},{"deviceID":"REMOTE","encryptionPassword":""}]}`
 	if saved.err != nil || client.writes[0] != want {
 		t.Fatalf("error %v, written: %q, want first %q", saved.err, client.writes, want)
 	}
@@ -118,9 +118,9 @@ func TestDeviceFormWritesEveryChangedShare(t *testing.T) {
 	setFormField(t, m.editor().form, "name", "New")
 	_, saved := savedEditor(t, m)
 	want := []string{
-		`replace folder/alpha {"devices":[],"id":"alpha"}`,
-		`replace folder/beta {"devices":[{"deviceID":"REMOTE","encryptionPassword":"new-secret"}],"id":"beta"}`,
-		`replace device/REMOTE {"deviceID":"REMOTE","name":"New"}`,
+		`patch folder/alpha {"devices":[]}`,
+		`patch folder/beta {"devices":[{"deviceID":"REMOTE","encryptionPassword":"new-secret"}]}`,
+		`patch device/REMOTE {"name":"New"}`,
 	}
 	if saved.err != nil || !slices.Equal(client.writes, want) {
 		t.Fatalf("error %v, written: %q, want %q", saved.err, client.writes, want)
@@ -143,8 +143,8 @@ func TestFolderSharingKeepsSecretsWithTheirDevice(t *testing.T) {
 	first := findFormField(t, m.editor().form, "devices")
 	first.boolValue, first.changed = false, true
 	_, saved := savedEditor(t, m)
-	want := `replace folder/docs {"devices":[{"deviceID":"LOCAL"},` +
-		`{"deviceID":"SECOND","encryptionPassword":"second-secret"}],"id":"docs","path":"/data"}`
+	want := `patch folder/docs {"devices":[{"deviceID":"LOCAL"},` +
+		`{"deviceID":"SECOND","encryptionPassword":"second-secret"}]}`
 	if saved.err != nil || !slices.Equal(client.writes, []string{want}) {
 		t.Fatalf("error %v, written: %q, want %q", saved.err, client.writes, want)
 	}

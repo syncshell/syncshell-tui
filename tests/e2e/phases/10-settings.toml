@@ -13,7 +13,7 @@ name = "share-from-device"
 steps = ["key l", "select \\S+ b ", "key a",
   "select Edit folder sharing: delta", "key enter", "wait_text Sharing", "select .*b", "key enter", "shot sharing", "key ctrl+s",
   "wait_text Configuration saved"]
-wire = ["PUT /rest/config/folders/delta"]
+wire = ["PATCH /rest/config/folders/delta"]
 changes = ["~folder delta devices"]
 
 [[stage]]

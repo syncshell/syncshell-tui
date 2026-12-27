@@ -19,7 +19,7 @@ ccff2e757124 writes startLocalAction
 d7ebb529f3aa writes unignoreSelected
 5326a0122dd5 writes saveEditor
 8927746296ed writes persistEditor
-4776872653e2 writes writeEditorDocument
+88f1f91b93aa writes writeEditorDocument
 91f928a7a628 writes writeConfigChanges
 4a8e534edba9 writes writeFolderShares
 f636d930a355 writes updateEditorSaved

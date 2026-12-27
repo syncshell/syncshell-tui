@@ -27,7 +27,9 @@ func savedEditor(t *testing.T, m Model) (Model, editorSavedMsg) {
 	return m, command().(editorSavedMsg)
 }
 
-func TestResourceEditorPreservesUnknownFields(t *testing.T) {
+// Fields that the TUI does not know, and the folder's versioning, stay as they
+// are only if they are not sent.
+func TestResourceEditorSendsOnlyWhatChanged(t *testing.T) {
 	t.Parallel()
 	client := &fakeClient{resource: json.RawMessage(
 		`{"future":{"enabled":true},"id":"folder","label":"Old","path":"/data"}`)}
@@ -37,7 +39,7 @@ func TestResourceEditorPreservesUnknownFields(t *testing.T) {
 	if _, saved := savedEditor(t, m); saved.err != nil {
 		t.Fatal(saved.err)
 	}
-	want := []string{`replace folder/folder {"future":{"enabled":true},"id":"folder","label":"New","path":"/data"}`}
+	want := []string{`patch folder/folder {"label":"New"}`}
 	if !slices.Equal(client.writes, want) {
 		t.Fatalf("written: %q, want %q", client.writes, want)
 	}
@@ -180,8 +182,8 @@ func TestIgnorePatternsAreWrittenAsTyped(t *testing.T) {
 	}{
 		{"alone", alone, "ignore", "*.tmp\n/build", []string{`ignores docs ["*.tmp","/build"]`}},
 		{"in the folder", inFolder, "__ignorePatterns", "*.tmp\n/build",
-			[]string{"replace folder/docs " + folder, `ignores docs ["*.tmp","/build"]`}},
-		{"in the folder, unchanged", inFolder, "__ignorePatterns", "*.tmp", []string{"replace folder/docs " + folder}},
+			[]string{`ignores docs ["*.tmp","/build"]`}},
+		{"in the folder, unchanged", inFolder, "__ignorePatterns", "*.tmp", nil},
 	} {
 		for _, changedElsewhere := range []bool{false, true} {
 			client := &fakeClient{resource: json.RawMessage(folder), ignores: []string{"*.tmp"}}
@@ -242,7 +244,7 @@ func TestPartlySavedFormSaysWhatWasSaved(t *testing.T) {
 			[]func(*testing.T, Model){text("label", "Docs"), patterns}, "replace defaults/ignores", []string{"folder", "ignore patterns"}},
 		{"device and its sharing", actionEntry{kind: actionEditDevice}, devicesFocus,
 			[]func(*testing.T, Model){text("name", "laptop"), func(t *testing.T, m Model) { shareFolder(t, m, "docs") }},
-			"replace device", []string{"docs", "device"}},
+			"patch device", []string{"docs", "device"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := &fakeClient{configDocument: json.RawMessage(settings), refuse: test.refuse}

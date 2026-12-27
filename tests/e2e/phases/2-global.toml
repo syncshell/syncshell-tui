@@ -65,3 +65,11 @@ name = "resume-with-default-versioning"
 steps = ["key ctrl+p", "select Resume all folders", "key enter", "wait_text All folders resumed"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha paused=false"]
+
+# The same trap when a folder is edited: only the name may change.
+[[stage]]
+name = "edit-with-default-versioning"
+steps = ["key h", "wait_text \\[Folders\\]", "key a", "select Edit folder", "key enter", "wait_text Folder Label", "select Folder Label", "key enter",
+  "key ctrl+u", "type renamed", "key enter", "key ctrl+s", "wait_text Configuration saved"]
+wire = ["PATCH /rest/config/folders/alpha"]
+changes = ["~folder alpha label=renamed"]

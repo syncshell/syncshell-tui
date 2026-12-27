@@ -393,7 +393,7 @@ func (u *randomUse) do(one step) {
 		case 5:
 			u.client.stuck = true
 		default:
-			u.newest["replace folder/docs"] = value
+			u.newest["patch folder/docs"] = value
 			u.client.editItem(syncthing.ResourceFolder, "docs", func(folder map[string]any) { folder["label"] = value })
 		}
 	case "event":
@@ -683,8 +683,9 @@ func (u *randomUse) checkWrites(writes []string, baseline json.RawMessage, form 
 			u.allowed = slices.Delete(u.allowed, yes, yes+1) // one yes, one change
 		}
 		for start, newest := range u.newest {
-			// Options are written field by field, so only that field counts.
-			undoes := strings.HasPrefix(write, start) && (start != "patch options" || strings.Contains(write, "minHomeDiskFree"))
+			// These are written field by field, so only that field counts.
+			field := map[string]string{"patch options": "minHomeDiskFree", "patch folder/docs": `"label"`}[start]
+			undoes := strings.HasPrefix(write, start) && strings.Contains(write, field)
 			if undoes && !strings.Contains(write, `"`+newest+`"`) && !strings.Contains(string(baseline), `"`+newest+`"`) && form {
 				u.fail("R10: %s overwrites the newer %s", write, newest)
 			}

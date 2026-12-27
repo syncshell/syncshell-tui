@@ -508,3 +508,25 @@ func TestPauseAllSendsOnlyWhatChanges(t *testing.T) {
 		}
 	}
 }
+
+// Syncthing reads a changed list over the old one: a device in the place of a
+// removed one took over its encryption password.
+func TestPatchedMembersNameEveryField(t *testing.T) {
+	t.Parallel()
+	bodies := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, request *http.Request) {
+		body, _ := io.ReadAll(request.Body)
+		bodies <- strings.TrimSpace(string(body))
+	}))
+	defer server.Close()
+	fields := map[string]json.RawMessage{"devices": json.RawMessage(
+		`[{"deviceID":"A","encryptionPassword":"mine","introducedBy":"B","future":1},{"deviceID":"C"}]`)}
+	if err := newTestClient(t, server.URL).PatchResource(context.Background(), ResourceFolder, "docs", fields); err != nil {
+		t.Fatal(err)
+	}
+	want := `{"devices":[{"deviceID":"A","encryptionPassword":"mine","future":1,"introducedBy":"B"},` +
+		`{"deviceID":"C","encryptionPassword":"","introducedBy":""}]}`
+	if got := <-bodies; got != want {
+		t.Errorf("sent %s, want %s", got, want)
+	}
+}

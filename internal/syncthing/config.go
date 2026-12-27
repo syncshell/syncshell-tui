@@ -79,7 +79,31 @@ func (c *Client) PatchResource(
 	if err != nil {
 		return err
 	}
+	if members := fields["devices"]; kind == ResourceFolder && members != nil {
+		fields = maps.Clone(fields)
+		if fields["devices"], err = completeMembers(members); err != nil {
+			return err
+		}
+	}
 	return c.patch(ctx, path, fields)
+}
+
+// completeMembers gives every member of a folder all of its fields. Syncthing
+// reads a changed list over the old one, so a device in the place of a removed
+// one would take over the encryption password that it does not name itself.
+func completeMembers(members json.RawMessage) (json.RawMessage, error) {
+	var list []map[string]any
+	if err := json.Unmarshal(members, &list); err != nil {
+		return nil, failure("folder sharing is invalid", err)
+	}
+	for _, member := range list {
+		for _, field := range []string{"encryptionPassword", "introducedBy"} {
+			if _, ok := member[field]; !ok {
+				member[field] = ""
+			}
+		}
+	}
+	return json.Marshal(list)
 }
 
 // Resource reads one complete folder or device configuration document.
@@ -110,20 +134,6 @@ func (c *Client) AddResource(ctx context.Context, kind ResourceKind, document js
 		return err
 	}
 	return c.rawRequest(ctx, http.MethodPost, path, document)
-}
-
-// ReplaceResource replaces one complete folder or device document.
-func (c *Client) ReplaceResource(
-	ctx context.Context,
-	kind ResourceKind,
-	id string,
-	document json.RawMessage,
-) error {
-	path, err := resourcePath(kind, id)
-	if err != nil {
-		return err
-	}
-	return c.rawRequest(ctx, http.MethodPut, path, document)
 }
 
 // DeleteResource removes one folder or remote device configuration.

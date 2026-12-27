@@ -237,9 +237,24 @@ func (m Model) writeEditorDocument(ctx context.Context, save editorSave, steps *
 	// An existing device: sharing first. A device that becomes untrusted
 	// would otherwise lose every folder whose password is not written yet.
 	return m.writeFolderShares(ctx, save.identity, save.shares, steps) &&
-		steps.do(string(editor.resourceKind), func() error {
-			return m.client.ReplaceResource(ctx, editor.resourceKind, editor.id, save.document)
-		})
+		m.writeResourceChanges(ctx, save, steps)
+}
+
+// writeResourceChanges sends only the changed fields. With the whole folder,
+// Syncthing would add versioning parameters of the folder defaults to it, and
+// one of them, cleanoutDays, deletes old versions.
+func (m Model) writeResourceChanges(ctx context.Context, save editorSave, steps *saveSteps) bool {
+	kind := save.editor.resourceKind
+	fields, err := changedFields(save.editor.baseline, save.document)
+	if err == nil && len(fields) == 0 {
+		return true
+	}
+	return steps.do(string(kind), func() error {
+		if err != nil {
+			return err
+		}
+		return m.client.PatchResource(ctx, kind, save.editor.id, fields)
+	})
 }
 
 // addResource adds what is not there yet. Syncthing's add replaces an entry of
@@ -275,11 +290,12 @@ func (m Model) writeFolderShare(ctx context.Context, deviceID string, share fold
 		return err
 	}
 	withMemberEntry(folder, deviceID, share.after)
-	updated, err := json.Marshal(folder)
+	members, err := json.Marshal(folder["devices"])
 	if err != nil {
 		return err
 	}
-	return m.client.ReplaceResource(ctx, syncthing.ResourceFolder, share.folderID, updated)
+	return m.client.PatchResource(ctx, syncthing.ResourceFolder, share.folderID,
+		map[string]json.RawMessage{"devices": members})
 }
 
 // currentSharedFolder reads a folder and refuses it when the device's entry
