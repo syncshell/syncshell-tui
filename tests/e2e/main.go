@@ -149,6 +149,11 @@ func run(phasePath string) (int, error) {
 	}
 	defer t.close()
 	face, code := loadFace(), 0
+	if !ph.Cold { // it starts in the files, the phases start in the folders
+		if err := errors.Join(t.waitText(`\[Files\]`, expectTimeout), t.key("tab"), t.waitText(`\[Folders\]`, expectTimeout)); err != nil {
+			return 2, err
+		}
+	}
 	for _, st := range ph.Stage {
 		mark := len(w.writes())
 		before, err := w.config()

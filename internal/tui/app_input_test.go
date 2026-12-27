@@ -127,6 +127,13 @@ func TestOverviewFilterAndSpatialNavigation(t *testing.T) {
 
 }
 
+func TestItStartsAtTheLeftmostView(t *testing.T) {
+	t.Parallel()
+	if m := New(context.Background(), &fakeClient{}, Options{}); m.focus != filesFocus || m.activeTab != overviewTab {
+		t.Errorf("starts in view %d of tab %d", m.focus, m.activeTab)
+	}
+}
+
 // Numbers are for the tabs, tab is for the views in the first one.
 func TestTabCyclesTheViews(t *testing.T) {
 	t.Parallel()

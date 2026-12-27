@@ -152,7 +152,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		generation:       1,
 		hydrationID:      1,
 		loading:          true,
-		focus:            foldersFocus,
+		focus:            filesFocus,
 		region:           focusMaster,
 		overviewFilter:   overviewFilter,
 		disclosures:      make(map[string]uint8),

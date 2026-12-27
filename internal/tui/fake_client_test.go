@@ -505,6 +505,7 @@ func (f *fakeClient) SetNotificationOption(ctx context.Context, id, option strin
 func clientModel(client *fakeClient) Model {
 	m := New(context.Background(), client, Options{})
 	m.loading, m.link = false, linkOnline
+	m.focus = foldersFocus // most tests are about the lists
 	return m
 }
 

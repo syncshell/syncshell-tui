@@ -64,8 +64,8 @@ func (m Model) fileLine(row fileRow, selected bool, width int) string {
 	if !row.entry.Dir || row.top {
 		size = formatBytes(row.entry.Size)
 	}
-	if row.where != "" {
-		size = ""
+	if row.where != "" || row.top && m.snapshot.FolderStatus == nil {
+		size = "" // not known yet, or no room for it
 	}
 	room := width - 3 - markWidth - 1
 	right := ""
@@ -114,30 +114,22 @@ func (m Model) fileIcon(row fileRow, icon string) string {
 }
 
 // fileDetailView shows what the desktop app shows beside its tree.
-// fileHead is the name and behind it the folder that it is in. That one must
-// stay readable, so a long path loses its beginning, and a name that leaves no
-// room for it sends it to the next line.
+// fileHead is the name and behind it the folder that it is in. It goes
+// to the next line before anything of it is cut off.
 func (m Model) fileHead(row fileRow, width int) []string {
 	folder, _ := m.folderByID(row.key.folder)
-	where := folder.Path
-	if row.key.path != "" {
-		where = path.Join(folderName(folder), path.Dir(row.key.path))
+	where := folderName(folder)
+	if above := path.Dir(row.key.path); row.key.path == "" {
+		where = path.Base(path.Dir(strings.ReplaceAll(folder.Path, `\`, "/"))) // Windows
+	} else if above != "." {
+		where = path.Base(above)
 	}
-	name, mark := truncate(sanitize(row.entry.Name), width-2), m.icon("folder")+" "
-	where = sanitize(where)
-	title := " " + m.styles.strong(m.styles.warning).Render(name)
-	place := func(room int) string {
-		room -= ansi.StringWidth(mark)
-		if over := ansi.StringWidth(where) - room; over > 0 {
-			where = "…" + ansi.TruncateLeft(where, over+1, "")
-		}
-		return m.styles.muted.Render(ansi.Strip(mark) + where)
+	place := ansi.Strip(m.icon("folder")) + " " + sanitize(where)
+	title := " " + m.styles.strong(m.styles.warning).Render(truncate(sanitize(row.entry.Name), width-2))
+	if ansi.StringWidth(title+"  "+place) < width {
+		return []string{title + "  " + m.styles.muted.Render(place)}
 	}
-	room := width - ansi.StringWidth(title) - 3
-	if room < min(20, ansi.StringWidth(mark+where)) {
-		return []string{title, " " + place(width-2)}
-	}
-	return []string{title + "  " + place(room)}
+	return []string{title, " " + m.styles.muted.Render(truncate(place, width-2))}
 }
 
 func (m Model) fileDetailView(width int) string {
@@ -180,8 +172,11 @@ func (m Model) fileDetailView(width int) string {
 	}
 	if entry.Dir {
 		if row.top {
-			lines = append(lines, "", m.fieldRow(m.icon("dot"), "Local State",
-				stateCounts(row.files, entry.Size), width))
+			counts := loadingStatus.label
+			if m.snapshot.FolderStatus != nil {
+				counts = stateCounts(row.files, entry.Size)
+			}
+			lines = append(lines, "", m.fieldRow(m.icon("dot"), "Local State", counts, width))
 		}
 		return strings.Join(lines, "\n")
 	}

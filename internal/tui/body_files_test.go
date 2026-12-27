@@ -307,11 +307,11 @@ func TestDotOfAFolderSaysWhetherItIsInSync(t *testing.T) {
 	}
 }
 
-// The folder that a file is in stands behind its name, also when the path is
-// long, and the actions below can be clicked wherever they end up.
+// The folder that a file is in stands behind its name, without the way there.
 func TestDetailsSayWhereAFileIs(t *testing.T) {
 	t.Parallel()
 	m, _ := filesModel()
+	m.snapshot.Config.Folders[0].Path = "/home/docs"
 	folder := m.snapshot.Config.Folders[0]
 	for _, test := range []struct {
 		path  string
@@ -319,9 +319,10 @@ func TestDetailsSayWhereAFileIs(t *testing.T) {
 		want  []string
 	}{
 		{"plan.txt", 60, []string{" plan.txt  ■ docs"}},
-		{"work/taxes/plan.txt", 60, []string{" plan.txt  ■ docs/work/taxes"}},
-		{"work/of/many/years/taxes/plan.txt", 34, []string{" plan.txt  ■ …of/many/years/taxes"}},
-		{"work/taxes/a-very-long-name-of-a-file.txt", 40, []string{" a-very-long-name-of-a-file.txt", " ■ docs/work/taxes"}},
+		{"work/taxes/plan.txt", 60, []string{" plan.txt  ■ taxes"}},
+		{"work/a-folder-with-a-long-name/plan.txt", 34, []string{" plan.txt", " ■ a-folder-with-a-long-name"}},
+		{"", 60, []string{" .  ■ home"}},
+		{"work/taxes/a-very-long-name-of-a-file.txt", 40, []string{" a-very-long-name-of-a-file.txt", " ■ taxes"}},
 	} {
 		row := fileRow{key: fileKey{folder: folder.ID, path: test.path}, entry: filetree.Entry{Name: path.Base(test.path)}}
 		var got []string
