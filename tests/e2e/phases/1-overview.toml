@@ -13,7 +13,7 @@ steps = [
   "shot overview",
   "world files a 40000 4",
   "key s",
-  "wait_text Folder scan requested",
+  "wait_text Folder rescan requested",
   "wait_text SCANNING 15",
   "shot scanning",
   "wait_text UP TO DATE 120",
@@ -28,13 +28,13 @@ ui = [{ text = "40\\.0k files" }]
 
 [[stage]]
 name = "pause-folder"
-steps = ["key p", "wait_text PAUSED", "shot folder-paused"]
+steps = ["key p", "wait_text alpha paused; press p again to resume", "wait_text ALL FOLDERS PAUSED", "shot folder-paused"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha paused=true"]
 
 [[stage]]
 name = "resume-folder"
-steps = ["key p", "wait_text Folder resumed", "wait_text UP TO DATE 120", "shot folder-resumed"]
+steps = ["key p", "wait_text alpha resumed", "wait_text UP TO DATE 120", "shot folder-resumed"]
 wire = ["PATCH /rest/config/folders/alpha"]
 changes = ["~folder alpha paused=false"]
 

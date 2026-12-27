@@ -3,14 +3,14 @@ f085fa92b928 writes startWrite
 7c960242dac4 writes startBulk
 5f3b59f2cb40 writes updateOperation
 7ba63b535655 writes updateBulk
-db8f643a89c9 writes pauseSelected
+e8f9aff95395 writes pauseSelected
 5eaa7a9c3a91 writes openContextMenu
 ab0a30465c19 writes openNoticeMenu
 8617f2981806 writes updateNoticeKey
 527e89f97741 writes updateMenu
 0db8999462f7 writes updateMainKey
 d281b142d736 writes updateKey
-8cd25dbb759a writes askConfirmation
+6cc498d8200a writes askConfirmation
 db6e69d09394 writes updateConfirm
 b666b85c3873 writes restoreConflictAction
 bddba9fa39ab writes updateConflictRestored

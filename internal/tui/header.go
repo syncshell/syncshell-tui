@@ -101,8 +101,44 @@ func (m Model) headerView(width int) string {
 	case m.linkErr != nil:
 		state = m.styles.danger.Render(marker + " OFFLINE")
 	}
+	if badge := m.pausedBadge(); badge != "" {
+		state = badge + "  " + state
+	}
 	if !m.updatedAt.IsZero() {
-		state += m.styles.info.Render("  updated " + relativeTime(m.updatedAt))
+		updated := m.styles.info.Render("  updated " + relativeTime(m.updatedAt))
+		if ansi.StringWidth(left+state+updated)+3 <= width {
+			state += updated
+		}
 	}
 	return edgeCell(" "+left, state+" ", width)
+}
+
+// pausedBadge shows on every tab that something is paused, and stands out when
+// nothing syncs at all: a pause outlives the TUI, and p is easily hit.
+func (m Model) pausedBadge() string {
+	folders, devices := m.paused()
+	remotes := 0
+	for _, device := range m.snapshot.Config.Devices {
+		if device.DeviceID != m.snapshot.System.MyID {
+			remotes++
+		}
+	}
+	icon := m.icons.glyph("pause") + " "
+	switch {
+	case folders > 0 && folders == len(m.snapshot.Config.Folders):
+		return m.styles.alert.Render(" " + icon + "ALL FOLDERS PAUSED ")
+	case devices > 0 && devices == remotes:
+		return m.styles.alert.Render(" " + icon + "ALL DEVICES PAUSED ")
+	}
+	var parts []string
+	if folders > 0 {
+		parts = append(parts, countNoun(folders, "folder"))
+	}
+	if devices > 0 {
+		parts = append(parts, countNoun(devices, "device"))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return m.styles.warning.Render(icon + strings.ToUpper(strings.Join(parts, ", ")) + " PAUSED")
 }

@@ -272,6 +272,9 @@ func (m Model) roleStyle(role statusRole) lipgloss.Style {
 
 func (m Model) deviceStatus(device syncthing.Device) resourceStatus {
 	if device.DeviceID == m.snapshot.System.MyID {
+		if folders, _ := m.paused(); folders > 0 && folders == len(m.snapshot.Config.Folders) {
+			return resourceStatus{"Paused", roleWarning}
+		}
 		return resourceStatus{"Local", roleSuccess}
 	}
 	if device.Paused {

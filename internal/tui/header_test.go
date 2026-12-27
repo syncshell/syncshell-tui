@@ -14,6 +14,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestHeaderReportsLinkState(t *testing.T) {
@@ -121,6 +123,46 @@ func TestTabsShowTheirKeys(t *testing.T) {
 					t.Errorf("%d columns: a click on %s chooses tab %d, %t", test.width, name, tab, ok)
 				}
 			}
+		}
+	}
+}
+
+// A pause stays until somebody ends it, so every tab shows it. p is easily hit.
+func TestHeaderShowsWhatIsPaused(t *testing.T) {
+	t.Parallel()
+	folder := func(paused bool) syncthing.Folder { return syncthing.Folder{Paused: paused} }
+	device := func(id string, paused bool) syncthing.Device {
+		return syncthing.Device{DeviceID: id, Paused: paused}
+	}
+	for name, test := range map[string]struct {
+		folders []syncthing.Folder
+		devices []syncthing.Device
+		want    string
+		loud    bool
+	}{
+		"nothing":       {[]syncthing.Folder{folder(false)}, nil, "", false},
+		"no folders":    {nil, nil, "", false},
+		"one of two":    {[]syncthing.Folder{folder(true), folder(false)}, nil, "1 FOLDER PAUSED", false},
+		"all folders":   {[]syncthing.Folder{folder(true), folder(true)}, nil, "ALL FOLDERS PAUSED", true},
+		"this device":   {[]syncthing.Folder{folder(false)}, []syncthing.Device{device("LOCAL", true)}, "", false},
+		"every device":  {[]syncthing.Folder{folder(false)}, []syncthing.Device{device("A", true)}, "ALL DEVICES PAUSED", true},
+		"some of both":  {[]syncthing.Folder{folder(true), folder(false)}, []syncthing.Device{device("A", true), device("B", false)}, "1 FOLDER, 1 DEVICE PAUSED", false},
+		"folders first": {[]syncthing.Folder{folder(true)}, []syncthing.Device{device("A", true)}, "ALL FOLDERS PAUSED", true},
+	} {
+		m := coloredModel()
+		m.link, m.updatedAt = linkOnline, time.Now()
+		m.snapshot.System.MyID = "LOCAL"
+		m.snapshot.Config.Folders, m.snapshot.Config.Devices = test.folders, test.devices
+		for _, width := range []int{60, 80, 120} {
+			header := m.headerView(width)
+			plain := ansi.Strip(header)
+			if strings.Contains(plain, "PAUSED") != (test.want != "") || !strings.Contains(plain, test.want) ||
+				!strings.Contains(plain, "CONNECTED") || !strings.Contains(plain, "HOME") || ansi.StringWidth(header) > width {
+				t.Errorf("%s at %d columns: %q", name, width, plain)
+			}
+		}
+		if got := strings.Contains(m.pausedBadge(), m.styles.alert.Render(" "+m.icons.glyph("pause")+" "+test.want+" ")); test.want != "" && got != test.loud {
+			t.Errorf("%s: stands out %v, want %v", name, got, test.loud)
 		}
 	}
 }

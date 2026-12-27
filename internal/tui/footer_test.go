@@ -144,11 +144,11 @@ func TestRunningChangeDoesNotHideNews(t *testing.T) {
 			t.Errorf("after %T the failed save is not shown:\n%s", result, screen(m))
 		}
 	}
-	if !strings.Contains(screen(m), "Folder paused") {
+	if !strings.Contains(screen(m), "docs paused") {
 		t.Errorf("the pause ended without a word:\n%s", screen(m))
 	}
 	m.err, m.linkErr = nil, errors.New("connection refused")
-	if !strings.Contains(screen(m), "Folder paused") {
+	if !strings.Contains(screen(m), "docs paused") {
 		t.Errorf("the lost connection hides what became of the pause:\n%s", screen(m))
 	}
 }

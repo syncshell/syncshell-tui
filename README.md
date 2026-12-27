@@ -153,7 +153,7 @@ and press `Enter` to acknowledge it or apply its specific action. Other cards
 remain pending. Its parenthesized count uses the terminal's native success,
 warning, or danger color for the highest displayed severity.
 
-Press `Ctrl-P` for settings/defaults, bulk pause/resume and scans, ignored
+Press `Ctrl-P` for settings/defaults, bulk pause/resume and rescans, ignored
 offers, recent changes, listener/discovery diagnostics, logs, restart, and
 shutdown. Syncthing updates stay with your package manager or the Syncthing web
 GUI.
@@ -187,8 +187,9 @@ terminal; tmux forwards only sequences wrapped for its passthrough.
 - `Enter`: open details, toggle a checkbox/share, or edit the selected field
 - `Esc`: return one level
 - `/`: filter the current list
-- `p`: pause or resume the selected folder or remote device
-- `s`: scan the selected folder
+- `p`: pause or resume the selected folder or remote device; on this device all
+  folders. The header shows on every tab what is paused
+- `s`: rescan the selected folder
 - `r`: refresh
 - `a`: actions for the selected folder, device, conflict, or notice
 - `Ctrl-P`: global commands

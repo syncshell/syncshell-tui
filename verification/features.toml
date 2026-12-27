@@ -27,7 +27,7 @@ name = "pause and resume one folder or device"
 class = "A"
 rules = "R1 R2"
 [feature.ways]
-"key updateMainKey p" = "1/pause-folder 1/pause-device"
+"key updateMainKey p" = "1/pause-folder 1/pause-device 2/pause-this-device"
 [feature.writes]
 SetFolderPaused = "1/pause-folder"
 SetDevicePaused = "1/pause-device"

@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -143,13 +144,39 @@ func TestBulkChangeNamesWhatFailed(t *testing.T) {
 	}
 }
 
-func TestPauseOfThisDeviceSaysWhy(t *testing.T) {
+// Syncthing cannot pause itself, so p there stands for all folders.
+func TestPauseOfThisDevicePausesAllFolders(t *testing.T) {
 	t.Parallel()
-	m := slotModel()
-	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL", Name: "here"}}
-	m.focus, m.deviceID = devicesFocus, "LOCAL"
-	m = sendAll(m, keyPress('p'))
-	if m.operation != "" || !strings.Contains(screen(m), "cannot be paused") {
-		t.Fatalf("operation %q, screen:\n%s", m.operation, screen(m))
+	for name, test := range map[string]struct {
+		paused []bool
+		want   string
+	}{
+		"running":     {[]bool{false, false}, "pausing all folders"},
+		"one running": {[]bool{true, false}, "pausing all folders"},
+		"all paused":  {[]bool{true, true}, "resuming all folders"},
+		"no folders":  {nil, ""},
+	} {
+		m := slotModel()
+		m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL", Name: "here"}}
+		m.focus, m.deviceID = devicesFocus, "LOCAL"
+		m.snapshot.Config.Folders = nil
+		for index, paused := range test.paused {
+			m.snapshot.Config.Folders = append(m.snapshot.Config.Folders,
+				syncthing.Folder{ID: fmt.Sprint(index), Paused: paused})
+		}
+		if m = sendAll(m, keyPress('p')); m.operation != test.want {
+			t.Errorf("%s: operation %q, want %q", name, m.operation, test.want)
+		}
+		if test.paused == nil && !strings.Contains(screen(m), "no folders to pause") {
+			t.Errorf("%s: nothing said:\n%s", name, screen(m))
+		}
+	}
+}
+
+func TestPauseSaysHowToUndoIt(t *testing.T) {
+	t.Parallel()
+	m, pause := slotModel().pauseSelected()
+	if m = sendAll(m, pause()); !strings.Contains(screen(m), "docs paused; press p again to resume") {
+		t.Errorf("after the pause:\n%s", screen(m))
 	}
 }

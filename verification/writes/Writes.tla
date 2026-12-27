@@ -98,8 +98,10 @@ Leave ==
 
 Free == op = "" \/ Mistake = "SecondWrite"
 
+\* p. On this device it stands for all folders.
 StartPause ==
-    /\ task = "None" /\ Free /\ CanStart /\ op' = "Pause" /\ Send("Pause")
+    /\ task = "None" /\ Free /\ CanStart
+    /\ \E n \in {"Pause", "Bulk"} : op' = n /\ Send(n)
     /\ UNCHANGED <<task, asks, wait, gen, save, history>>
 
 StartFromMenu ==

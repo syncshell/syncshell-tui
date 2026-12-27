@@ -144,7 +144,7 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		if !ok {
 			return m, nil
 		}
-		return m.startWrite(operationMsg{name: "folder pause", success: "Folder " + pausedWord(!folder.Paused)},
+		return m.startWrite(operationMsg{name: "folder pause", success: pauseNote(folderName(folder), !folder.Paused)},
 			func(ctx context.Context) error {
 				return m.client.SetFolderPaused(ctx, folder.ID, !folder.Paused)
 			})
@@ -154,20 +154,42 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if device.DeviceID == m.snapshot.System.MyID {
-		m.feedback = footerNote{text: "This device cannot be paused; ctrl+p can pause all folders", role: roleWarning}
-		return m, nil
+		// Syncthing cannot pause itself. As in Syncshell Web, this stands for
+		// all folders.
+		if len(m.snapshot.Config.Folders) == 0 {
+			m.feedback = footerNote{text: "There are no folders to pause", role: roleWarning}
+			return m, nil
+		}
+		folders, _ := m.paused()
+		return m.pauseAllFolders(folders < len(m.snapshot.Config.Folders))
 	}
-	return m.startWrite(operationMsg{name: "device pause", success: "Device " + pausedWord(!device.Paused)},
+	return m.startWrite(operationMsg{name: "device pause", success: pauseNote(deviceName(device, false), !device.Paused)},
 		func(ctx context.Context) error {
 			return m.client.SetDevicePaused(ctx, device.DeviceID, !device.Paused)
 		})
 }
 
-func pausedWord(paused bool) string {
+// pauseNote also says how to undo a pause, as p is easily hit by accident.
+func pauseNote(name string, paused bool) string {
 	if paused {
-		return "paused"
+		return name + " paused; press p again to resume"
 	}
-	return "resumed"
+	return name + " resumed"
+}
+
+// paused counts the paused folders and remote devices.
+func (m Model) paused() (folders, devices int) {
+	for _, folder := range m.snapshot.Config.Folders {
+		if folder.Paused {
+			folders++
+		}
+	}
+	for _, device := range m.snapshot.Config.Devices {
+		if device.Paused && device.DeviceID != m.snapshot.System.MyID {
+			devices++
+		}
+	}
+	return folders, devices
 }
 
 func (m Model) pauseAllFolders(paused bool) (Model, tea.Cmd) {
@@ -198,7 +220,7 @@ func (m Model) startBulkPause(
 		noun = "remote devices"
 	}
 	if paused {
-		verb, done = "pausing", "paused"
+		verb, done = "pausing", "paused; ctrl+p can resume them"
 	}
 	return m.startBulk(verb+" all "+noun, "All "+noun+" "+done, func(ctx context.Context) syncthing.BulkFailures {
 		return m.client.SetResourcesPaused(ctx, kind, ids, paused)
@@ -214,15 +236,15 @@ func (m Model) scanSelected() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if folder.Paused && m.operation == "" {
-		m.feedback = footerNote{text: sanitize(folderName(folder)) + " is paused; resume it with p to scan", role: roleWarning}
+		m.feedback = footerNote{text: sanitize(folderName(folder)) + " is paused; resume it with p to rescan", role: roleWarning}
 		return m, nil
 	}
-	return m.startScan("Folder scan requested", folder.ID)
+	return m.startScan("Folder rescan requested", folder.ID)
 }
 
 // startScan scans one folder, or all with an empty folderID.
 func (m Model) startScan(success, folderID string) (Model, tea.Cmd) {
-	return m.startWrite(operationMsg{name: "folder scan", success: success}, func(ctx context.Context) error {
+	return m.startWrite(operationMsg{name: "folder rescan", success: success}, func(ctx context.Context) error {
 		return requestScan(ctx, m.client, folderID, "")
 	})
 }

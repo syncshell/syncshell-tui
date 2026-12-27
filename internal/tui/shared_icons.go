@@ -48,6 +48,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"lan":               {"⌁", "󰛳", "N"},
 	"monitor":           {"▣", "󰍹", "M"},
 	"network":           {"⌁", "󰛳", "N"},
+	"pause":             {"‖", "󰏤", "="},
 	"refresh":           {"↻", "󰑐", "r"},
 	"relay":             {"◇", "󰒍", "P"},
 	"remote":            {"◆", "󰍹", "R"},
