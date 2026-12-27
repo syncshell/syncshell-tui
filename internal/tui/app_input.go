@@ -25,13 +25,8 @@ func (m Model) updateKey(key tea.KeyPressMsg) (Model, tea.Cmd) {
 			m.feedback = savingFeedback
 			return m, nil
 		}
-		if m.versions() != nil && m.versions().restoring {
-			// The restore goes on in Syncthing; the user would never learn
-			// which files were replaced.
-			m.feedback = restoringFeedback
-			return m, nil
-		}
-		if m.operation == conflictRestore {
+		if m.versions() != nil && m.versions().restoring || m.operation == conflictRestore {
+			// The user would never learn which files were replaced.
 			m.feedback = restoringFeedback
 			return m, nil
 		}

@@ -9,7 +9,7 @@ ab0a30465c19 writes openNoticeMenu
 8617f2981806 writes updateNoticeKey
 527e89f97741 writes updateMenu
 0db8999462f7 writes updateMainKey
-38554fa85ddf writes updateKey
+d281b142d736 writes updateKey
 8cd25dbb759a writes askConfirmation
 db6e69d09394 writes updateConfirm
 b666b85c3873 writes restoreConflictAction
