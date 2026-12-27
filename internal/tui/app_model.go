@@ -341,8 +341,6 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 			m.host = msg.capabilities
 		}
 		return m, nil
-	case localActionMsg:
-		return m.updateLocalAction(msg)
 	case bulkMsg:
 		return m.updateBulk(msg)
 	case ignoredMsg:

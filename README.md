@@ -49,9 +49,9 @@ need it.
     </td>
     <td width="50%" valign="top">
       <h4>Conflict review (beta)</h4>
-      <a href="assets/conflicts.png">
-        <img src="assets/conflicts.png" width="100%"
-          alt="A conflict copy beside the current file, with restore available">
+      <a href="assets/compare.png">
+        <img src="assets/compare.png" width="100%"
+          alt="The current file and its conflict copy side by side">
       </a>
     </td>
   </tr>
@@ -78,7 +78,8 @@ to start it.
 - press `p` to pause or resume it; the header shows on every tab what is paused
 - press `Ctrl-P` for the rest: add folders and devices, settings, pause or
   rescan all, logs, restart
-- press `2` for notifications and `3` for sync conflicts
+- press `2` for notifications and `3` for sync conflicts, where you open both
+  versions or compare them side by side
 
 ## Install
 
@@ -202,6 +203,55 @@ syncshell-tui -endpoint https://host.example:8384 \
   -api-key-file ~/.config/syncthing-api-key
 ```
 
+## Compared with other TUIs
+
+As of 27 December 2026, checked in the code of each program:
+[syncthingtui](https://github.com/Evidlo/syncthingtui) 1.0.3,
+[stui](https://github.com/corcoran/stui) 0.16.3 and
+[synctui](https://github.com/hertelukas/synctui) at `579b43d`. Something is
+wrong or has changed? Please open an issue.
+
+|                                 | Syncshell  | syncthingtui | stui    | synctui    |
+| ------------------------------- | ---------- | ------------ | ------- | ---------- |
+| Language                        | Go         | Go           | Rust    | Rust       |
+| Framework                       | Bubble Tea | Bubble Tea   | Ratatui | Ratatui    |
+| License                         | MIT        | GPL-3.0      | MIT     | Apache/MIT |
+| **Every day**                   |            |              |         |            |
+| Folders and devices, live       | ✅         | ✅           | 🟡 1    | 🟡 2       |
+| Pause, resume and rescan        | ✅         | ✅           | 🟡 1    | ❌         |
+| Out of sync files               | ✅         | ❌           | ✅      | ❌         |
+| Failed files with the reason    | ✅         | ❌           | ❌      | ❌         |
+| Mouse                           | ✅         | ❌           | ❌      | ❌         |
+| **Files**                       |            |              |         |            |
+| Browse and search all files     | ✅         | ❌           | ✅      | ❌         |
+| Preview files and images        | ❌         | ❌           | ✅      | ❌         |
+| Choose the sort order           | ❌         | ❌           | ✅      | ❌         |
+| Restore old versions            | ✅         | ❌           | ✅      | ❌         |
+| Compare old versions            | ❌         | ❌           | ✅      | ❌         |
+| Find and compare sync conflicts | ✅         | ❌           | ❌      | ❌         |
+| **Set up**                      |            |              |         |            |
+| Finds Syncthing by itself       | ✅         | ✅           | ❌      | ❌         |
+| Add folders and devices         | ✅         | ✅           | ❌      | 🟡 3       |
+| All settings of both            | ✅         | 🟡           | 🟡      | 🟡         |
+| Syncthing's own settings        | ✅         | ✅           | ❌      | ❌         |
+| Encrypted folders               | ✅         | ❌           | ❌      | ❌         |
+| Device ID as a QR code          | ❌         | ✅           | ❌      | ✅         |
+| **Measured**                    |            |              |         |            |
+| Start, 3 folders                | 83 ms      | 59 ms        | 74 ms   | **37 ms**  |
+| Start, 100 folders              | 116 ms     | 336 ms       | 152 ms  | **60 ms**  |
+| Memory                          | 14.1 MB    | 10.2 MB      | 10.5 MB | **4.1 MB** |
+| CPU while nothing happens       | 0.3 %      | 2.4 %        | 1.9 %   | **0.0 %**  |
+| Requests per minute             | 143        | 589          | 17      | **0**      |
+| Program size                    | 13.1 MB    | **9.1 MB**   | 26.6 MB | 10.2 MB    |
+
+- 1: folders only, no devices.
+- 2: every folder starts as "Up to Date" until something changes.
+- 3: folders, and devices that ask to connect.
+- **Measured** on a virtual server with 3 cores that was also syncing. Start is
+  the median time until the first folder shows, memory and requests are while
+  nothing happens with 20 folders. Below 100 ms the differences are hard to
+  notice.
+
 ## Safe with your data
 
 - Removing, overriding, reverting and restoring versions ask first, and name
@@ -220,6 +270,7 @@ they are tested, also with real Syncthings.
 | ------- | ---------- | -------------------------------------------------- |
 | 0.1.3   | next       | tab for the views, a footer in two rows            |
 |         |            | panes that can be resized, unfolded details        |
+|         |            | open and compare both versions of a conflict       |
 | 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
 |         |            | say in the corner how syncing stands               |
 |         |            | use Nerd Font icons where they are available       |

@@ -24,12 +24,6 @@ type hostVerifiedMsg struct {
 	capabilities localfiles.Capabilities
 }
 
-type localActionMsg struct {
-	generation int64
-	action     string
-	err        error
-}
-
 // Local actions touch the daemon host's filesystem, which the daemon client's
 // request deadline does not cover.
 const (
@@ -214,31 +208,6 @@ func (m Model) confirmConflictRestore(path string) (Model, tea.Cmd) {
 		kind:   actionRestoreConflict,
 		target: group.ID,
 		path:   file.Path,
-	}
-	return m, nil
-}
-
-func (m Model) startLocalAction(
-	success string,
-	action func(context.Context) error,
-) (Model, tea.Cmd) {
-	name := "local file action"
-	m.operation = name
-	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, localActionTimeout)
-		defer cancel()
-		return localActionMsg{m.generation, success, action(ctx)}
-	}
-}
-
-func (m Model) updateLocalAction(msg localActionMsg) (Model, tea.Cmd) {
-	if msg.generation != m.generation || m.operation != "local file action" {
-		return m, nil
-	}
-	m.operation = ""
-	m.err = msg.err
-	if msg.err == nil {
-		m.feedback = footerNote{text: msg.action, role: roleSuccess}
 	}
 	return m, nil
 }
