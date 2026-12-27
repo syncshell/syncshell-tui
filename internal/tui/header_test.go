@@ -13,6 +13,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestHeaderReportsLinkState(t *testing.T) {
@@ -90,6 +91,36 @@ func TestActiveTabStaysVisibleWithoutColors(t *testing.T) {
 		}
 		if !strings.Contains(active, "OVERVIEW") {
 			t.Errorf("%v: label lost: %q", test.profile, active)
+		}
+	}
+}
+
+// The numbers are the keys. Where there is no room they go first, before the
+// count of notifications gets cut off.
+func TestTabsShowTheirKeys(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		width int
+		want  string
+	}{
+		{120, " [1] OVERVIEW │ [2] RESOLVE SYNC CONFLICTS 0 (beta) │ [3] NOTIFICATIONS (1)"},
+		{80, " [1] OVERVIEW │ [2] RESOLVE SYNC CONFLICTS 0 (beta) │ [3] NOTIFICATIONS (1)"},
+		{70, " OVERVIEW │ RESOLVE SYNC CONFLICTS 0 (beta) │ NOTIFICATIONS (1)"},
+	} {
+		m := slotModel()
+		m.conflicts.loaded = true
+		m.width = test.width
+		if got := strings.Split(screen(m), "\n")[2]; strings.TrimRight(got, " ") != test.want {
+			t.Errorf("%d columns: %q, want %q", test.width, got, test.want)
+		}
+		for x := range m.width { // a click hits the tab whose name is there
+			tab, ok := m.tabAt(x)
+			for index, name := range []string{"OVERVIEW", "RESOLVE", "NOTIFICATIONS"} {
+				at := ansi.StringWidth(test.want[:strings.Index(test.want, name)])
+				if x == at && (!ok || tab != index) {
+					t.Errorf("%d columns: a click on %s chooses tab %d, %t", test.width, name, tab, ok)
+				}
+			}
 		}
 	}
 }

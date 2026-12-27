@@ -66,7 +66,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	}
 
 	updated, _ = model.updateMouseClick(tea.MouseClickMsg{
-		X: 14, Y: 2, Button: tea.MouseLeft,
+		X: 18, Y: 2, Button: tea.MouseLeft,
 	})
 	model = updated
 	if model.activeTab != conflictsTab || model.region != focusMaster {

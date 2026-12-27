@@ -6,20 +6,21 @@ package tui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func (m Model) tabsView(width int) string {
 	labels := m.mainTabLabels()
 	for index, label := range labels {
-		if index == notificationsTab {
-			if notices := m.notices(); len(notices) > 0 {
-				base := m.tabLabel(" NOTIFICATIONS ", index == m.activeTab)
-				labels[index] = base + m.noticeCountBadge(notices) + " "
-				continue
-			}
+		badge := ""
+		if notices := m.notices(); index == notificationsTab && len(notices) > 0 {
+			label = strings.TrimSuffix(label, noticeCount(notices))
+			badge = m.noticeCountBadge(notices) + " "
+		} else {
+			label += " "
 		}
-		label = " " + label + " "
-		labels[index] = m.tabLabel(label, index == m.activeTab)
+		labels[index] = m.tabLabel(" "+label, index == m.activeTab) + badge
 	}
 	return fitCell(strings.Join(labels, m.styles.separator.Render("│")), width)
 }
@@ -31,6 +32,8 @@ func (m Model) tabLabel(label string, active bool) string {
 	return m.styles.strong(m.styles.muted).Render(label)
 }
 
+// mainTabLabels are the tabs with the keys that open them, or without where the
+// window is too narrow for both.
 func (m Model) mainTabLabels() []string {
 	labels := []string{"OVERVIEW", "RESOLVE SYNC CONFLICTS", "NOTIFICATIONS"}
 	if m.conflicts.loaded {
@@ -38,15 +41,26 @@ func (m Model) mainTabLabels() []string {
 	} else if m.conflicts.loading {
 		labels[1] += " " + m.loadingSpinner.View()
 	}
-	labels[1] += " beta"
+	labels[1] += " (beta)"
 	if notices := m.notices(); len(notices) > 0 {
-		labels[2] += fmt.Sprintf(" (%d)", len(notices))
+		labels[2] += " " + noticeCount(notices)
 	}
-	return labels
+	numbered := make([]string, len(labels))
+	width := 0
+	for index, label := range labels {
+		numbered[index] = fmt.Sprintf("[%d] %s", index+1, label)
+		width += ansi.StringWidth(" " + numbered[index] + " │")
+	}
+	if width-1 > m.width {
+		return labels
+	}
+	return numbered
 }
 
+func noticeCount(notices []notice) string { return fmt.Sprintf("(%d)", len(notices)) }
+
 func (m Model) noticeCountBadge(notices []notice) string {
-	value := fmt.Sprintf("(%d)", len(notices))
+	value := noticeCount(notices)
 	warning := false
 	for _, item := range notices {
 		switch item.severity {
