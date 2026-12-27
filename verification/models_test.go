@@ -64,7 +64,10 @@ func check(t *testing.T, jar string, model model, mistake string) string {
 			t.Fatal(err)
 		}
 	}
-	command := exec.CommandContext(t.Context(), "java", "-XX:+UseParallelGC", "-Xmx600m", "-cp", jar, "tlc2.TLC", model.module)
+	// TLC unpacks its library under a fixed name, so every run needs its own
+	// temporary directory.
+	command := exec.CommandContext(t.Context(), "java", "-Djava.io.tmpdir="+directory, "-XX:+UseParallelGC", "-Xmx600m",
+		"-cp", jar, "tlc2.TLC", model.module)
 	command.Dir = directory
 	output, _ := command.CombinedOutput() // a broken rule is an error, too
 	if found := regexp.MustCompile(`Invariant (\w+) is violated`).FindSubmatch(output); found != nil {
