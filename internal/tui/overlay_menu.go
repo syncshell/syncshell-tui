@@ -103,6 +103,7 @@ func (m Model) openGlobalMenu() Model {
 		})
 	}
 	entries = append(entries,
+		actionEntry{label: "Icons: " + iconLabels[m.icons.profile], kind: actionIcons},
 		actionEntry{label: "Advanced configuration", kind: actionAdvancedSettings},
 		actionEntry{label: "LDAP settings", kind: actionSettingsLDAP},
 		actionEntry{label: "Default folder", kind: actionDefaultFolder},
@@ -170,6 +171,8 @@ func (m Model) selectionIs(subject string) bool {
 
 func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	switch entry.kind {
+	case actionIcons:
+		return m.nextIcons(), nil
 	case actionTUITheme:
 		return m.openThemeMenu(), nil
 	case actionSelectTheme:

@@ -12,6 +12,7 @@ const (
 
 	// Editors and pickers.
 	actionTUITheme
+	actionIcons
 	actionSelectTheme
 	actionSettings
 	actionAdvancedSettings

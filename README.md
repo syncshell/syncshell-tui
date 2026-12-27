@@ -158,13 +158,17 @@ Press `?` for this list. The mouse works, too.
 | `-expected-device-id ID`           | refuse to connect to any other device           |
 | `-tls-certificate FILE`            | trust exactly this certificate                  |
 | `-theme NAME`                      | `auto`, `dark`, `light`, or a theme like `nord` |
-| `-icons NAME`                      | `unicode`, `nerd` or `ascii`                    |
+| `-icons NAME`                      | `auto`, `nerd`, `unicode` or `ascii`            |
 | `-color MODE`                      | `auto`, `always` or `never`                     |
 | `-intro=false`                     | start without the logo                          |
 
 By default the TUI uses the colors of your terminal and follows them when they
 change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it
 runs. Your own themes go to `~/.config/syncshell/themes/<name>/colors.toml`.
+
+The icons come from [Nerd Fonts](https://www.nerdfonts.com) where your terminal or
+an installed font has them, otherwise they are plain Unicode. If you see boxes,
+press `Ctrl-P` and choose **Icons**.
 
 For a remote Syncthing, keep the API key in a file that only you can read:
 
@@ -190,7 +194,8 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
-| 0.1.2   | 2026-12-27 | fix Nerd Font icons and the version of go install  |
+| 0.1.2   | 2026-12-27 | use Nerd Font icons where they are available       |
+|         |            | tell the version after go install                  |
 | 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise    |
 |         |            | use the words of Syncthing's Web UI                |
 |         |            | show on every tab what is paused                   |

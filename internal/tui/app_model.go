@@ -97,6 +97,7 @@ type Model struct {
 	ticking        bool // a tick of the spinner is on its way
 	styles         styleSet
 	icons          iconSet
+	iconsAuto      bool // the terminal may still say that it has Nerd Font icons
 	themes         *ThemeCatalog
 	preferredColor colorprofile.Profile
 	colorLocked    bool
@@ -129,6 +130,7 @@ type Model struct {
 // Options controls terminal presentation choices.
 type Options struct {
 	Icons                 IconProfile
+	IconsAuto             bool // Icons was detected, not asked for
 	Themes                *ThemeCatalog
 	PreferredColorProfile colorprofile.Profile
 	ColorLocked           bool
@@ -156,6 +158,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		loadingSpinner:   spinner.New(spinner.WithSpinner(spinner.Dot)),
 		ticking:          true, // from Init
 		icons:            newIconSet(options.Icons),
+		iconsAuto:        options.IconsAuto && options.Icons != IconNerd,
 		themes:           options.Themes,
 		preferredColor:   options.PreferredColorProfile,
 		colorLocked:      options.ColorLocked,
@@ -172,14 +175,18 @@ func New(parent context.Context, selected Client, options Options) Model {
 
 // Init begins hydration without blocking terminal input.
 func (m Model) Init() tea.Cmd {
+	terminal := requestTerminalColors()
+	if m.iconsAuto {
+		terminal = tea.Batch(terminal, tea.RequestTerminalVersion)
+	}
 	if m.first != nil {
-		return requestTerminalColors() // never start Syncthing by itself
+		return terminal // never start Syncthing by itself
 	}
 	return tea.Batch(
 		func() tea.Msg { return introMsg{} },
 		firstHydrationCmd(m.ctx, m.client, m.generation, m.hydrationID),
 		m.loadingSpinner.Tick,
-		requestTerminalColors(),
+		terminal,
 	)
 }
 
@@ -220,6 +227,13 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		m.intro = nil
 	case introMsg:
 		return m.updateIntro()
+	case tea.TerminalVersionMsg:
+		if m.iconsAuto && bringsNerdFont(message.(tea.TerminalVersionMsg).Name) {
+			m.icons = newIconSet(IconNerd)
+			return m, nil
+		}
+		m.unchanged = true
+		return m, nil
 	}
 	switch msg := message.(type) {
 	case tea.WindowSizeMsg:

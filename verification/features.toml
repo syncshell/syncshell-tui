@@ -312,8 +312,9 @@ class = "C"
 "key updateIgnoredKey up k down j r esc" = ""
 
 [[feature]]
-name = "choose a theme for as long as the TUI runs"
+name = "choose a theme or icons for as long as the TUI runs"
 class = "C"
 [feature.ways]
 "menu actionTUITheme" = ""
+"menu actionIcons" = ""
 "menu actionSelectTheme" = ""

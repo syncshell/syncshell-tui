@@ -73,7 +73,7 @@ func main() {
 	flag.BoolVar(&liveMode, "live", false, "run the TUI in a real terminal window on the host's Hyprland and shoot it too (implies -host-theme)")
 	flag.StringVar(&tuiDir, "tui", "./cmd/syncshell-tui", "main package of the TUI under test, built in its own module")
 	flag.StringVar(&tuiBuilt, "built", "", "the TUI under test, already built")
-	flag.StringVar(&tuiArgs, "tui-args", "--config {config} --color always", "TUI arguments; {config} is A's config.xml")
+	flag.StringVar(&tuiArgs, "tui-args", "--config {config} --color always --icons unicode", "TUI arguments; {config} is A's config.xml")
 	flag.Parse()
 	hostTheme = hostTheme || liveMode
 	phases, _ := filepath.Glob(*pattern)

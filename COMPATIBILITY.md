@@ -76,10 +76,13 @@ Mouse clicks are supported for main and form tabs, the Overview selector,
 visible resource rows, detail disclosures, and form controls. Every mouse
 route has a keyboard equivalent.
 
-`-icons unicode` is the portable default. `-icons nerd` requires a configured
-Nerd Font, while `-icons ascii` draws every icon in ASCII; frames and
-separators still use line-drawing characters. Syncshell does not try
-to detect the active terminal font.
+`-icons auto`, the default, uses Nerd Font icons in Ghostty, WezTerm and kitty
+0.36 or newer, which bring them along, and where fontconfig or macOS knows an
+installed Nerd Font 3. Over SSH only the terminal's own answer counts, inside tmux
+only an installed font. Everything else gets Unicode symbols that common fonts
+have. No program can see whether an icon came out as a box; `Ctrl-P` -> `Icons`
+switches at once, and `-icons nerd`, `unicode` or `ascii` decides for good.
+Frames and separators use line-drawing characters in every profile.
 
 Every theme goes through one calculation. It starts from a background, a text
 color and hues, and gives each role a color with a contrast of at least 4.5:1 on

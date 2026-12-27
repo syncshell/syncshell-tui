@@ -52,7 +52,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"pause":             {"∥", "󰏤", "="},
 	"relay":             {"◇", "󰒍", "P"},
 	"remote":            {"○", "󰍹", "R"},
-	"selected":          {"▶", "󰜴", ">"},
+	"selected":          {"▶", "▶", ">"},
 	"shield-user":       {"◆", "󰒘", "U"},
 	"shuffle":           {"△", "󰒟", "s"},
 	"signal":            {"▂▄▆", "󰤨", "|"},
@@ -72,7 +72,7 @@ func ParseIconProfile(value string) (IconProfile, error) {
 	case IconUnicode, IconNerd, IconASCII:
 		return profile, nil
 	default:
-		return "", fmt.Errorf("invalid icon profile %q: use unicode, nerd, or ascii", value)
+		return "", fmt.Errorf("invalid icon profile %q: use auto, nerd, unicode, or ascii", value)
 	}
 }
 

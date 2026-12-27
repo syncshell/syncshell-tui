@@ -65,7 +65,7 @@ func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	flags.StringVar(&discovery.TLSCertificate, "tls-certificate", "", "pinned TLS certificate")
 	flags.StringVar(&discovery.ExpectedDeviceID, "expected-device-id", "", "required daemon device ID")
 	flags.BoolVar(&discovery.InsecureTLS, "insecure-tls", false, "disable TLS verification for this target")
-	flags.StringVar(&parsed.icons, "icons", "unicode", "icon profile: unicode, nerd, or ascii")
+	flags.StringVar(&parsed.icons, "icons", "auto", "icon profile: auto, nerd, unicode, or ascii")
 	flags.StringVar(&parsed.color, "color", "auto", "color mode: auto, always, or never")
 	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto, dark, light, or a discovered theme name")
 	flags.BoolVar(&parsed.intro, "intro", true, "show the logo after the start")
@@ -91,8 +91,10 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		fmt.Fprintln(output, shownVersion())
 		return nil
 	}
-	iconProfile, err := tui.ParseIconProfile(parsed.icons)
-	if err != nil {
+	var iconProfile tui.IconProfile
+	if parsed.icons == "auto" {
+		iconProfile = tui.DetectIcons(os.Getenv, func() bool { return tui.NerdFontInstalled(ctx) })
+	} else if iconProfile, err = tui.ParseIconProfile(parsed.icons); err != nil {
 		return err
 	}
 	themes, err := tui.NewThemeCatalog(parsed.theme)
@@ -104,7 +106,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return err
 	}
 	modelOptions := tui.Options{
-		Icons: iconProfile, Themes: themes,
+		Icons: iconProfile, IconsAuto: parsed.icons == "auto", Themes: themes,
 		PreferredColorProfile: colorPolicy.profile,
 		ColorLocked:           colorPolicy.locked,
 		Intro:                 parsed.intro,
