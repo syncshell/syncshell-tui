@@ -99,7 +99,8 @@ func TestModelsDescribeTheCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	known := make(map[string]bool)
-	for line := range strings.Lines(string(before)) {
+	// Git on Windows may have given the file other line ends.
+	for line := range strings.Lines(strings.ReplaceAll(string(before), "\r\n", "\n")) {
 		known[line] = true
 	}
 	for line := range strings.Lines(now.String()) {
