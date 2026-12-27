@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,27 +18,26 @@ import (
 func TestFooterHighlightsBracketedKeys(t *testing.T) {
 	t.Parallel()
 	model := coloredModel()
-	plain := ansi.Strip(model.footerView(120))
-	for _, wanted := range []string{
-		"[tab] views", "[hjkl] moves",
-		"[/] filter", "[enter] details", "[a] actions", "[?] help", "[q] quit",
-	} {
-		if !strings.Contains(plain, wanted) {
-			t.Errorf("footer does not contain %q: %s", wanted, plain)
-		}
-	}
+	model.width, model.height = 120, 40
 	styled := model.footerView(120)
-	if !strings.Contains(styled, model.styles.accent.Render("[hjkl]")) ||
-		!strings.Contains(styled, model.styles.text.Render("moves")) {
-		t.Fatalf("footer styles = %q", styled)
+	var rows []string
+	for row := range strings.SplitSeq(ansi.Strip(styled), "\n") {
+		rows = append(rows, strings.TrimSpace(row))
 	}
-	if !strings.Contains(ansi.Strip(styled), "views   [hjkl]") {
-		t.Fatalf("footer hint spacing = %q", ansi.Strip(styled))
+	if want := []string{
+		"[1-3] tabs   [tab] views   [hjkl] moves   [enter] details   [a]ctions",
+		"[/] filter   [ctrl+<-/->] resize panes   [?] help   [q]uit",
+	}; !slices.Equal(rows, want) {
+		t.Errorf("footer = %q, want %q", rows, want)
+	}
+	if !strings.Contains(styled, model.styles.accent.Render("[hjkl]")) ||
+		!strings.Contains(styled, model.styles.accent.Render("[q]")+model.styles.text.Render("uit")) {
+		t.Fatalf("footer styles = %q", styled)
 	}
 }
 
-// One line at every size, in every view: the most important keys stay.
-func TestFooterIsOneLine(t *testing.T) {
+// As many rows at every size, in every view: the most important keys stay.
+func TestFooterKeepsItsHeight(t *testing.T) {
 	t.Parallel()
 	model := New(context.Background(), &fakeClient{}, Options{})
 	model.link = linkOnline
@@ -60,21 +60,26 @@ func TestFooterIsOneLine(t *testing.T) {
 		view := model
 		view.activeTab = tab
 		footers[name] = view.footerView
-		keep[name] = []string{"[a]actions", "[?]help", "[q]quit"}
+		keep[name] = []string{"[a]ctions", "[?]help", "[q]uit"}
 	}
 	// What opens something is worth more room than what people find out.
 	files, _ := filesModel()
-	files.ctrlEnter = true
-	keep["overview"] = append(keep["overview"], "[ctrl+enter]open in files")
+	keep["overview"] = append(keep["overview"], "[o]pen in files")
 	footers["overview"] = files.footerView
 	files.focus = filesFocus
-	keep["tree"] = append(keep["overview"][:3:3], "[ctrl+enter]open directory")
+	keep["tree"] = append(keep["overview"][:3:3], "[o]pen directory")
 	footers["tree"] = files.footerView
 	for name, footer := range footers {
 		for width := minimumWidth; width <= 200; width++ {
 			line := ansi.Strip(footer(width))
-			if strings.Contains(line, "\n") || ansi.StringWidth(line) != width {
+			rows := strings.Split(line, "\n")
+			if len(rows) != footerRows(name != "form" && name != "menu") {
 				t.Fatalf("%s at %d columns: %q", name, width, line)
+			}
+			for _, row := range rows {
+				if ansi.StringWidth(row) != width {
+					t.Fatalf("%s at %d columns: %q", name, width, row)
+				}
 			}
 			for _, wanted := range keep[name] {
 				if !strings.Contains(strings.ReplaceAll(line, "] ", "]"), wanted) {

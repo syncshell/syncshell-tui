@@ -304,6 +304,7 @@ name = "move in the main view"
 class = "C"
 [feature.ways]
 "key updateMainKey 1 2 3" = ""
+"key updateMainKey ctrl+left < ctrl+right >" = "TestPanesResize"
 "key updateMainKey tab ] shift+tab [" = "TestTabCyclesTheViews 16/leave-tree"
 "key updateMainKey up k down j left h right l enter esc" = ""
 "key updateMainKey a ctrl+p" = "3/edit-folder"

@@ -160,6 +160,51 @@ func TestTabCyclesTheViews(t *testing.T) {
 	}
 }
 
+func TestPanesResize(t *testing.T) {
+	t.Parallel()
+	narrower, wider := tea.KeyPressMsg{Code: tea.KeyLeft, Mod: tea.ModCtrl}, tea.KeyPressMsg{Code: tea.KeyRight, Mod: tea.ModCtrl}
+	times := func(m Model, key tea.KeyPressMsg, count int) Model {
+		for range count {
+			m = sendAll(m, key)
+		}
+		return m
+	}
+	column := func(m Model) int { return m.screenLayout(true).masterWidth }
+	for tab := range 3 {
+		m := slotModel()
+		m.width, m.activeTab = 160, tab
+		usual := column(m)
+		if got := column(sendAll(m, wider)); got != usual+2 {
+			t.Errorf("tab %d: %d after one step from %d", tab, got, usual)
+		}
+		if got := column(sendAll(m, keyPress('>'), keyPress('>'), keyPress('<'))); got != usual+2 {
+			t.Errorf("tab %d: %d after > > < from %d", tab, got, usual)
+		}
+		// Held at an edge, the line leaves it with the next key the other way.
+		for _, held := range []Model{times(m, narrower, 99), times(m, wider, 99)} {
+			layout := held.screenLayout(true)
+			if layout.masterWidth+layout.detailWidth+1 != m.width || layout.detailWidth < 40 {
+				t.Errorf("tab %d: panes of %d and %d", tab, layout.masterWidth, layout.detailWidth)
+			}
+			if tab == overviewTab && !strings.Contains(screen(held), "Devices") {
+				t.Errorf("a view is cut off:\n%s", screen(held))
+			}
+			assertFrameGeometry(t, held.View().Content, m.width, m.height)
+		}
+		if edge := times(m, wider, 99); column(sendAll(edge, narrower)) != column(edge)-2 {
+			t.Errorf("tab %d: stuck at the right edge", tab)
+		}
+	}
+	m := sendAll(slotModel(), wider)
+	if tree := sendAll(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}); tree.moved[treePanes] != 0 || tree.moved[listPanes] == 0 {
+		t.Errorf("the tree moved with the lists: %v", tree.moved)
+	}
+	m.width = 80
+	if m = sendAll(m, wider); !strings.Contains(screen(m), "one pane at a time") {
+		t.Errorf("no word on why nothing moves:\n%s", screen(m))
+	}
+}
+
 // In a narrow window "Files" was cut off.
 func TestEveryViewShowsAtEveryWidth(t *testing.T) {
 	t.Parallel()

@@ -144,6 +144,8 @@ Press `?` for this list. The mouse works, too.
 |              | goes back, and `]` `[` do the same                 |
 | `h` `l`      | to the list and to its details, also with the      |
 |              | arrow keys; in the file tree fold and unfold       |
+| `Ctrl-Left`  | make the list narrower, `Ctrl-Right` wider; also   |
+|              | `<` `>`, as macOS uses these keys itself           |
 | `j` `k`      | move up and down, also with the arrow keys         |
 | `Enter`      | open details, or choose                            |
 | `Ctrl-Enter` | open a folder's files, or a file in its program;   |

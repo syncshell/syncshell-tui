@@ -81,6 +81,7 @@ func (m Model) helpView() string {
 		"  ] / [         the same",
 		"  h / l         to the list / to its details; in forms the tabs",
 		"                in the file tree fold and unfold, out and in",
+		"  Ctrl-Left / Right, < / >   resize the panes",
 		"  j / k         move through vertical choices",
 		"  Enter         open details or choose",
 		"  Ctrl-Enter, o a folder's files; a file in its program",

@@ -33,9 +33,9 @@ func computeLayout(width, height int, tabs, tree bool, views int) screenLayout {
 		layout.bodyHeight = max(1, height)
 		return layout
 	}
-	chromeHeight := 4
+	chromeHeight := 3 + footerRows(tabs)
 	if tabs {
-		chromeHeight = 6
+		chromeHeight += 2
 	}
 	layout.bodyHeight = max(1, height-chromeHeight)
 	if width < wideWidth {
@@ -66,7 +66,57 @@ func (m Model) screenLayout(tabs bool) screenLayout {
 	if tabs && m.activeTab == overviewTab {
 		views = max(m.viewsWidth(), min(m.width/2, m.deviceListWidth()))
 	}
-	return computeLayout(m.width, m.height, tabs, tabs && m.onFiles(), views)
+	layout := computeLayout(m.width, m.height, tabs, tabs && m.onFiles(), views)
+	if moved := m.moved[m.paneKind()]; tabs && moved != 0 && layout.mode == layoutWide {
+		layout.masterWidth = m.splitAt(layout.masterWidth + moved)
+		layout.detailWidth = layout.width - layout.masterWidth - 1
+	}
+	return layout
+}
+
+// The line between the panes is remembered for each kind of list, as the file
+// tree needs more room than the others.
+const (
+	treePanes = iota
+	listPanes
+	conflictPanes
+	noticePanes
+	paneKinds
+)
+
+func (m Model) paneKind() int {
+	switch {
+	case m.onFiles():
+		return treePanes
+	case m.activeTab == conflictsTab:
+		return conflictPanes
+	case m.activeTab == notificationsTab:
+		return noticePanes
+	}
+	return listPanes
+}
+
+// splitAt keeps both panes usable: the views are never cut off, and the details
+// keep room for a name and a value.
+func (m Model) splitAt(column int) int {
+	least, leastDetail := 30, 40
+	if m.activeTab == overviewTab {
+		least = m.viewsWidth()
+	}
+	return max(least, min(column, m.width-1-leastDetail))
+}
+
+// resizePanes moves the line between the panes.
+func (m Model) resizePanes(delta int) Model {
+	layout := m.screenLayout(true)
+	if layout.mode != layoutWide {
+		m.feedback = footerNote{text: "This window shows one pane at a time", role: roleMuted}
+		return m
+	}
+	kind := m.paneKind()
+	m.moved[kind] += m.splitAt(layout.masterWidth+delta) - layout.masterWidth
+	m.resizeFilters()
+	return m
 }
 
 // resizeFilters gives every filter the room its line has. Without a width an

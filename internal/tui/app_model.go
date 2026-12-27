@@ -91,7 +91,8 @@ type Model struct {
 	noticeID       string
 	conflicts      conflictState
 	files          filesState
-	ctrlEnter      bool // the terminal tells ctrl+enter from enter
+	moved          [paneKinds]int // the line between the panes, in columns
+	ctrlEnter      bool           // the terminal tells ctrl+enter from enter
 	width          int
 	height         int
 

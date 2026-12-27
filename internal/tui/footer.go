@@ -18,7 +18,30 @@ type footerHint struct {
 	spare int
 }
 
+// footerRows is the height of the footer: a task needs one row for its keys.
+func footerRows(tabs bool) int {
+	if tabs {
+		return 2
+	}
+	return 1
+}
+
 func (m Model) footerView(width int) string {
+	first := m.newsView(width)
+	if m.task != nil {
+		if first == "" {
+			first = m.taskFooterView(width)
+		}
+		return first
+	}
+	if first == "" {
+		first = renderFooterHints(m.styles, width, m.moveHints()...)
+	}
+	return first + "\n" + renderFooterHints(m.styles, width, m.otherHints()...)
+}
+
+// newsView is empty when there is nothing to say.
+func (m Model) newsView(width int) string {
 	// What happened since the last key comes first. A change that still runs or a
 	// lost connection, which the header shows as well, must not hide it.
 	var news []string
@@ -37,29 +60,38 @@ func (m Model) footerView(width int) string {
 	case m.linkErr != nil:
 		return fitCell(" "+m.styles.danger.Render(sanitize(m.linkErr.Error())), width)
 	}
-	if m.task != nil {
-		return m.taskFooterView(width)
+	return ""
+}
+
+// moveHints are for getting around and doing something. The tabs show their
+// numbers themselves, so that hint goes first. What opens something is the
+// hardest to find out, so it stays.
+func (m Model) moveHints() []footerHint {
+	hints := []footerHint{{"1-3", "tabs", 5}}
+	if m.activeTab == overviewTab {
+		hints = append(hints, footerHint{"tab", "views", 3}, footerHint{"hjkl", "moves", 2})
+	} else {
+		hints = append(hints, footerHint{"j/k", "moves", 2}) // one list, nothing beside it
 	}
-	// That tab changes the view and enter leads to the details is soon found
-	// out. What opens something is not, so it stays the longest.
-	hints := []footerHint{{"tab", "views", 4}, {"hjkl", "moves", 2}}
-	if m.activeTab != overviewTab {
-		hints = []footerHint{{"j/k", "moves", 2}} // one list, nothing beside it
-	}
+	hints = append(hints, footerHint{"enter", "details", 4})
 	if opens := m.opensWhat(); opens != "" {
-		hints = append(hints, footerHint{m.openKey(), opens, 0})
+		hints = append(hints, footerHint{"o", opens, 0})
 	}
+	return append(hints, footerHint{"a", "actions", 0})
+}
+
+func (m Model) otherHints() []footerHint {
+	var hints []footerHint
 	// Notifications have no filter: the letters would act as commands.
-	if m.activeTab != notificationsTab {
-		finds := "filter"
-		if m.onFiles() {
-			finds = "search"
-		}
-		hints = append(hints, footerHint{"/", finds, 3})
+	if m.onFiles() {
+		hints = append(hints, footerHint{"/", "search", 0})
+	} else if m.activeTab != notificationsTab {
+		hints = append(hints, footerHint{"/", "filter", 0})
 	}
-	return renderFooterHints(m.styles, width, append(hints,
-		footerHint{"enter", "details", 5}, footerHint{"a", "actions", 0},
-		footerHint{"?", "help", 0}, footerHint{"q", "quit", 0})...)
+	if m.screenLayout(true).mode == layoutWide {
+		hints = append(hints, footerHint{"ctrl+<-/->", "resize panes", 1})
+	}
+	return append(hints, footerHint{"?", "help", 0}, footerHint{"q", "quit", 0})
 }
 
 // opensWhat names what ctrl+enter and o open now.
@@ -100,7 +132,7 @@ func (m Model) taskFooterView(width int) string {
 	return renderFooterHints(m.styles, width, hints...)
 }
 
-// renderFooterHints keeps the footer on one line. When it is too long, first
+// renderFooterHints keeps the hints on one line. When it is too long, first
 // the space after each key goes, then the gaps between the hints shrink, then
 // spare hints are left out; the help lists them as well.
 func renderFooterHints(styles styleSet, width int, hints ...footerHint) string {
@@ -109,7 +141,11 @@ func renderFooterHints(styles styleSet, width int, hints ...footerHint) string {
 		for _, space := range []struct{ key, hint string }{{" ", "   "}, {"", "   "}, {"", "  "}} {
 			parts := make([]string, len(hints))
 			for index, hint := range hints {
-				parts[index] = styles.accent.Render("["+hint.key+"]") + space.key + styles.text.Render(hint.label)
+				label := space.key + hint.label
+				if rest, found := strings.CutPrefix(hint.label, hint.key); found {
+					label = rest // [q]uit
+				}
+				parts[index] = styles.accent.Render("["+hint.key+"]") + styles.text.Render(label)
 			}
 			line = " " + strings.Join(parts, space.hint)
 			if ansi.StringWidth(line) <= width {

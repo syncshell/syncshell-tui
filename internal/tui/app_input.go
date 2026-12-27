@@ -90,6 +90,11 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		return m.moveHorizontal(-1), nil
 	case "right", "l":
 		return m.moveHorizontal(1), nil
+	// macOS keeps ctrl with an arrow for itself.
+	case "ctrl+left", "<":
+		return m.resizePanes(-2), nil
+	case "ctrl+right", ">":
+		return m.resizePanes(2), nil
 	case "up", "k":
 		if m.region == focusMaster {
 			m.moveSelection(-1)
