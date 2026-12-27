@@ -118,6 +118,61 @@ aurs:
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui-bin.git
     skip_upload: true
 
+aur_sources:
+  - name: syncshell-tui
+    homepage: https://syncshell.io/
+    description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    maintainers:
+      - Syncshell Authors
+    arches:
+      - x86_64
+      - aarch64
+      - armv7h
+    makedepends:
+      - go
+    prepare: |-
+      cd "${pkgname}_${pkgver}"
+      go mod download
+    build: |-
+      cd "${pkgname}_${pkgver}"
+      export CGO_ENABLED=0
+      go build -trimpath -ldflags "-s -w -X main.version=${pkgver}" -o syncshell-tui ./cmd/syncshell-tui
+    package: |-
+      cd "${pkgname}_${pkgver}"
+      install -Dm755 syncshell-tui "${pkgdir}/usr/bin/syncshell-tui"
+      install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    private_key: '{{ envOrDefault "AUR_KEY" "" }}'
+    git_url: ssh://aur@aur.archlinux.org/syncshell-tui.git
+    skip_upload: true
+
+# Opens a pull request to Microsoft's repository, which reviews it.
+winget:
+  - name: syncshell-tui
+    publisher: Syncshell
+    publisher_url: https://syncshell.io/
+    package_identifier: Syncshell.SyncshellTUI
+    homepage: https://syncshell.io/
+    short_description: Keyboard-first terminal control surface for Syncthing
+    license: MPL-2.0
+    repository:
+      owner: syncshell
+      name: winget-pkgs
+      branch: syncshell-tui-{{ .Version }}
+      token: '{{ envOrDefault "WINGET_TOKEN" "" }}'
+      pull_request:
+        enabled: true
+        base:
+          owner: microsoft
+          name: winget-pkgs
+          branch: master
+    skip_upload: true
+
+source:
+  enabled: true
+  name_template: '{{ .ProjectName }}_{{ .Version }}'
+  prefix_template: '{{ .ProjectName }}_{{ .Version }}/'
+
 changelog:
   sort: asc
   filters:
