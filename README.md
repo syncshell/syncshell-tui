@@ -113,13 +113,18 @@ omarchy launch or focus tui --app-id=org.omarchy.syncshell-tui \
 Using an arbitrary terminal app-id bypasses Omarchy's `TUI.*` and
 `org.omarchy.*` window matching and can produce inconsistent tiling behavior.
 
-The end-to-end tests drive the TUI by keyboard against two disposable Syncthing
-instances. They need `syncthing` 2.x and touch neither your own Syncthing nor
-your files:
+Checks, explained in [verification/README.md](verification/README.md):
 
 ```sh
-go run -tags e2e ./tests/e2e
+go test ./...              # while working
+scripts/verify.sh          # before a push: adds race and models, needs Java
+scripts/verify.sh --long   # before a release: adds random use and end-to-end
 ```
+
+The end-to-end phases drive the TUI by keyboard against two disposable Syncthing
+instances. They need `bwrap` and `syncthing` 2.x, and run without a network, so
+your own Syncthing and your files stay out of reach. A single phase also runs
+with `go run -tags e2e ./tests/e2e -phase tests/e2e/phases/1-overview.toml`.
 
 ## Workflows
 

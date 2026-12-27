@@ -259,7 +259,7 @@ func runTests(t *testing.T, features []feature) map[string]string {
 		}
 	}
 	directory := t.TempDir()
-	binary := filepath.Join(directory, "tui.test")
+	binary := filepath.Join(directory, "tui.test.exe") // Windows wants the ending
 	build := exec.Command("go", "test", "-c", "-cover", "-o", binary, "./internal/tui")
 	build.Dir = ".."
 	if output, err := build.CombinedOutput(); err != nil {

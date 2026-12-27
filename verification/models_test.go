@@ -8,12 +8,14 @@ package verification
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -91,24 +93,28 @@ func tlc(t *testing.T) string {
 		t.Fatal(err)
 	}
 	jar := filepath.Join(cache, "syncshell-tui-models", "tla2tools-1.7.4.jar")
-	text, err := os.ReadFile(jar)
+	pinned := func(text []byte) bool {
+		sum := sha256.Sum256(text)
+		return hex.EncodeToString(sum[:]) == tlcSum
+	}
+	if text, err := os.ReadFile(jar); err == nil && pinned(text) {
+		return jar
+	}
+	response, err := http.Get(tlcURL)
 	if err != nil {
-		response, err := http.Get(tlcURL)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer response.Body.Close()
-		if text, err = io.ReadAll(response.Body); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if sum := sha256.Sum256(text); hex.EncodeToString(sum[:]) != tlcSum {
-		t.Fatalf("%s is not the pinned TLC", jar)
-	}
-	if err := os.MkdirAll(filepath.Dir(jar), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(jar, text, 0o600); err != nil {
+	defer response.Body.Close()
+	text, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pinned(text) {
+		t.Fatalf("%s is not the pinned TLC", tlcURL)
+	}
+	// Renamed when complete, as another run may read it.
+	part := filepath.Join(filepath.Dir(jar), "part-"+strconv.Itoa(os.Getpid()))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(jar), 0o700), os.WriteFile(part, text, 0o600), os.Rename(part, jar)); err != nil {
 		t.Fatal(err)
 	}
 	return jar
