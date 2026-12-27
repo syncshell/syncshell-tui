@@ -14,15 +14,16 @@ steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20",
   "key 2", "wait_text No sync conflicts found 30", "key S", "wait_text 2 conflicts 30",
   "world expect a /rest/db/status?folder=alpha localFiles 2", "shot conflicts"]
 
-# Of the two copies, exactly the chosen one becomes doc.txt.
+# The newer copy comes first in the list, so the older one is chosen: exactly
+# that one becomes doc.txt.
 [[stage]]
 name = "restore-conflict"
-steps = ["select .*doc", "key a", "select Restore doc.sync-conflict-20261203", "shot conflict-actions", "key enter",
-  "wait_text Restore original name", "shot restore-confirm", "key y", "wait_text (?i)restored 20", "world expect_file a doc.txt two", "shot conflict-restored"]
+steps = ["select .*doc", "key a", "select Restore doc.sync-conflict-20261202", "shot conflict-actions", "key enter",
+  "wait_text Restore original name", "shot restore-confirm", "key y", "wait_text (?i)restored 20", "world expect_file a doc.txt one", "shot conflict-restored"]
 # The conflict of the other folder must stay in the list.
 ui = [{ text = "2 conflicts" }, { text = "delta / todo\\.txt" }]
-disk_exists = ["{root}/fx/a/alpha/doc.txt", "{root}/fx/a/alpha/doc.sync-conflict-20261202-120000-ABCDEFG.txt"]
-disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261203-120000-ABCDEFG.txt"]
+disk_exists = ["{root}/fx/a/alpha/doc.txt", "{root}/fx/a/alpha/doc.sync-conflict-20261203-120000-ABCDEFG.txt"]
+disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261202-120000-ABCDEFG.txt"]
 
 # A second copy beside the other conflict: s scans its folder.
 [[stage]]
