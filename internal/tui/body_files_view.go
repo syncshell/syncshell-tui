@@ -133,68 +133,139 @@ func (m Model) fileHead(row fileRow, width int) []string {
 }
 
 func (m Model) fileDetailView(width int) string {
+	lines, _ := m.fileDetails(width)
+	return strings.Join(lines, "\n")
+}
+
+// The rows of a folder of Syncthing after its actions. The code has one more
+// step: it opens with enter or with another step down, and closes behind one.
+const (
+	treeLocal = iota
+	treeCode
+	treeCodeOpen
+	treeSteps
+)
+
+// treeStep is where the choice is in the details of a folder of Syncthing. It is
+// below zero for the actions and anything else.
+func (m Model) treeStep() int {
+	if row, ok := m.chosenFile(); m.onFiles() && ok && row.top && m.region == focusDetail {
+		return m.detailSection - len(m.detailActions())
+	}
+	return -1
+}
+
+// fileDetails are the lines and the rows among them that can be chosen.
+func (m Model) fileDetails(width int) ([]string, []lineSpan) {
 	row, ok := m.chosenFile()
 	if !ok {
-		return m.styles.muted.Render(" Choose a file to see details")
+		return []string{m.styles.muted.Render(" Choose a file to see details")}, nil
 	}
-	lines := append(m.fileHead(row, width), m.detailActionLines()...)
-	add := func(style lipgloss.Style, text string) {
+	lines := m.fileHead(row, width)
+	var spans []lineSpan
+	for _, action := range m.detailActionLines() {
+		spans = append(spans, lineSpan{len(lines), len(lines) + 1})
+		lines = append(lines, action)
+	}
+	if !row.top {
+		return append(append(lines, ""), m.fileStateLines(row, " ", width)...), spans
+	}
+	title := func(step int, icon, name string) string {
+		if at := m.treeStep(); at == step || step == treeCode && at == treeCodeOpen {
+			return m.styles.selected.Render(" " + m.icons.glyph(icon) + " " + name)
+		}
+		return " " + m.icon(icon) + " " + m.styles.info.Render(name)
+	}
+	var counts []string // not known before the state is
+	if m.snapshot.FolderStatus != nil {
+		counts = []string{countFiles(row.files), formatBytes(row.entry.Size)}
+	}
+	local := append([]string{title(treeLocal, "local-state", "Local State")}, m.fileStateLines(row, "   ", width)...)
+	for _, count := range counts {
+		local = append(local, "   "+m.styles.text.Render(count))
+	}
+	spans = append(spans, lineSpan{len(lines), len(lines) + len(local)})
+	lines = append(lines, local...)
+	code := []string{title(treeCode, "qr", "QR code")}
+	spans = append(spans, lineSpan{len(lines), len(lines) + 1})
+	if m.treeStep() == treeCodeOpen {
+		code = append(code, m.deviceCode(width)...)
+		code[0] += m.styles.muted.Render("  device ID of " + m.instanceName())
+	}
+	spans = append(spans, lineSpan{len(lines), len(lines) + len(code)})
+	return append(lines, code...), spans
+}
+
+// deviceCode is the code that another device scans to add this one.
+func (m Model) deviceCode(width int) []string {
+	id := m.snapshot.System.MyID
+	code := qrLines(id)
+	height := m.screenLayout(true).bodyHeight - overviewHeadRows - 2 // the title, and what is cut above
+	if len(code) > 0 && len(code) <= height && ansi.StringWidth(code[0]) < width {
+		for index := range code {
+			code[index] = " " + code[index]
+		}
+		return code
+	}
+	lines := wrappedLines("The code does not fit into this window. The ID is "+sanitize(id), max(10, width-4))
+	for index := range lines {
+		lines[index] = "   " + m.styles.text.Render(lines[index])
+	}
+	return lines
+}
+
+// fileStateLines say how the item is, and for a file also what the versions are.
+func (m Model) fileStateLines(row fileRow, indent string, width int) []string {
+	var lines []string
+	room := max(10, width-len(indent)-1)
+	// lead stands before the first line, and as much space before the others.
+	add := func(style lipgloss.Style, lead, text string) {
+		gap := strings.Repeat(" ", ansi.StringWidth(lead))
 		for paragraph := range strings.SplitSeq(text, "\n") {
 			style := style.Underline(filetree.Counted(paragraph))
-			for _, line := range wrappedLines(sanitize(paragraph), max(10, width-2)) {
-				lines = append(lines, " "+style.Render(line))
+			for _, line := range wrappedLines(sanitize(paragraph), room-len(gap)) {
+				lines = append(lines, indent+lead+style.Render(line))
+				lead = gap
 			}
 		}
 	}
-	lines = append(lines, "")
 	entry, info := row.entry, m.files.info
 	known := info.key == row.key && info.done
-	if row.where == "" {
-		word, role := entry.State, entry.Role
-		if word == "" {
-			word, role = "Up to Date", entry.Sync
-			if entry.Sync == filetree.Muted {
-				word = "Not compared"
-			}
-		}
-		mark := m.hereMark(entry) + " "
-		for index, line := range wrappedLines(sanitize(word), max(10, width-4)) {
-			if index > 0 {
-				mark = "  "
-			}
-			lines = append(lines, " "+mark+m.styles.strong(m.entryStyle(role)).Render(line))
-		}
+	explained := entry.Dir || entry.State != "" || entry.Sync == filetree.Muted
+	mark := m.hereMark(entry) + " "
+	switch {
+	case row.where != "": // a hit of the search has no state yet
+		mark = ""
+	case entry.State != "":
+		add(m.styles.strong(m.entryStyle(entry.Role)), mark, entry.State)
+		mark = ""
+	case entry.Sync == filetree.Muted:
+		add(m.styles.strong(m.entryStyle(entry.Sync)), mark, "Not compared")
+		mark = ""
 	}
 	switch {
-	case entry.Dir || entry.State != "" || entry.Sync == filetree.Muted:
-		add(m.styles.text, entry.Help)
+	case explained:
+		add(m.styles.text, mark, entry.Help)
 	case known && info.text != "":
-		add(m.styles.text, info.text)
+		add(m.styles.text, mark, info.text)
+	case mark != "":
+		add(m.styles.text, mark, filetree.Meaning("Up to Date"))
 	}
 	if entry.Dir {
-		if row.top {
-			counts := loadingStatus.label
-			if m.snapshot.FolderStatus != nil {
-				counts = stateCounts(row.files, entry.Size)
-			}
-			lines = append(lines, "", m.topLevelFieldRow(m.icon("local-state"), "Local State", counts, width))
-		}
-		return strings.Join(lines, "\n")
+		return lines
 	}
 	switch {
 	case !known:
-		lines = append(lines, "", " "+m.styles.muted.Render("Reading both versions"))
+		return append(lines, "", " "+m.styles.muted.Render("Reading both versions"))
 	case info.err != nil:
 		lines = append(lines, "")
-		add(m.styles.danger, info.err.Error())
-	default:
-		if entry.State != "" && info.Local == nil && info.Global == nil {
-			add(m.styles.text, info.text)
-		}
-		lines = append(lines, "")
-		lines = append(lines, m.versionLines(width)...)
+		add(m.styles.danger, "", info.err.Error())
+		return lines
 	}
-	return strings.Join(lines, "\n")
+	if entry.State != "" && info.Local == nil && info.Global == nil {
+		add(m.styles.text, "", info.text)
+	}
+	return append(append(lines, ""), m.versionLines(width)...)
 }
 
 type fileVersion struct {

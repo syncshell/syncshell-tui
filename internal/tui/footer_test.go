@@ -26,7 +26,7 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 	}
 	if want := []string{
 		"[1-3] tabs   [tab] views   [hjkl] moves   [enter] details",
-		"[a]ctions   [/] filter   [ctrl+<-/->] resize panes   [?] help   [q]uit",
+		"[a]ctions    [/] filter    [ctrl+<-/->] resize panes        [?] help   [q]uit",
 	}; !slices.Equal(rows, want) {
 		t.Errorf("footer = %q, want %q", rows, want)
 	}
@@ -166,5 +166,37 @@ func TestRunningChangeDoesNotHideNews(t *testing.T) {
 	m.err, m.linkErr = nil, errors.New("connection refused")
 	if !strings.Contains(screen(m), "docs paused") {
 		t.Errorf("the lost connection hides what became of the pause:\n%s", screen(m))
+	}
+}
+
+// What starts in the same column of both rows: that is what makes the footer
+// easy to read.
+func TestFooterRowsStandBelowEachOther(t *testing.T) {
+	t.Parallel()
+	m, _ := filesModel()
+	m.width, m.height = 120, 30
+	place := func(row, hint string) int {
+		if at := strings.Index(row, hint); at >= 0 {
+			return at
+		}
+		t.Fatalf("no %q in %q", hint, row)
+		return 0
+	}
+	for m.focus = filesFocus; m.focus <= devicesFocus; m.focus++ {
+		m.keepSelections()
+		rows := strings.Split(ansi.Strip(m.footerView(120)), "\n")
+		pairs := [][2]string{{"[1-3]", "[a]"}, {"[tab]", "[/]"}, {"[hjkl]", "[ctrl+<-/->]"}, {"[enter]", "resize"}}
+		if m.focus != devicesFocus {
+			pairs = append(pairs, [2]string{"[o]", "[?]"})
+		}
+		for _, pair := range pairs {
+			top, bottom := place(rows[0], pair[0]), place(rows[1], pair[1])
+			if pair[1] == "resize" {
+				continue // it follows its key, whatever is above
+			}
+			if top != bottom {
+				t.Errorf("view %d: %s starts at %d, %s at %d", m.focus, pair[0], top, pair[1], bottom)
+			}
+		}
 	}
 }

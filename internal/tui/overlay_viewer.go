@@ -56,7 +56,7 @@ func (m Model) openViewer(kind viewerKind, target string) (Model, tea.Cmd) {
 	viewer := &viewerState{
 		kind:      kind,
 		title:     viewerTitles[kind],
-		viewport:  viewport.New(viewport.WithWidth(max(20, m.width-2)), viewport.WithHeight(max(5, m.height-10))),
+		viewport:  viewport.New(viewport.WithWidth(max(20, m.width-2)), viewport.WithHeight(max(5, m.rows()-10))),
 		loading:   true,
 		requestID: m.nextRequestID(),
 		target:    target,
@@ -105,8 +105,7 @@ func (m Model) viewerContent(ctx context.Context, state viewerState) (string, er
 		}
 		return pages[wrapIndex(state.page, len(pages))], nil
 	case viewerIdentification:
-		return "Device ID\n\n" + sanitize(state.target) +
-			"\n\nTerminal QR output is intentionally not bundled; use the full ID above.", nil
+		return "Device ID\n\n" + sanitize(state.target) + "\n\n" + strings.Join(qrLines(state.target), "\n"), nil
 	}
 	return "", nil
 }
@@ -177,7 +176,7 @@ func (m *Model) resizeViewer() {
 		return
 	}
 	m.viewer().viewport.SetWidth(max(20, m.width-2))
-	m.viewer().viewport.SetHeight(max(5, m.height-10))
+	m.viewer().viewport.SetHeight(max(5, m.rows()-10))
 }
 
 func (m Model) viewerView() string {

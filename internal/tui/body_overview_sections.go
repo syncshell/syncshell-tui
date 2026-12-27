@@ -73,6 +73,9 @@ func (m Model) appendDetailSection(
 func (m Model) detailCount() int {
 	count := len(m.detailActions())
 	if m.onFiles() {
+		if row, ok := m.chosenFile(); ok && row.top {
+			return count + treeSteps
+		}
 		lines, height := m.detailLines()
 		return max(1, count) + max(0, len(lines)-height)
 	}
@@ -108,7 +111,7 @@ func (m Model) detailScroll(count, height, width int) int {
 	if last <= 0 || m.region != focusDetail {
 		return 0
 	}
-	if m.onFiles() {
+	if m.onFiles() && m.treeStep() < 0 {
 		return max(0, min(last, m.detailSection-max(1, len(m.detailActions()))+1))
 	}
 	spans := m.detailSpans(width)
@@ -148,11 +151,29 @@ func (m Model) detailWindow(width int) string {
 	return strings.Join(shown, "\n")
 }
 
+// moveDetail goes to the next row of the details. Up from the open code leads
+// past its closed row, and around the end the code stays closed.
+func (m Model) moveDetail(delta int) Model {
+	count := m.detailCount()
+	at := m.treeStep()
+	m.detailSection = wrapIndex(m.detailSection+delta, count)
+	if delta < 0 && (at == treeCodeOpen || m.treeStep() == treeCodeOpen) {
+		m.detailSection--
+	}
+	return m
+}
+
 // useDetail does what the selected row of the details is for.
 func (m Model) useDetail() (Model, tea.Cmd) {
 	actions := m.detailActions()
 	if m.detailSection < len(actions) {
 		return m.dispatchAction(actions[m.detailSection])
+	}
+	switch m.treeStep() {
+	case treeCode:
+		m.detailSection++
+	case treeCodeOpen:
+		m.detailSection--
 	}
 	if m.activeTab == overviewTab && !m.onFiles() && m.detailSection < m.detailCount() {
 		m.toggleSection()
@@ -168,12 +189,11 @@ func (m Model) detailSpans(width int) []lineSpan {
 		_, spans := m.conflictDetails(width)
 		return spans
 	}
-	line := 1
 	if m.onFiles() {
-		if row, ok := m.chosenFile(); ok {
-			line = len(m.fileHead(row, width))
-		}
+		_, spans := m.fileDetails(width)
+		return spans
 	}
+	line := 1
 	var spans []lineSpan
 	for range m.detailActions() {
 		spans = append(spans, lineSpan{line, line + 1})
@@ -183,7 +203,7 @@ func (m Model) detailSpans(width int) []lineSpan {
 		line++ // the empty line below them
 	}
 	key := m.detailKey()
-	if m.onFiles() || key == "" {
+	if key == "" {
 		return spans
 	}
 	var rows [sectionCount][]string

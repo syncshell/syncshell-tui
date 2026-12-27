@@ -141,3 +141,7 @@ func newArea() textarea.Model {
 	area.SetStyles(styles)
 	return area
 }
+
+// qrStyle is black on white whatever the theme is: many apps read nothing else.
+// The white is drawn, so that it also works where there are no colors.
+var qrStyle = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Background(lipgloss.Color("#000000"))

@@ -75,7 +75,7 @@ to start it.
   it in its program
 - press `a` for everything the selected folder or device can do: edit, share,
   ignore patterns, out of sync items, restore versions, remove
-- press `p` to pause or resume it; the header shows on every tab what is paused
+- press `p` to pause or resume it; when nothing syncs at all, the header says so
 - press `Ctrl-P` for the rest: add folders and devices, settings, pause or
   rescan all, logs, restart
 - press `2` for notifications and `3` for sync conflicts, where you open both
@@ -224,10 +224,7 @@ wrong or has changed? Please open an issue.
 | Mouse                           | ✅         | ❌           | ❌      | ❌         |
 | **Files**                       |            |              |         |            |
 | Browse and search all files     | ✅         | ❌           | ✅      | ❌         |
-| Preview files and images        | ❌         | ❌           | ✅      | ❌         |
-| Choose the sort order           | ❌         | ❌           | ✅      | ❌         |
 | Restore old versions            | ✅         | ❌           | ✅      | ❌         |
-| Compare old versions            | ❌         | ❌           | ✅      | ❌         |
 | Find and compare sync conflicts | ✅         | ❌           | ❌      | ❌         |
 | **Set up**                      |            |              |         |            |
 | Finds Syncthing by itself       | ✅         | ✅           | ❌      | ❌         |
@@ -235,14 +232,13 @@ wrong or has changed? Please open an issue.
 | All settings of both            | ✅         | 🟡           | 🟡      | 🟡         |
 | Syncthing's own settings        | ✅         | ✅           | ❌      | ❌         |
 | Encrypted folders               | ✅         | ❌           | ❌      | ❌         |
-| Device ID as a QR code          | ❌         | ✅           | ❌      | ✅         |
 | **Measured**                    |            |              |         |            |
-| Start, 3 folders                | 83 ms      | 59 ms        | 74 ms   | **37 ms**  |
-| Start, 100 folders              | 116 ms     | 336 ms       | 152 ms  | **60 ms**  |
-| Memory                          | 16.9 MB    | 12.2 MB      | 12.0 MB | **5.2 MB** |
-| CPU while nothing happens       | 0.4 %      | 2.1 %        | 2.1 %   | **0.0 %**  |
-| Requests per minute             | 143        | 589          | 17      | **0**      |
-| Program size                    | 13.1 MB    | **9.1 MB**   | 26.6 MB | 10.2 MB    |
+| Start, 3 folders                | 94 ms      | 73 ms        | 83 ms   | **43 ms**  |
+| Start, 100 folders              | 118 ms     | 357 ms       | 145 ms  | **63 ms**  |
+| Memory                          | 19.4 MB    | 14.1 MB      | 12.9 MB | **6.1 MB** |
+| CPU while nothing happens       | 1.0 %      | 2.6 %        | 2.3 %   | **0.0 %**  |
+| Requests per minute             | 173        | 561          | 17      | **0**      |
+| Program size                    | 13.3 MB    | **9.1 MB**   | 26.6 MB | 10.2 MB    |
 
 - 1: folders only, no devices.
 - 2: every folder starts as "Up to Date" until something changes.
@@ -271,6 +267,7 @@ they are tested, also with real Syncthings.
 | 0.1.3   | next       | tab for the views, a footer in two rows            |
 |         |            | panes that can be resized, unfolded details        |
 |         |            | open and compare both versions of a conflict       |
+|         |            | uptime and live rates, the device ID as a QR code  |
 | 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
 |         |            | say in the corner how syncing stands               |
 |         |            | use Nerd Font icons where they are available       |

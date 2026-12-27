@@ -135,8 +135,6 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		// Also before the first connection: Syncthing may still be starting.
 		return m.scheduleReconcile(retryInterval)
 	}
-	m.rates, m.connectionRates = syncthing.RatesBetween(
-		m.snapshot.Connections, msg.snapshot.Connections)
 	m.snapshot = msg.snapshot
 	m.link = linkOnline
 	m.linkErr = nil
@@ -157,6 +155,10 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		m.polling = true
 		commands = append(commands,
 			pollEventsCmd(m.ctx, m.client, m.generation, m.snapshot.Cursor))
+	}
+	if !m.ratesAsked {
+		m.ratesAsked = true // for as long as this link lasts
+		commands = append(commands, ratesAfterCmd(m.generation, 0))
 	}
 	reconcileDelay := reconcileInterval
 	if m.refreshDue {

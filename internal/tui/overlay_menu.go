@@ -288,7 +288,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 
 func (m Model) menuView() string {
 	lines := []string{m.styles.selected.Render(sanitize(m.menu().title)), ""}
-	visible := max(3, m.height-14)
+	visible := max(3, m.rows()-14)
 	start := max(0, m.menu().index-visible/2)
 	end := min(len(m.menu().entries), start+visible)
 	start = max(0, end-visible)

@@ -192,11 +192,11 @@ func TestHeaderShowsWhatIsPaused(t *testing.T) {
 	}{
 		"nothing":       {[]syncthing.Folder{folder(false)}, nil, "", false},
 		"no folders":    {nil, nil, "", false},
-		"one of two":    {[]syncthing.Folder{folder(true), folder(false)}, nil, "1 FOLDER PAUSED", false},
+		"one of two":    {[]syncthing.Folder{folder(true), folder(false)}, nil, "", false},
 		"all folders":   {[]syncthing.Folder{folder(true), folder(true)}, nil, "ALL FOLDERS PAUSED", true},
 		"this device":   {[]syncthing.Folder{folder(false)}, []syncthing.Device{device("LOCAL", true)}, "", false},
 		"every device":  {[]syncthing.Folder{folder(false)}, []syncthing.Device{device("A", true)}, "ALL DEVICES PAUSED", true},
-		"some of both":  {[]syncthing.Folder{folder(true), folder(false)}, []syncthing.Device{device("A", true), device("B", false)}, "1 FOLDER, 1 DEVICE PAUSED", false},
+		"some of both":  {[]syncthing.Folder{folder(true), folder(false)}, []syncthing.Device{device("A", true), device("B", false)}, "", false},
 		"folders first": {[]syncthing.Folder{folder(true)}, []syncthing.Device{device("A", true)}, "ALL FOLDERS PAUSED", true},
 	} {
 		m := coloredModel()

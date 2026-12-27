@@ -96,15 +96,11 @@ func TestDetailRowsExposeTheirHierarchyThroughIndentation(t *testing.T) {
 	model := New(context.Background(), &fakeClient{}, Options{})
 	ordinary := ansi.Strip(model.fieldRow("i", "Field", "value", 30))
 	nested := ansi.Strip(model.fieldRow("  i", "Nested", "value", 30))
-	topLevel := ansi.Strip(model.topLevelFieldRow("i", "Field", "value", 30))
 	if !strings.HasPrefix(ordinary, "   i Field") {
 		t.Fatalf("ordinary detail row = %q", ordinary)
 	}
 	if !strings.HasPrefix(nested, "     i Nested") {
 		t.Fatalf("nested detail row = %q", nested)
-	}
-	if !strings.HasPrefix(topLevel, " i Field") {
-		t.Fatalf("top-level row = %q", topLevel)
 	}
 }
 
@@ -376,7 +372,7 @@ func TestDetailsFollowTheChosenRow(t *testing.T) {
 					if !strings.Contains(line, "▼ "+name) {
 						continue
 					}
-					if got, ok := m.detailAt(y-4-overviewHeadRows, m.screenLayout(true).detailWidth); !ok || got != index {
+					if got, ok := m.detailAt(y-4-m.bannerShift()-overviewHeadRows, m.screenLayout(true).detailWidth); !ok || got != index {
 						t.Fatalf("%d rows, row %d chosen: a click on %q is on row %d", m.height, m.detailSection, name, got)
 					}
 				}

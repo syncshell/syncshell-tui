@@ -51,6 +51,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"globe":             {"◎", "󰖟", "W"},
 	"handshake":         {"◇", "󱈘", "H"},
 	"house":             {"⌂", "󰋜", "L"},
+	"qr":                {"▦", "󰐲", "Q"},
 	"local-state":       {"⌂", "󰋜", "L"}, // an amount, so not in the green of a state
 	"info":              {"i", "󰋼", "i"},
 	"internet":          {"◎", "󰖟", "W"},

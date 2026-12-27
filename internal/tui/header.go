@@ -79,36 +79,55 @@ func (m Model) noticeCountBadge(notices []notice) string {
 	return m.styles.success.Render(value)
 }
 
-func (m Model) headerView(width int) string {
-	instance := sanitize(m.client.Endpoint())
+// instanceName is the name of the device that Syncthing runs on, or its address.
+func (m Model) instanceName() string {
 	for _, device := range m.snapshot.Config.Devices {
 		if device.DeviceID == m.snapshot.System.MyID && device.Name != "" {
-			instance = sanitize(device.Name)
-			break
+			return sanitize(device.Name)
 		}
 	}
-	left := m.styles.accent.Render(m.icons.glyph("house")) + " " + // as in the list of devices
-		m.styles.text.Bold(true).Render(instance)
+	return sanitize(m.client.Endpoint())
+}
+
+func (m Model) headerView(width int) string {
+	if m.bannerShift() > 0 {
+		return m.bannerView(width)
+	}
 	// From the least important to the most: what does not fit goes first.
-	state := m.syncState()
-	right := m.roleStyle(state.role).Bold(!m.styles.basic).Render(m.icons.glyph("status-small") + " " + strings.ToUpper(state.label))
-	room := width - ansi.StringWidth(left) - 3
-	if extra := m.syncStateExtra(); extra != "" && ansi.StringWidth(right+extra)+2 <= room {
+	right, left := m.syncStateText(), m.deviceTitle(width/3)
+	room := width - ansi.StringWidth(left+right) - 4
+	take := func(text string, gap int) bool {
+		if text == "" || ansi.StringWidth(text)+gap > room {
+			return false
+		}
+		room -= ansi.StringWidth(text) + gap
+		return true
+	}
+	if extra := m.syncStateExtra(); take(extra, 2) {
 		right += "  " + extra
 	}
-	badge := m.pausedBadge()
-	switch {
-	case badge == "":
-	case m.link == linkOnline && m.nothingRuns() && state.role != roleDanger:
-		right = badge // it says all there is to say
-	default:
-		right = badge + "  " + right
+	if logo := m.styles.accent.Render("SYNCSHELL"); take(logo, 2) {
+		left = logo + "  " + left
+	}
+	if m.trafficText() != "" {
+		if rates := m.ratesText(); take(rates, 3) {
+			left += "   " + rates
+		}
+		if up := m.uptimeText(); take(up, 3) {
+			left += "   " + up
+		}
 	}
 	return edgeCell(" "+left, right+" ", width)
 }
 
-// syncState sums up in one word how syncing stands, with Syncthing's own words
-// where it has some. What needs the user comes first, and a state that is not
+func (m Model) syncStateText() string {
+	state := m.syncState()
+	if m.link == linkOnline && m.nothingRuns() && state.role != roleDanger {
+		return m.pausedBadge() // it says all there is to say
+	}
+	return m.roleStyle(state.role).Bold(!m.styles.basic).Render(m.icons.glyph("status-small") + " " + strings.ToUpper(state.label))
+}
+
 // known is never a good one.
 func (m Model) syncState() resourceStatus {
 	switch {
@@ -182,6 +201,9 @@ func (m Model) syncState() resourceStatus {
 
 // syncStateExtra is who is there to sync with, or how old all of this is.
 func (m Model) syncStateExtra() string {
+	if m.link == linkOnline && m.nothingRuns() && m.syncState().role != roleDanger {
+		return ""
+	}
 	if m.link != linkOnline {
 		if m.updatedAt.IsZero() {
 			return ""
@@ -223,32 +245,12 @@ func (m Model) nothingRuns() bool {
 	return folders > 0 && folders == len(m.snapshot.Config.Folders) || devices > 0 && remote == 0
 }
 
-// pausedBadge shows on every tab that something is paused, and stands out when
-// nothing syncs at all: a pause outlives the TUI, and p is easily hit.
+// pausedBadge stands out when nothing syncs at all: a pause outlives the TUI, and
+// p is easily hit. A single one shows in the lists.
 func (m Model) pausedBadge() string {
-	folders, devices := m.paused()
-	remotes := 0
-	for _, device := range m.snapshot.Config.Devices {
-		if device.DeviceID != m.snapshot.System.MyID {
-			remotes++
-		}
+	what := "ALL DEVICES"
+	if folders, _ := m.paused(); folders > 0 && folders == len(m.snapshot.Config.Folders) {
+		what = "ALL FOLDERS"
 	}
-	icon := m.icons.glyph("pause") + " "
-	switch {
-	case folders > 0 && folders == len(m.snapshot.Config.Folders):
-		return m.styles.alert.Render(" " + icon + "ALL FOLDERS PAUSED ")
-	case devices > 0 && devices == remotes:
-		return m.styles.alert.Render(" " + icon + "ALL DEVICES PAUSED ")
-	}
-	var parts []string
-	if folders > 0 {
-		parts = append(parts, countNoun(folders, "folder"))
-	}
-	if devices > 0 {
-		parts = append(parts, countNoun(devices, "device"))
-	}
-	if len(parts) == 0 {
-		return ""
-	}
-	return m.styles.warning.Render(icon + strings.ToUpper(strings.Join(parts, ", ")) + " PAUSED")
+	return m.styles.alert.Render(" " + m.icons.glyph("pause") + " " + what + " PAUSED ")
 }

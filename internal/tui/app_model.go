@@ -64,6 +64,9 @@ type Model struct {
 	// Daemon state and connection health.
 	snapshot         syncthing.Snapshot
 	rates            syncthing.TransferRates
+	ratesFrom        syncthing.Connections // what the next rates are counted from
+	ratesKnown       bool
+	ratesAsked       bool
 	connectionRates  map[string]syncthing.TransferRates
 	downloadProgress map[string]map[string]transferProgress
 	// unchanged: the last message left the screen as it was, so View returns
@@ -345,6 +348,10 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateBulk(msg)
 	case ignoredMsg:
 		return m.updateIgnored(msg)
+	case ratesDueMsg:
+		return m.updateRatesDue(msg)
+	case ratesMsg:
+		return m.updateRates(msg)
 	case reconcileMsg:
 		if msg.generation == m.generation && msg.id == m.reconcileID {
 			return m.startHydration()

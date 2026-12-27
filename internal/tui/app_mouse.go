@@ -18,6 +18,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	if m.task != nil {
 		return m, nil
 	}
+	message.Y -= m.bannerShift()
 	if message.Y == 2 {
 		if tab, ok := m.tabAt(message.X); ok {
 			m.region = focusMaster
@@ -81,7 +82,7 @@ func (m Model) updateEditorMouse(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	if m.editor().loading || m.editor().saving || m.editor().form == nil || m.editor().discardConfirm {
 		return m, nil
 	}
-	formY := message.Y - 4
+	formY := message.Y - 4 - m.bannerShift()
 	if m.editor().err != nil {
 		formY -= 2
 	}

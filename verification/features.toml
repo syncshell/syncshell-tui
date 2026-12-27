@@ -15,7 +15,7 @@
 # separated by spaces. "gap: why" says why there is none; class C may leave "".
 
 # Requests that change nothing in Syncthing.
-reads = ["Browse", "BrowseDirectory", "ConfigDocument", "ConfigPath", "DefaultResource", "Endpoint", "Events", "FileInfo", "FolderItems",
+reads = ["Browse", "BrowseDirectory", "ConfigDocument", "ConfigPath", "Connections", "DefaultResource", "Endpoint", "Events", "FileInfo", "FolderItems",
   "Hydrate", "HydrateBase", "HydrateDetails", "HydrateDevices", "HydrateFolders", "IgnorePatterns", "IgnoredEntries",
   "Local", "Logs", "RandomString", "RecentChanges", "Resource", "Section", "SystemPaths", "Themes", "ValidateDeviceID",
   "Versions"]

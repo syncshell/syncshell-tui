@@ -8,7 +8,7 @@ b453979d2b43 writes openContextMenu
 ab0a30465c19 writes openNoticeMenu
 8617f2981806 writes updateNoticeKey
 527e89f97741 writes updateMenu
-eeb62c7bfefc writes updateMainKey
+3bfb76e5dab5 writes updateMainKey
 97a3bc2246ab writes updateKey
 6cc498d8200a writes askConfirmation
 db6e69d09394 writes updateConfirm
@@ -29,7 +29,7 @@ aa92ad755309 writes saveSteps.err
 114ac29db358 writes updateVersionsRestored
 067f259f3742 link startHydration
 5505177b207e link firstHydrationCmd
-4e407b15880e link updateHydration
+1fb3482ffc30 link updateHydration
 dfa9c3e476e3 link expireRestart
 cb82edc3c067 link refreshSoon
 49ce2c029916 link scheduleReconcile

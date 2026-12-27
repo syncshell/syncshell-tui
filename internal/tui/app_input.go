@@ -99,13 +99,13 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		if m.region == focusMaster {
 			m.moveSelection(-1)
 		} else if m.region == focusDetail && m.hasDetails() {
-			m.detailSection = wrapIndex(m.detailSection-1, m.detailCount())
+			m = m.moveDetail(-1)
 		}
 	case "down", "j":
 		if m.region == focusMaster {
 			m.moveSelection(1)
 		} else if m.region == focusDetail && m.hasDetails() {
-			m.detailSection = wrapIndex(m.detailSection+1, m.detailCount())
+			m = m.moveDetail(1)
 		}
 	case "enter":
 		if m.region == focusMaster {

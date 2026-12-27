@@ -18,7 +18,7 @@ func TestMouseTogglesDetailSectionHeading(t *testing.T) {
 	t.Parallel()
 	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
-	model.width, model.height = 120, 40
+	model.width, model.height = 120, 29
 	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Documents"}}
 	model.keepSelections()
 	if !model.sectionOpen("folder", 0) {
@@ -39,7 +39,7 @@ func TestMouseSelectsTabsCategoriesAndRows(t *testing.T) {
 	t.Parallel()
 	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
-	model.width, model.height = 120, 40
+	model.width, model.height = 120, 29
 	model.snapshot.Config.Folders = []syncthing.Folder{
 		{ID: "alpha", Label: "Alpha"},
 		{ID: "beta", Label: "Beta"},
@@ -78,7 +78,7 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	t.Parallel()
 	model := clientModel(&fakeClient{})
 	model.updatedAt = time.Now()
-	model.width, model.height = 120, 40
+	model.width, model.height = 120, 29
 	model.task = &editorState{title: "Edit folder", loading: true, requestID: 1}
 	model.editor().loading = false
 	form := newForm(t, editorState{resourceKind: syncthing.ResourceFolder}, `{"id":"docs","path":"/data","devices":[]}`, formContext{
@@ -100,7 +100,7 @@ func TestMouseSelectsFormTabsAndControls(t *testing.T) {
 	if !findFormField(t, form, "devices").boolValue {
 		t.Fatal("membership control was not toggled")
 	}
-	assertFrameGeometry(t, model.View().Content, 120, 40)
+	assertFrameGeometry(t, model.View().Content, 120, 29)
 }
 
 // Clicks edited a form while it was saving.
@@ -180,7 +180,7 @@ func TestClickOnATabEndsTheSearch(t *testing.T) {
 	for _, from := range []int{overviewTab, conflictsTab} {
 		m := clientModel(&fakeClient{})
 		m.updatedAt = time.Now()
-		m.width, m.height = 120, 40
+		m.width, m.height = 120, 29
 		m.conflicts.loaded = true
 		m.activeTab = from
 		m, _ = m.updateKey(keyPress('/'))

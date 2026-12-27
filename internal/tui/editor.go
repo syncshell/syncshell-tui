@@ -374,7 +374,7 @@ func (m *Model) resizeEditor() {
 }
 
 // formHeight is what the title, the secrets note and the frame leave.
-func (m Model) formHeight() int { return max(5, m.height-9) }
+func (m Model) formHeight() int { return max(5, m.rows()-9) }
 
 func (m Model) editorView() string {
 	lines := []string{m.styles.selected.Render(sanitize(m.editor().title)), ""}

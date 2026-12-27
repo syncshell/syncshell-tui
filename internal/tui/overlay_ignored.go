@@ -137,7 +137,7 @@ func (m Model) ignoredView() string {
 	} else if len(m.ignored().items) == 0 {
 		lines = append(lines, "No ignored devices or folder offers")
 	} else {
-		visible, start := visibleSlice(m.ignored().items, m.ignored().selected, max(3, m.height-10))
+		visible, start := visibleSlice(m.ignored().items, m.ignored().selected, max(3, m.rows()-10))
 		if start > 0 {
 			lines = append(lines, m.styles.muted.Render("  ..."))
 		}

@@ -67,6 +67,9 @@ func (m Model) screenLayout(tabs bool) screenLayout {
 		views = max(m.viewsWidth(), min(m.width/2, m.deviceListWidth()))
 	}
 	layout := computeLayout(m.width, m.height, tabs, tabs && m.onFiles(), views)
+	if layout.mode != layoutTooSmall {
+		layout.bodyHeight = max(1, layout.bodyHeight-m.bannerShift())
+	}
 	if moved := m.moved[m.paneKind()]; tabs && moved != 0 && layout.mode == layoutWide {
 		layout.masterWidth = m.splitAt(layout.masterWidth + moved)
 		layout.detailWidth = layout.width - layout.masterWidth - 1

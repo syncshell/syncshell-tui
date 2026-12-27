@@ -634,9 +634,9 @@ func (m Model) updateFilesKey(key tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 	case "up", "k":
 		m.moveInTree(rows, at, -1)
 	case "pgdown":
-		m.moveInTree(rows, at, max(1, m.height-12))
+		m.moveInTree(rows, at, max(1, m.rows()-12))
 	case "pgup":
-		m.moveInTree(rows, at, -max(1, m.height-12))
+		m.moveInTree(rows, at, -max(1, m.rows()-12))
 	case "home", "g":
 		m.moveInTree(rows, at, -len(rows))
 	case "end", "G":

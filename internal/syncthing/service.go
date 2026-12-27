@@ -162,6 +162,13 @@ func (c *Client) Shutdown(ctx context.Context) error {
 	return c.post(ctx, "system/shutdown", nil, nil, nil)
 }
 
+// Connections reads the state and the counters of all connections.
+func (c *Client) Connections(ctx context.Context) (Connections, error) {
+	var result Connections
+	err := c.get(ctx, "system/connections", nil, &result)
+	return result, err
+}
+
 // Logs reads daemon log entries since the supplied timestamp.
 func (c *Client) Logs(ctx context.Context, since time.Time) (LogResponse, error) {
 	query := url.Values{}

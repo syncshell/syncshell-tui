@@ -27,17 +27,97 @@ func footerRows(tabs bool) int {
 }
 
 func (m Model) footerView(width int) string {
-	first := m.newsView(width)
+	news := m.newsView(width)
 	if m.task != nil {
-		if first == "" {
-			first = m.taskFooterView(width)
+		if news == "" {
+			news = m.taskFooterView(width)
 		}
-		return first
+		return news
 	}
-	if first == "" {
-		first = renderFooterHints(m.styles, width, m.moveHints()...)
+	rows := m.footerGrid(width)
+	if news != "" {
+		rows[0] = news
 	}
-	return first + "\n" + renderFooterHints(m.styles, width, m.otherHints()...)
+	return rows[0] + "\n" + rows[1]
+}
+
+// footerColumn has the hints of both rows that start at the same place. The
+// last ones of a row may be wider than what is above or below them.
+type footerColumn struct{ top, bottom []footerHint }
+
+func (m Model) footerGrid(width int) [2]string {
+	columns := m.footerColumns()
+	for {
+		for _, gap := range []int{3, 2} {
+			if rows, fits := m.drawColumns(columns, gap, width); fits {
+				return rows
+			}
+		}
+		// The hint with the highest spare number goes; the help lists it as well.
+		var worst *[]footerHint
+		at, spare := 0, 0
+		for index := range columns {
+			for _, side := range []*[]footerHint{&columns[index].top, &columns[index].bottom} {
+				for position, hint := range *side {
+					if hint.spare > spare {
+						worst, at, spare = side, position, hint.spare
+					}
+				}
+			}
+		}
+		if worst == nil {
+			rows, _ := m.drawColumns(columns, 2, width)
+			return rows
+		}
+		*worst = slices.Delete(slices.Clone(*worst), at, at+1)
+		columns = closeGaps(columns)
+	}
+}
+
+// closeGaps puts the hints of a row next to each other after one is gone.
+func closeGaps(columns []footerColumn) []footerColumn {
+	var rows [2][]footerHint
+	for _, column := range columns {
+		rows[0], rows[1] = append(rows[0], column.top...), append(rows[1], column.bottom...)
+	}
+	closed := make([]footerColumn, max(len(rows[0]), len(rows[1])))
+	for index := range closed {
+		if index < len(rows[0]) {
+			closed[index].top = rows[0][index : index+1]
+		}
+		if index < len(rows[1]) {
+			closed[index].bottom = rows[1][index : index+1]
+		}
+	}
+	return closed
+}
+
+func (m Model) drawColumns(columns []footerColumn, gap, width int) (rows [2]string, fits bool) {
+	fits = true
+	for index, column := range columns {
+		var cells [2]string
+		for row, hints := range [2][]footerHint{column.top, column.bottom} {
+			for at, hint := range hints {
+				if at > 0 {
+					cells[row] += strings.Repeat(" ", gap)
+				}
+				cells[row] += drawHint(m.styles, hint, " ")
+			}
+		}
+		wide := max(ansi.StringWidth(cells[0]), ansi.StringWidth(cells[1]))
+		for row := range rows {
+			if index > 0 {
+				rows[row] += strings.Repeat(" ", gap)
+			}
+			rows[row] += cells[row] + strings.Repeat(" ", wide-ansi.StringWidth(cells[row]))
+		}
+	}
+	for row := range rows {
+		rows[row] = strings.TrimRight(rows[row], " ")
+		fits = fits && ansi.StringWidth(rows[row])+1 <= width
+		rows[row] = fitCell(" "+rows[row], width)
+	}
+	return rows, fits
 }
 
 // newsView is empty when there is nothing to say.
@@ -63,38 +143,44 @@ func (m Model) newsView(width int) string {
 	return ""
 }
 
-// moveHints are for getting around. The tabs show their
-// numbers themselves, so that hint goes first. What opens something is the
+// footerColumns puts what moves around above what does something. The tabs show
+// their numbers themselves, so that hint goes first. What opens something is the
 // hardest to find out, so it stays.
-func (m Model) moveHints() []footerHint {
-	hints := []footerHint{{"1-3", "tabs", 5}}
-	if m.activeTab == overviewTab {
-		hints = append(hints, footerHint{"tab", "views", 3})
+func (m Model) footerColumns() []footerColumn {
+	one := func(key, label string, spare int) []footerHint { return []footerHint{{key, label, spare}} }
+	tabs, details := one("1-3", "tabs", 5), one("enter", "details", 4)
+	actions, help, quit := one("a", "actions", 0), one("?", "help", 0), one("q", "quit", 0)
+	moves := one("hjkl", "moves", 2)
+	if !m.hasDetails() {
+		moves = one("j/k", "moves", 2) // nothing to choose beside the list
 	}
-	if m.hasDetails() {
-		hints = append(hints, footerHint{"hjkl", "moves", 2})
-	} else {
-		hints = append(hints, footerHint{"j/k", "moves", 2}) // nothing to choose beside the list
+	var opens, find, resize []footerHint
+	if what := m.opensWhat(); what != "" {
+		opens = one("o", what, 0)
 	}
-	hints = append(hints, footerHint{"enter", "details", 4})
-	if opens := m.opensWhat(); opens != "" {
-		hints = append(hints, footerHint{"o", opens, 0})
-	}
-	return hints
-}
-
-func (m Model) otherHints() []footerHint {
-	hints := []footerHint{{"a", "actions", 0}}
 	// Notifications have no filter: the letters would act as commands.
 	if m.onFiles() {
-		hints = append(hints, footerHint{"/", "search", 0})
+		find = one("/", "search", 0)
 	} else if m.activeTab != notificationsTab {
-		hints = append(hints, footerHint{"/", "filter", 0})
+		find = one("/", "filter", 0)
 	}
-	if m.screenLayout(true).mode == layoutWide {
-		hints = append(hints, footerHint{"ctrl+<-/->", "resize panes", 1})
+	wide := m.screenLayout(true).mode == layoutWide
+	if wide {
+		resize = one("ctrl+<-/->", "resize panes", 1)
 	}
-	return append(hints, footerHint{"?", "help", 0}, footerHint{"q", "quit", 0})
+	switch {
+	case m.activeTab == overviewTab && wide:
+		return []footerColumn{{tabs, actions}, {one("tab", "views", 3), find}, {append(moves, details...), resize}, {opens, append(help, quit...)}}
+	case m.activeTab == overviewTab:
+		return []footerColumn{{tabs, actions}, {one("tab", "views", 3), find}, {moves, help}, {details, quit}, {opens, nil}}
+	case m.activeTab == conflictsTab && wide:
+		return []footerColumn{{tabs, actions}, {moves, find}, {details, resize}, {opens, append(help, quit...)}}
+	case m.activeTab == conflictsTab:
+		return []footerColumn{{tabs, actions}, {moves, find}, {details, help}, {opens, quit}}
+	case wide:
+		return []footerColumn{{tabs, actions}, {append(moves, details...), resize}, {nil, append(help, quit...)}}
+	}
+	return []footerColumn{{tabs, actions}, {moves, help}, {details, quit}}
 }
 
 // opensWhat names what ctrl+enter and o open now.
@@ -142,6 +228,14 @@ func (m Model) taskFooterView(width int) string {
 	return renderFooterHints(m.styles, width, hints...)
 }
 
+func drawHint(styles styleSet, hint footerHint, space string) string {
+	label := space + hint.label
+	if rest, found := strings.CutPrefix(hint.label, hint.key); found {
+		label = rest // [q]uit
+	}
+	return styles.accent.Render("["+hint.key+"]") + styles.text.Render(label)
+}
+
 // renderFooterHints keeps the hints on one line. When it is too long, first
 // the space after each key goes, then the gaps between the hints shrink, then
 // spare hints are left out; the help lists them as well.
@@ -151,11 +245,7 @@ func renderFooterHints(styles styleSet, width int, hints ...footerHint) string {
 		for _, space := range []struct{ key, hint string }{{" ", "   "}, {"", "   "}, {"", "  "}} {
 			parts := make([]string, len(hints))
 			for index, hint := range hints {
-				label := space.key + hint.label
-				if rest, found := strings.CutPrefix(hint.label, hint.key); found {
-					label = rest // [q]uit
-				}
-				parts[index] = styles.accent.Render("["+hint.key+"]") + styles.text.Render(label)
+				parts[index] = drawHint(styles, hint, space.key)
 			}
 			line = " " + strings.Join(parts, space.hint)
 			if ansi.StringWidth(line) <= width {

@@ -51,7 +51,7 @@ func (m Model) openFolderItems(kind syncthing.ItemKind) (Model, tea.Cmd) {
 		title:     titles[kind],
 		folderIDs: []string{folder.ID},
 		page:      1,
-		perPage:   max(5, m.height-11),
+		perPage:   max(5, m.rows()-11),
 		loading:   true,
 		requestID: m.nextRequestID(),
 	}
@@ -83,7 +83,7 @@ func (m Model) openRemoteItems() (Model, tea.Cmd) {
 		folderIDs: folderIDs,
 		deviceID:  device.DeviceID,
 		page:      1,
-		perPage:   max(5, m.height-11),
+		perPage:   max(5, m.rows()-11),
 		loading:   true,
 		requestID: m.nextRequestID(),
 	}

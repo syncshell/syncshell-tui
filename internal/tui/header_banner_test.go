@@ -1,0 +1,144 @@
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
+
+package tui
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+func bannerModel(name string) Model {
+	m := slotModel()
+	m.link, m.updatedAt = linkOnline, time.Now()
+	m.width, m.height = 120, 40
+	m.snapshot.System.Uptime = 50 * 3600
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL", Name: name}}
+	m.ratesKnown, m.rates = true, syncthing.TransferRates{Download: 2048}
+	return m
+}
+
+func TestBannerHasLogoDeviceAndState(t *testing.T) {
+	t.Parallel()
+	m := bannerModel("xps")
+	m.snapshot.Config.Folders = append(m.snapshot.Config.Folders, syncthing.Folder{ID: "music", Paused: true})
+	rows := strings.Split(ansi.Strip(m.headerView(120)), "\n")
+	if len(rows) != len(bannerLogo) {
+		t.Fatalf("%d rows", len(rows))
+	}
+	if want := " " + bannerLogo[1] + "  @⌂ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0]) {
+		t.Errorf("left side:\n%s", strings.Join(rows, "\n"))
+	}
+	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h   ↓ 2.0 KiB/s  ↑ 0 B/s") || !strings.Contains(rows[0], "●") {
+		t.Errorf("right side:\n%s", strings.Join(rows, "\n"))
+	}
+	if strings.Contains(strings.Join(rows, ""), "PAUSED") {
+		t.Error("one paused folder takes room in the header")
+	}
+	if view := ansi.Strip(bannerModel("a-rather-long-name-of-a-device").headerView(120)); !strings.Contains(view, "a-rather-long-name…") && !strings.Contains(view, "a-rather-long-name-of-a-device") {
+		t.Errorf("a long name:\n%s", view)
+	}
+	for width := minimumWidth; width <= 180; width += 5 {
+		for _, m.height = range []int{16, bannerHeight - 1, bannerHeight, 60} {
+			m.width, m.screen.current = width, false
+			assertFrameGeometry(t, m.View().Content, width, m.height)
+			if header := m.headerView(width); strings.Count(header, "\n") != m.bannerShift() {
+				t.Errorf("%d by %d: %d rows, room for %d", width, m.height, strings.Count(header, "\n")+1, m.bannerShift()+1)
+			}
+		}
+	}
+	m.link = linkDown
+	if view := ansi.Strip(m.headerView(m.width)); strings.Contains(view, "Uptime") || strings.Contains(view, "B/s") {
+		t.Errorf("without a connection nobody knows that:\n%s", view)
+	}
+}
+
+// Everything below the banner is two rows further down, also for the mouse.
+func TestMouseHitsBelowTheBanner(t *testing.T) {
+	t.Parallel()
+	for _, height := range []int{bannerHeight - 1, 40} {
+		m := bannerModel("xps")
+		m.height = height
+		for y, line := range strings.Split(screen(m), "\n") {
+			for name, right := range map[string]func(Model) bool{
+				"NOTIFICATIONS":     func(m Model) bool { return m.activeTab == notificationsTab },
+				"Devices":           func(m Model) bool { return m.focus == devicesFocus },
+				"Open in file tree": func(m Model) bool { return m.onFiles() },
+			} {
+				before, _, found := strings.Cut(line, name)
+				if !found {
+					continue
+				}
+				if clicked := sendAll(m, tea.MouseClickMsg{X: ansi.StringWidth(before) + 1, Y: y, Button: tea.MouseLeft}); !right(clicked) {
+					t.Errorf("%d rows: a click on %q went somewhere else", height, name)
+				}
+			}
+		}
+	}
+}
+
+func TestShortDuration(t *testing.T) {
+	t.Parallel()
+	for since, want := range map[time.Duration]string{0: "0m", 59 * time.Second: "0m", 12 * time.Minute: "12m", 3*time.Hour + 5*time.Minute: "3h 5m", 49 * time.Hour: "2d 1h"} {
+		if got := shortDuration(since); got != want {
+			t.Errorf("%v: %s, want %s", since, got, want)
+		}
+	}
+}
+
+// The rates were up to 30 seconds old. Now they are asked for every two
+// seconds, also after an answer failed, but only while there is a connection.
+func TestRatesAreCurrent(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		m := slotModel()
+		client := m.client.(*fakeClient)
+		m.link = linkOnline
+		answer := func(in int64) {
+			client.snapshot.Connections = syncthing.Connections{Total: syncthing.ConnectionTotals{At: time.Now(), InBytesTotal: in}}
+		}
+		turn := func() bool { // one request with its answer; false if none was made
+			due, ask := m.updateRatesDue(ratesDueMsg{m.generation})
+			message := ask()
+			if _, ok := message.(ratesMsg); !ok {
+				m = due
+				return false
+			}
+			m, _ = due.updateRates(message.(ratesMsg))
+			time.Sleep(ratesInterval)
+			return true
+		}
+		answer(1000)
+		if turn(); m.ratesKnown || m.ratesText() != "" {
+			t.Error("one answer is not enough for a rate")
+		}
+		answer(5000)
+		if turn(); !m.ratesKnown || m.rates.Download != 2000 || m.unchanged {
+			t.Errorf("rate %+v, known %v, drawn %v", m.rates, m.ratesKnown, !m.unchanged)
+		}
+		answer(9000)
+		if turn(); m.rates.Download != 2000 || !m.unchanged {
+			t.Errorf("the same rate %+v was drawn again: %v", m.rates, !m.unchanged)
+		}
+		m, _ = m.updateRates(ratesMsg{m.generation, syncthing.Connections{}, errors.New("refused")})
+		if m.ratesKnown || m.link != linkOnline {
+			t.Errorf("after an error: known %v, link %d", m.ratesKnown, m.link)
+		}
+		m.link = linkDown
+		if turn() {
+			t.Error("asked without a connection")
+		}
+		m.link = linkShutdown
+		if _, command := m.updateRatesDue(ratesDueMsg{m.generation}); command != nil {
+			t.Error("goes on after the end of the link")
+		}
+	})
+}

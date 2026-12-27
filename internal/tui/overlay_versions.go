@@ -441,7 +441,7 @@ func (m Model) versionsView() string {
 		lines = append(lines, "No file versions match")
 	} else {
 		files := m.filteredVersionFiles()
-		visible, start := visibleSlice(files, state.selected, max(3, m.height-12))
+		visible, start := visibleSlice(files, state.selected, max(3, m.rows()-12))
 		if start > 0 {
 			lines = append(lines, m.styles.muted.Render("  ..."))
 		}

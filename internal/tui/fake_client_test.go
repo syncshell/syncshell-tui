@@ -283,6 +283,10 @@ func (f *fakeClient) RecentChanges(ctx context.Context, _ int) ([]syncthing.Even
 	return nil, f.request(ctx)
 }
 
+func (f *fakeClient) Connections(ctx context.Context) (syncthing.Connections, error) {
+	return f.snapshot.Connections, f.request(ctx)
+}
+
 func (f *fakeClient) Logs(ctx context.Context, _ time.Time) (syncthing.LogResponse, error) {
 	return syncthing.LogResponse{Messages: []syncthing.LogEntry{{When: time.Now(), Level: "INFO", Message: "ready"}}}, f.request(ctx)
 }
@@ -522,7 +526,7 @@ func width(line string) int { return ansi.StringWidth(line) }
 func slotModel() Model {
 	m := clientModel(&fakeClient{})
 	m.updatedAt = time.Now()
-	m.width, m.height = 120, 36
+	m.width, m.height = 120, bannerHeight-1
 	m.snapshot.System.MyID = "LOCAL"
 	m.snapshot.System.StartTime = time.Now().Add(-time.Hour).Round(time.Second)
 	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "docs"}}

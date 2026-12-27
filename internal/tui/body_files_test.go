@@ -373,13 +373,14 @@ func TestDetailsOfAFolderInTheTree(t *testing.T) {
 	plain := strings.Split(ansi.Strip(view), "\n")
 	var order []string
 	for _, line := range plain {
-		for _, start := range []string{" ◕ Failed Items", " Failed: 8", " Out of sync: 1", " Some items could", " Send only:", " ⌂ Local State"} {
+		for _, start := range []string{" ⌂ Local State", "   ◕ Failed Items", "   Failed: 8", "   Out of sync: 1", "   Some items could", "   Send only:", "   3 files", "   ", " ▦ QR code"} {
 			if strings.HasPrefix(line, start) {
 				order = append(order, start)
 			}
 		}
 	}
-	if len(order) != 6 || !strings.HasPrefix(order[5], " ⌂") {
+	if strings.Join(slices.DeleteFunc(slices.Clone(order), func(start string) bool { return start == "   " }), "") !=
+		" ⌂ Local State   ◕ Failed Items   Failed: 8   Out of sync: 1   Some items could   Send only:   3 files ▦ QR code" {
 		t.Errorf("lines %q in\n%s", order, strings.Join(plain, "\n"))
 	}
 	if strings.Contains(view, m.styles.success.Render("●")) || strings.Contains(view, m.styles.success.Render("⌂")) {
@@ -405,4 +406,37 @@ func TestUnscannedFolderClaimsNothing(t *testing.T) {
 			t.Errorf("%s: dot %d, want %d", name, got, test.dot)
 		}
 	}
+}
+
+// The code opens with another step down or with enter, and is gone as soon as
+// one goes anywhere else.
+func TestCodeOpensAndClosesByItself(t *testing.T) {
+	t.Parallel()
+	const id = "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD"
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := filesModel()
+		m.width, m.height, m.focus = 120, bannerHeight, filesFocus
+		m.snapshot.System.MyID = id
+		m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: id, Name: "laptop"}}
+		m.chooseFile(fileKey{folder: "docs"})
+		shows := func(m Model) bool { return strings.Contains(screen(m), ansi.Strip(qrLines(id)[3])) }
+		for _, step := range []struct {
+			key  string
+			row  int
+			open bool
+		}{
+			{"enter", -2, false}, {"j", -1, false}, {"j", treeLocal, false}, {"j", treeCode, false}, {"j", treeCodeOpen, true},
+			{"k", treeLocal, false}, {"j", treeCode, false}, {"enter", treeCodeOpen, true}, {"enter", treeCode, false},
+			{"j", treeCodeOpen, true}, {"j", -2, false}, {"k", treeCode, false}, {"j", treeCodeOpen, true}, {"h", -1, false},
+		} {
+			m = press(m, step.key)
+			if got := m.treeStep(); got != step.row || shows(m) != step.open {
+				t.Fatalf("after %s: row %d, open %v, want %d and %v\n%s", step.key, got, shows(m), step.row, step.open, screen(m))
+			}
+		}
+		m.region, m.detailSection, m.height = focusDetail, len(m.detailActions())+treeCodeOpen, 20
+		if shown := screen(m); shows(m) || !strings.Contains(shown, "does not fit") || !strings.Contains(shown, "LTMRWAD") {
+			t.Errorf("in a low window:\n%s", shown)
+		}
+	})
 }

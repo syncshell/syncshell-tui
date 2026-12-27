@@ -162,10 +162,6 @@ func (m Model) fieldRow(icon, label, value string, width int) string {
 	return m.fieldCell("   "+icon+" "+m.styles.info.Render(label), value, width)
 }
 
-func (m Model) topLevelFieldRow(icon, label, value string, width int) string {
-	return m.fieldCell(" "+icon+" "+m.styles.info.Render(label), value, width)
-}
-
 // fieldCell cuts a value that is too long, not the label that says what it is.
 // Of a path the end says the most.
 func (m Model) fieldCell(left, value string, width int) string {
@@ -181,11 +177,14 @@ func (m Model) fieldCell(left, value string, width int) string {
 }
 
 func stateCounts(files int, bytes int64) string {
-	noun := " files"
+	return countFiles(files) + " · " + formatBytes(bytes)
+}
+
+func countFiles(files int) string {
 	if files == 1 {
-		noun = " file"
+		return "1 file"
 	}
-	return formatCount(files) + noun + " · " + formatBytes(bytes)
+	return formatCount(files) + " files"
 }
 
 // shortCount rounds to four characters at most. It changes to the next unit a
