@@ -400,6 +400,9 @@ func (w *world) do(folder, action string) error {
 	case "folder":
 		field, value, _ := strings.Cut(arg, " ")
 		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{field: json.RawMessage(value)}, nil)
+	case "default":
+		field, value, _ := strings.Cut(arg, " ")
+		return w.api(w.a, "PATCH", "/rest/config/defaults/folder", map[string]any{field: json.RawMessage(value)}, nil)
 	case "option", "ldap":
 		name, value, _ := strings.Cut(arg, " ")
 		section := map[string]string{"option": "options", "ldap": "ldap"}[verb]

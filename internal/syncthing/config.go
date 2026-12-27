@@ -6,6 +6,7 @@ package syncthing
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/url"
@@ -254,6 +255,8 @@ func validSection(section ConfigSection) bool {
 // request, so it happens for all or for none and Syncthing saves only once.
 // They are read right before, and only those that change are sent: whatever is
 // changed elsewhere in the rest of the configuration survives.
+//
+// Folders that takesDefaults names are the exception, with a PATCH for each.
 func (c *Client) SetResourcesPaused(
 	ctx context.Context,
 	kind ResourceKind,
@@ -268,23 +271,66 @@ func (c *Client) SetResourcesPaused(
 	if err := c.get(ctx, path, nil, &current); err != nil {
 		return err
 	}
+	var defaults map[string]json.RawMessage
+	if kind == ResourceFolder {
+		if err := c.get(ctx, "config/defaults/folder", nil, &defaults); err != nil {
+			return err
+		}
+	}
 	key := map[ResourceKind]string{ResourceFolder: "id", ResourceDevice: "deviceID"}[kind]
 	value := json.RawMessage(strconv.FormatBool(paused))
-	var changed []map[string]json.RawMessage
+	var together []map[string]json.RawMessage
+	var alone []string
 	for _, item := range current {
 		var id string
 		if err := json.Unmarshal(item[key], &id); err != nil {
 			return failure("Syncthing sent an entry without an identity", err)
 		}
-		if slices.Contains(ids, id) && string(item["paused"]) != string(value) {
-			item["paused"] = value
-			changed = append(changed, item)
+		if !slices.Contains(ids, id) || string(item["paused"]) == string(value) {
+			continue
+		}
+		if takesDefaults(item, defaults) {
+			alone = append(alone, id)
+			continue
+		}
+		item["paused"] = value
+		together = append(together, item)
+	}
+	if len(together) > 0 {
+		if err := c.jsonRequest(ctx, http.MethodPut, path, nil, together, nil); err != nil {
+			return err
 		}
 	}
-	if len(changed) == 0 {
-		return nil
+	failures := applyBulk(alone, func(id string) string { return id }, func(id string) error {
+		return c.SetFolderPaused(ctx, id, paused)
+	})
+	if len(failures) > 0 {
+		id := slices.Min(slices.Collect(maps.Keys(failures)))
+		return failure(fmt.Sprintf("%d of %d folders were not changed; %s: %s",
+			len(failures), len(together)+len(alone), id, failures[id]), nil)
 	}
-	return c.jsonRequest(ctx, http.MethodPut, path, nil, changed, nil)
+	return nil
+}
+
+// takesDefaults reports whether a PUT of the folder would change its
+// versioning: Syncthing adds the parameters of the folder defaults that the
+// folder does not have. One of them, cleanoutDays, deletes old versions.
+func takesDefaults(folder, defaults map[string]json.RawMessage) bool {
+	var own, added struct {
+		Params map[string]json.RawMessage `json:"params"`
+	}
+	if defaults["versioning"] == nil || json.Unmarshal(defaults["versioning"], &added) != nil {
+		return defaults != nil // not known, so better alone
+	}
+	if json.Unmarshal(folder["versioning"], &own) != nil {
+		return true
+	}
+	for name := range added.Params {
+		if _, ok := own.Params[name]; !ok {
+			return true
+		}
+	}
+	return false
 }
 
 // applyBulk runs independent mutations and keeps every failure by identity.

@@ -458,46 +458,53 @@ func TestNoSilentConnectionAndNoWaitBehindAScan(t *testing.T) {
 }
 
 // One request for all: what the user did not name, fields that the TUI does
-// not know, and changes made elsewhere must survive it.
+// not know, and changes made elsewhere must survive it. Syncthing fills missing
+// versioning parameters from the folder defaults on a PUT, so such a folder
+// goes alone, with a PATCH.
 func TestPauseAllSendsOnlyWhatChanges(t *testing.T) {
 	t.Parallel()
+	const none = `"versioning":{"type":"","params":{}}`
+	const simple = `"versioning":{"type":"simple","params":{"keep":"7"}}`
 	for name, test := range map[string]struct {
-		kind    ResourceKind
-		ids     []string
-		current string
-		want    string
+		kind     ResourceKind
+		ids      []string
+		current  string
+		defaults string
+		want     []string
 	}{
 		"folders": {ResourceFolder, []string{"a", "b", "gone"},
-			`[{"id":"a","paused":false,"future":{"x":1.50}},{"id":"b","paused":true},{"id":"new","paused":false}]`,
-			`[{"future":{"x":1.50},"id":"a","paused":true}]`},
+			`[{"id":"a","paused":false,"future":{"x":1.50},` + none + `},{"id":"b","paused":true},{"id":"new","paused":false}]`,
+			`{` + none + `}`,
+			[]string{`PUT folders [{"future":{"x":1.50},"id":"a","paused":true,` + none + `}]`}},
 		"devices": {ResourceDevice, []string{"PEER"},
-			`[{"deviceID":"PEER","paused":false},{"deviceID":"ME","paused":false}]`,
-			`[{"deviceID":"PEER","paused":true}]`},
-		"nothing to do": {ResourceFolder, []string{"b"}, `[{"id":"b","paused":true}]`, ""},
+			`[{"deviceID":"PEER","paused":false},{"deviceID":"ME","paused":false}]`, "",
+			[]string{`PUT devices [{"deviceID":"PEER","paused":true}]`}},
+		"versioning in the defaults": {ResourceFolder, []string{"a", "b"},
+			`[{"id":"a","paused":false,` + none + `},{"id":"b","paused":false,` + simple + `}]`,
+			`{` + simple + `}`,
+			[]string{`PUT folders [{"id":"b","paused":true,` + simple + `}]`, `PATCH folders/a {"paused":true}`}},
+		"nothing to do": {ResourceFolder, []string{"b"}, `[{"id":"b","paused":true}]`, `{` + none + `}`, nil},
 	} {
 		var sent []string
 		server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
-			if want := "/rest/config/" + string(test.kind) + "s"; request.URL.Path != want {
-				t.Errorf("%s: path %s, want %s", name, request.URL.Path, want)
-			}
-			if request.Method == http.MethodGet {
+			path := strings.TrimPrefix(request.URL.Path, "/rest/config/")
+			switch {
+			case request.Method != http.MethodGet:
+				body, _ := io.ReadAll(request.Body)
+				sent = append(sent, request.Method+" "+path+" "+strings.TrimSpace(string(body)))
+			case path == "defaults/folder":
+				_, _ = io.WriteString(response, test.defaults)
+			default:
 				_, _ = io.WriteString(response, test.current)
-				return
 			}
-			body, _ := io.ReadAll(request.Body)
-			sent = append(sent, request.Method+" "+strings.TrimSpace(string(body)))
 		}))
 		client := newTestClient(t, server.URL)
 		if err := client.SetResourcesPaused(context.Background(), test.kind, test.ids, true); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 		server.Close()
-		var want []string
-		if test.want != "" {
-			want = []string{"PUT " + test.want}
-		}
-		if !slices.Equal(sent, want) {
-			t.Errorf("%s: sent %q, want %q", name, sent, want)
+		if !slices.Equal(sent, test.want) {
+			t.Errorf("%s: sent %q, want %q", name, sent, test.want)
 		}
 	}
 }
