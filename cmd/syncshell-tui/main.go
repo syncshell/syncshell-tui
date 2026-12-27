@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 // Command syncshell-tui is a terminal control surface for a Syncthing daemon.
 package main
@@ -38,6 +38,7 @@ type options struct {
 	icons       string
 	color       string
 	theme       string
+	intro       bool
 	showVersion bool
 }
 
@@ -55,6 +56,7 @@ func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	flags.StringVar(&parsed.icons, "icons", "unicode", "icon profile: unicode, nerd, or ascii")
 	flags.StringVar(&parsed.color, "color", "auto", "color mode: auto, always, or never")
 	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto, dark, light, or a discovered theme name")
+	flags.BoolVar(&parsed.intro, "intro", true, "show the logo after the start")
 	flags.BoolVar(&parsed.showVersion, "version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
@@ -93,6 +95,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		Icons: iconProfile, Themes: themes,
 		PreferredColorProfile: colorPolicy.profile,
 		ColorLocked:           colorPolicy.locked,
+		Intro:                 parsed.intro,
 	}
 	var model tui.Model
 	target, err := syncthing.Discover(ctx, parsed.discovery)

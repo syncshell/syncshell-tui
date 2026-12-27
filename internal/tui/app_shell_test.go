@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package tui
 
@@ -61,7 +61,7 @@ func TestShellRendersInitialAndConnectedStates(t *testing.T) {
 	model.width, model.height = 80, 24
 	loading := ansi.Strip(model.View().Content)
 	if !strings.Contains(loading, "Loading folders and devices") ||
-		strings.Contains(loading, "OVERVIEW") {
+		strings.Contains(loading, "No configured folders") {
 		t.Fatalf("loading frame:\n%s", loading)
 	}
 

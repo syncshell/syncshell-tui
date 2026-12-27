@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package tui
 
@@ -242,7 +242,7 @@ func newRandomUse(t *testing.T) *randomUse {
 			Errors:         []syncthing.SystemError{{When: time.Unix(5, 0), Message: "disk full"}}, RestartRequired: true,
 		},
 	}
-	u := &randomUse{t: t, client: client, m: New(t.Context(), client, Options{}), newest: map[string]string{}}
+	u := &randomUse{t: t, client: client, m: New(t.Context(), client, Options{Intro: true}), newest: map[string]string{}}
 	u.request(u.m.Init())
 	u.update(tea.WindowSizeMsg{Width: 120, Height: 36})
 	for u.m.updatedAt.IsZero() || u.m.loading {

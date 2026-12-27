@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package tui
 
@@ -61,6 +61,7 @@ type firstStartMsg struct {
 // NewFirstStart creates a root model for a computer where Syncthing never ran.
 func NewFirstStart(parent context.Context, first FirstStart, options Options) Model {
 	m := New(parent, nil, options)
+	m.intro = nil // its own screen shows the logo
 	m.first = &firstStartState{options: first}
 	m.ticking = false // Init only asks for the colors
 	if !first.Installed {

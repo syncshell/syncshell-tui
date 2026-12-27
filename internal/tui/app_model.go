@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 // Package tui is the Bubble Tea terminal interface for one Syncthing daemon.
 //
@@ -119,6 +119,8 @@ type Model struct {
 	statusSent string
 	quitting   bool
 
+	intro *introState
+
 	// first is set while Syncthing never ran; client is nil until it is found.
 	first *firstStartState
 }
@@ -129,6 +131,7 @@ type Options struct {
 	Themes                *ThemeCatalog
 	PreferredColorProfile colorprofile.Profile
 	ColorLocked           bool
+	Intro                 bool // show the logo after the start
 }
 
 // New creates a root model for one selected Syncthing instance.
@@ -158,6 +161,9 @@ func New(parent context.Context, selected Client, options Options) Model {
 		downloadProgress: make(map[string]map[string]transferProgress),
 		screen:           &drawnScreen{},
 	}
+	if options.Intro {
+		m.intro = &introState{}
+	}
 	m.resizeFilters()
 	m.restyle()
 	return m
@@ -169,6 +175,7 @@ func (m Model) Init() tea.Cmd {
 		return requestTerminalColors() // never start Syncthing by itself
 	}
 	return tea.Batch(
+		func() tea.Msg { return introMsg{} },
 		firstHydrationCmd(m.ctx, m.client, m.generation, m.hydrationID),
 		m.loadingSpinner.Tick,
 		requestTerminalColors(),
@@ -206,6 +213,12 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		if updated, command, handled := m.updateFirstStart(message); handled {
 			return updated, command
 		}
+	}
+	switch message.(type) {
+	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg:
+		m.intro = nil
+	case introMsg:
+		return m.updateIntro()
 	}
 	switch msg := message.(type) {
 	case tea.WindowSizeMsg:

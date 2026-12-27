@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package tui
 
@@ -43,22 +43,29 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 	if m.first != nil {
 		return m.firstStartView(layout)
 	}
-	if m.updatedAt.IsZero() && m.link != linkOnline {
-		if m.linkErr != nil {
-			return m.initialErrorView(layout)
-		}
-		return m.loadingView(layout)
+	loading := m.updatedAt.IsZero() && m.link != linkOnline
+	if loading && m.linkErr != nil {
+		return m.initialErrorView(layout)
 	}
-	body := m.workspaceBody(layout)
-	if m.task != nil {
+	body := ""
+	switch {
+	case m.task != nil:
 		body = m.task.view(m)
+	case loading:
+		body = m.loadingView(layout)
+	default:
+		body = m.workspaceBody(layout)
+	}
+	body = fillBlock(body, layout.width, layout.bodyHeight)
+	if m.task == nil {
+		body = m.drawIntro(body, layout.width)
 	}
 	rows := []string{m.headerView(layout.width), divider(m.styles, layout.width)}
 	if hasTabs {
 		rows = append(rows, m.tabsView(layout.width), divider(m.styles, layout.width))
 	}
 	rows = append(rows,
-		fillBlock(body, layout.width, layout.bodyHeight),
+		body,
 		divider(m.styles, layout.width),
 		m.footerView(layout.width),
 	)
@@ -108,12 +115,11 @@ func (m Model) logoLines(layout screenLayout) []string {
 	return lines
 }
 
+// loadingView keeps to the lower edge, below the logo.
 func (m Model) loadingView(layout screenLayout) string {
-	lines := append(m.logoLines(layout), "",
-		centerCell(m.loadingSpinner.View()+" Loading folders and devices", layout.width),
-		m.styles.muted.Render(centerCell(sanitize(m.client.Endpoint()), layout.width)),
-	)
-	return centeredBlock(lines, layout.width, layout.height)
+	return strings.Repeat("\n", max(0, layout.bodyHeight-3)) +
+		centerCell(m.loadingSpinner.View()+" Loading folders and devices", layout.width) + "\n" +
+		m.styles.muted.Render(centerCell(sanitize(m.client.Endpoint()), layout.width))
 }
 
 // retryingText says that the TUI keeps trying without the user.
