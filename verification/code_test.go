@@ -119,15 +119,7 @@ func functionSums(t *testing.T, directory string) map[string]string {
 		t.Fatal(err)
 	}
 	sums := make(map[string]string)
-	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		set := token.NewFileSet()
-		file, err := parser.ParseFile(set, path, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, file := range parseFiles(t, token.NewFileSet(), files) {
 		for _, declaration := range file.Decls {
 			function, ok := declaration.(*ast.FuncDecl)
 			if !ok {
@@ -141,6 +133,23 @@ func functionSums(t *testing.T, directory string) map[string]string {
 		}
 	}
 	return sums
+}
+
+// parseFiles parses the files that are not tests, by path.
+func parseFiles(t *testing.T, set *token.FileSet, paths []string) map[string]*ast.File {
+	t.Helper()
+	files := make(map[string]*ast.File)
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(set, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[path] = file
+	}
+	return files
 }
 
 func functionName(function *ast.FuncDecl) string {

@@ -28,13 +28,13 @@ steps = ["world option maxRecvKbps 0", "wait_text UP TO DATE 120"]
 
 [[stage]]
 name = "local-changes"
-steps = ["world folder_type receiveonly", "world expect a /rest/config/folders/alpha type \"receiveonly\"", "pause 3", "world write a only-here.txt", "wait_text LOCAL ADDITIONS 60",
+steps = ["world folder type \"receiveonly\"", "world expect a /rest/config/folders/alpha type \"receiveonly\"", "pause 3", "world write a only-here.txt", "wait_text LOCAL ADDITIONS 60",
   "key a", "select Local changes", "key enter", "wait_text only-here.txt", "shot local-changes", "key esc"]
 wire = []
 
 [[stage]]
 name = "remote-needed"
-steps = ["world folder_type sendreceive", "world pause b true", "world write a for-b.txt", "key l", "select \\S+ b ", "wait_text OUT OF SYNC|SYNCING|% 60",
+steps = ["world folder type \"sendreceive\"", "world pause b true", "world write a for-b.txt", "key l", "select \\S+ b ", "wait_text OUT OF SYNC|SYNCING|% 60",
   "key a", "select Remote needed items", "key enter", "wait_text for-b.txt 20", "shot remote-needed", "key esc"]
 wire = []
 

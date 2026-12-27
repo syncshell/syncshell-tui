@@ -364,7 +364,6 @@ func reap(home string) {
 //	pause a|b BOOL     that instance pauses the folder or resumes it
 //	remove a|b NAME    deletes NAME in that instance's folder and rescans there
 //	offer ID           B shares a new folder ID with A
-//	folder_type TYPE   A's folder becomes TYPE (sendonly, receiveonly, ...)
 //	versioning         A keeps simple versions of its folder
 //	write a|b NAME [TEXT]  writes NAME in that instance's folder and rescans there
 //	put a|b NAME [TEXT]    writes it, but nobody is told
@@ -373,7 +372,7 @@ func reap(home string) {
 //	local_folder ID    A gets folder ID shared with nobody
 //	option NAME JSON   A gets that option
 //	ldap FIELD JSON    A gets that LDAP setting
-//	folder FIELD JSON  A's folder gets that field
+//	folder FIELD JSON  A's folder gets that field, such as type "sendonly"
 //	refuse METHOD PATH the next write of the TUI that starts like this fails
 //
 // and the checks of expect.
@@ -430,8 +429,6 @@ func (w *world) do(folder, action string) error {
 		}
 		return w.api(w.b, "POST", "/rest/config/folders", map[string]any{"id": arg, "label": arg, "path": path,
 			"devices": []map[string]string{{"deviceID": w.a.deviceID}}}, nil)
-	case "folder_type":
-		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{"type": arg}, nil)
 	case "versioning":
 		return w.api(w.a, "PATCH", "/rest/config/folders/"+folder, map[string]any{"versioning": map[string]any{
 			"type": "simple", "params": map[string]string{"keep": "5"}}}, nil)

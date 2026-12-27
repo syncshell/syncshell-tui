@@ -28,7 +28,7 @@ changes = ["~device {b} ignoredFolders"]
 # once; the menu needs both.
 [[stage]]
 name = "override-prepare"
-steps = ["key 1", "world folder_type sendonly", "pause 3", "world write b from-b.txt", "wait_text OUT OF SYNC|LOCAL CHANGES|CHANGED 60", "shot override-ready"]
+steps = ["key 1", "world folder type \"sendonly\"", "pause 3", "world write b from-b.txt", "wait_text OUT OF SYNC|LOCAL CHANGES|CHANGED 60", "shot override-ready"]
 
 [[stage]]
 name = "override"
@@ -40,7 +40,7 @@ changes = []
 # A receive-only folder with a file only A has: revert removes it.
 [[stage]]
 name = "revert-prepare"
-steps = ["world folder_type receiveonly", "pause 3", "world write a local-only.txt", "wait_text LOCAL ADDITIONS 60", "shot revert-ready"]
+steps = ["world folder type \"receiveonly\"", "pause 3", "world write a local-only.txt", "wait_text LOCAL ADDITIONS 60", "shot revert-ready"]
 
 [[stage]]
 name = "revert"
@@ -53,7 +53,7 @@ disk_absent = ["{root}/fx/a/alpha/local-only.txt"]
 # B changes a file twice; A keeps the old copy as a version.
 [[stage]]
 name = "versions-prepare"
-steps = ["world folder_type sendreceive", "world versioning", "world write b doc.txt first", "world expect_file a doc.txt first",
+steps = ["world folder type \"sendreceive\"", "world versioning", "world write b doc.txt first", "world expect_file a doc.txt first",
   "world write b doc.txt second", "world expect_file a doc.txt second", "world write b doc.txt third", "world expect_file a doc.txt third",
   "wait_text UP TO DATE 60"]
 

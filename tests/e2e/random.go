@@ -126,9 +126,8 @@ func (w *world) idOf(name string) string {
 }
 
 // randomKeys picks a key that means something on this screen, or in a menu the
-// way to any entry.
-// Forms with the connection's own settings are never saved, and Syncthing is
-// not shut down: both would end the use early.
+// way to any entry. Forms with the connection's own settings are never saved,
+// and Syncthing is not shut down: both would end the use early.
 func randomKeys(random *rand.Rand, screen string) []string {
 	likely := "a a a ctrl+p ctrl+p j k h l enter esc tab 1 1 1 2 3 p s r ?"
 	switch {
@@ -163,18 +162,25 @@ func asks(screen string) bool {
 // onlyByRequests names a change that no recorded request can have made.
 func onlyByRequests(changes, writes []string) error {
 	for _, change := range changes {
-		section, id, _ := strings.Cut(strings.TrimLeft(change, "+-~"), " ")
-		id, _, _ = strings.Cut(id, " ")
-		path := map[string]string{"folder": "/rest/config/folders", "device": "/rest/config/devices"}[section]
-		if path == "" {
-			path = "/rest/config/" + section
+		section, rest, _ := strings.Cut(strings.TrimLeft(change, "+-~"), " ")
+		paths := []string{"/rest/config", "/rest/config/" + section}
+		id, _, _ := strings.Cut(rest, " ")
+		switch section {
+		case "folder":
+			// Removing a device also takes it out of the folders.
+			paths = append(paths, "/rest/config/folders/"+id, "DELETE /rest/config/devices/")
+		case "device":
+			paths = append(paths, "/rest/config/devices/"+id)
+		case "defaults":
+			paths = append(paths, "/rest/config/defaults/")
+		}
+		if strings.HasPrefix(change, "+") { // an add names no ID
+			paths = append(paths, "/rest/config/"+section+"s")
 		}
 		if !slices.ContainsFunc(writes, func(write string) bool {
-			_, target, _ := strings.Cut(write, " ")
-			whole := target == "/rest/config" || target == path
-			// Removing a device also takes it out of the folders.
-			return whole || strings.HasPrefix(target, path+"/") && (id == "" || strings.HasSuffix(target, id) || path == "/rest/config/defaults") ||
-				section == "folder" && strings.HasPrefix(write, "DELETE /rest/config/devices/")
+			return slices.ContainsFunc(paths, func(path string) bool {
+				return strings.HasSuffix(write, " "+path) || strings.HasSuffix(path, "/") && strings.Contains(write, path)
+			})
 		}) {
 			return fmt.Errorf("%s, but no request did that: %q", change, writes)
 		}

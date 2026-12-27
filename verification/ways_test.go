@@ -5,7 +5,6 @@ package verification
 
 import (
 	"go/ast"
-	"go/parser"
 	"go/token"
 	"path/filepath"
 	"strconv"
@@ -36,14 +35,7 @@ func readOffered(t *testing.T) offered {
 	paths = append(paths, "../internal/conflicts/conflicts.go", "../internal/localfiles/localfiles.go") // parts of Client
 	found := offered{ways: map[string][]place{}, labels: map[string][]string{}, calls: map[string]bool{}, bodies: map[string]place{}}
 	files := token.NewFileSet()
-	for _, path := range paths {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(files, path, nil, parser.SkipObjectResolution)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for path, file := range parseFiles(t, files, paths) {
 		at := func(body []ast.Stmt) place {
 			return place{filepath.Base(path), files.Position(body[0].Pos()).Line, files.Position(body[len(body)-1].End()).Line}
 		}
@@ -84,7 +76,7 @@ func (o offered) addFunction(function *ast.FuncDecl, at func([]ast.Stmt) place) 
 	o.bodies[name] = at(function.Body.List)
 	message := messageOf(function)
 	if message == "MouseClickMsg" || strings.HasPrefix(function.Name.Name, "click") {
-		o.ways["click "+name] = []place{o.bodies[name]}
+		o.add("click "+name, o.bodies[name])
 	}
 	takesKeys := message == "KeyPressMsg" || strings.HasSuffix(name, "Key")
 	ast.Inspect(function.Body, func(node ast.Node) bool {
@@ -95,10 +87,10 @@ func (o offered) addFunction(function *ast.FuncDecl, at func([]ast.Stmt) place) 
 					continue
 				}
 				if key, ok := text(value); ok && takesKeys {
-					o.ways["key "+name+" "+key] = append(o.ways["key "+name+" "+key], at(node.Body))
+					o.add("key "+name+" "+key, at(node.Body))
 				}
 				if action, ok := value.(*ast.Ident); ok && strings.HasPrefix(action.Name, "action") && strings.HasPrefix(name, "dispatch") {
-					o.ways["menu "+action.Name] = append(o.ways["menu "+action.Name], at(node.Body))
+					o.add("menu "+action.Name, at(node.Body))
 				}
 			}
 		case *ast.IfStmt:
@@ -108,9 +100,9 @@ func (o offered) addFunction(function *ast.FuncDecl, at func([]ast.Stmt) place) 
 					return true
 				}
 				if key, ok := text(compared.Y); ok && compared.Op == token.EQL {
-					o.ways["key "+name+" "+key] = append(o.ways["key "+name+" "+key], at(node.Body.List))
+					o.add("key "+name+" "+key, at(node.Body.List))
 				} else if ok && compared.Op == token.NEQ { // the key is what goes on behind
-					o.ways["key "+name+" "+key] = append(o.ways["key "+name+" "+key], at(function.Body.List[len(function.Body.List)-1:]))
+					o.add("key "+name+" "+key, at(function.Body.List[len(function.Body.List)-1:]))
 				}
 				return true
 			})
@@ -118,6 +110,8 @@ func (o offered) addFunction(function *ast.FuncDecl, at func([]ast.Stmt) place) 
 		return true
 	})
 }
+
+func (o offered) add(way string, place place) { o.ways[way] = append(o.ways[way], place) }
 
 // addLabel notes the fixed first part of a menu entry's label.
 func (o offered) addLabel(entry *ast.CompositeLit) {
