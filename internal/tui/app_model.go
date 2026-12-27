@@ -321,6 +321,8 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateVersions(msg)
 	case versionsRestoredMsg:
 		return m.updateVersionsRestored(msg)
+	case compareMsg:
+		return m.updateCompare(msg)
 	case viewerMsg:
 		return m.updateViewer(msg)
 	case hostVerifiedMsg:

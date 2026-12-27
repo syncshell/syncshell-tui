@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -44,50 +45,48 @@ func verifyHostCmd(ctx context.Context, client localfiles.Instance, generation i
 	}
 }
 
-func (m Model) openConflictMenu() Model {
+// conflictActions are the versions of the selected conflict, which open in their
+// program, and then what can be done with them.
+func (m Model) conflictActions() []actionEntry {
 	group, ok := m.selectedConflict()
 	if !ok {
-		return m
+		return nil
 	}
-	var entries []actionEntry
-	if m.host.Open {
-		entries = append(entries, actionEntry{
-			label: "Open containing directory", kind: actionOpenConflictFolder,
-		})
+	var versions, actions []actionEntry
+	if group.Current != nil {
+		versions = append(versions, actionEntry{label: "Open current file", kind: actionOpenConflictFile, target: group.Path})
 	}
-	if m.host.Restore && group.Current == nil {
-		for _, file := range group.Copies {
-			if file.Available {
-				entries = append(entries, actionEntry{
-					label: "Restore " + file.Name, kind: actionRestoreConflict,
-					target: file.Path,
-				})
-			}
+	for index, file := range group.Copies {
+		which := "" // only one is just the copy
+		if len(group.Copies) > 1 {
+			which = fmt.Sprintf(" copy %d", index+1)
+		}
+		versions = append(versions, actionEntry{label: "Open" + cmp.Or(which, " copy"), kind: actionOpenConflictFile, target: file.Path})
+		switch {
+		case !file.Available:
+		case group.Current != nil && group.Current.Available:
+			actions = append(actions, actionEntry{label: "Compare" + which, kind: actionCompareConflict, target: file.Path})
+		case group.Current == nil && m.host.Restore:
+			actions = append(actions, actionEntry{label: "Rename back" + which, kind: actionRestoreConflict, target: file.Path})
 		}
 	}
-	if len(entries) == 0 {
-		m.feedback = footerNote{
-			text: cmp.Or(m.host.Reason, "No local action is available for this conflict"),
-			role: roleWarning,
-		}
-		return m
+	return append(append(versions, actions...), actionEntry{label: "Open containing folder", kind: actionOpenConflictFolder})
+}
+
+func (m Model) openConflictMenu() Model {
+	if group, ok := m.selectedConflict(); ok {
+		m.task = &actionMenu{title: group.Path, entries: m.conflictActions(), subject: "conflict:" + group.ID}
 	}
-	m.task = &actionMenu{title: group.Path, entries: entries, subject: "conflict:" + group.ID}
 	return m
 }
 
-func (m Model) openConflictFolder() (Model, tea.Cmd) {
+// openConflict shows a version, or the directory that it is in.
+func (m Model) openConflict(target string) (Model, tea.Cmd) {
 	group, ok := m.selectedConflict()
-	if !ok || !m.host.Open {
+	if !ok {
 		return m, nil
 	}
-	return m.startLocalAction("Opened conflict directory", func(ctx context.Context) error {
-		capabilities := localfiles.Verify(ctx, m.client)
-		if !capabilities.Open {
-			return errors.New(capabilities.Reason)
-		}
-		return localfiles.OpenDirectory(ctx, group.Root, m.snapshot.System.Tilde, group.Path)
-	})
+	return m.openLocal(syncthing.Folder{ID: group.FolderID, Label: group.FolderName, Path: group.Root}, target)
 }
 
 // conflictCopy finds a copy by its group and path; a refresh may have moved

@@ -98,19 +98,19 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 	case "up", "k":
 		if m.region == focusMaster {
 			m.moveSelection(-1)
-		} else if m.region == focusDetail && m.activeTab == overviewTab {
+		} else if m.region == focusDetail && m.hasDetails() {
 			m.detailSection = wrapIndex(m.detailSection-1, m.detailCount())
 		}
 	case "down", "j":
 		if m.region == focusMaster {
 			m.moveSelection(1)
-		} else if m.region == focusDetail && m.activeTab == overviewTab {
+		} else if m.region == focusDetail && m.hasDetails() {
 			m.detailSection = wrapIndex(m.detailSection+1, m.detailCount())
 		}
 	case "enter":
 		if m.region == focusMaster {
 			m.region, m.detailSection = focusDetail, 0
-		} else if m.region == focusDetail && m.activeTab == overviewTab {
+		} else if m.region == focusDetail && m.hasDetails() {
 			return m.useDetail()
 		}
 	case "ctrl+enter", "o":
@@ -194,9 +194,12 @@ func (m Model) nextView(delta int) Model {
 	return m
 }
 
+// hasDetails tells whether the details of this tab have something to choose.
+func (m Model) hasDetails() bool { return m.activeTab != notificationsTab }
+
 // moveHorizontal stays inside the view: between the list and its details.
 func (m Model) moveHorizontal(delta int) Model {
-	if m.activeTab != overviewTab {
+	if !m.hasDetails() {
 		return m
 	}
 	if delta < 0 {

@@ -5,26 +5,35 @@ package tui
 
 import (
 	"fmt"
+	"path"
+	"slices"
 	"strings"
+
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
+	"github.com/syncshell/syncshell-tui/internal/filetree"
 )
 
 func (m Model) conflictWorkspaceView(layout screenLayout) string {
-	return m.masterDetail(layout,
-		m.conflictMasterView(layout.masterWidth, layout.bodyHeight),
-		m.conflictDetailView(layout.detailWidth), -1)
+	details := " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n" + divider(m.styles, layout.detailWidth) + "\n" +
+		m.detailWindow(layout.detailWidth)
+	return m.masterDetail(layout, m.conflictMasterView(layout.masterWidth, layout.bodyHeight), details, overviewHeadRows-1)
 }
 
-func (m Model) conflictMasterView(width, height int) string {
+// conflictHead is what stands above the list, and ends with the only line if
+// there is no list.
+func (m Model) conflictHead(width int) (lines []string, listed bool) {
 	filter := m.conflicts.filter.View()
 	if !m.conflicts.filter.Focused() && m.conflicts.filter.Value() == "" {
 		filter = m.styles.muted.Render("/ filter")
 	}
 	groups := m.filteredConflicts()
-	lines := []string{edgeCell(" Filter: "+filter,
-		countNoun(len(groups), "conflict")+" ", width)}
+	lines = []string{edgeCell(" Filter: "+filter,
+		countNoun(len(groups), "conflict")+" ", width), divider(m.styles, width)}
 	if m.conflicts.loading {
-		return strings.Join(append(lines,
-			" "+m.loadingSpinner.View()+" Loading conflict index"), "\n")
+		return append(lines, " "+m.loadingSpinner.View()+" Loading conflict index"), false
 	}
 	unchecked := m.conflicts.errors
 	switch {
@@ -34,36 +43,48 @@ func (m Model) conflictMasterView(width, height int) string {
 		lines = append(lines, m.styles.warning.Render(fitCell(fmt.Sprintf(" %d folders not checked: %s",
 			len(unchecked), sanitize(strings.Join(unchecked, ", "))), width)))
 	}
-	if len(groups) == 0 {
-		message := "No sync conflicts found"
-		if len(unchecked) > 0 {
-			message = "No sync conflicts in the other folders"
-		}
-		if !m.conflicts.loaded {
-			message = "Conflict index has not been loaded"
-		} else if m.conflicts.filter.Value() != "" {
-			message = "No conflicts match the filter"
-		}
-		return strings.Join(append(lines, " "+message), "\n")
+	if len(groups) > 0 {
+		return lines, true
 	}
-	selected := 0
-	for index, group := range groups {
-		if group.ID == m.conflicts.selected {
-			selected = index
-		}
+	message := "No sync conflicts found"
+	if len(unchecked) > 0 {
+		message = "No sync conflicts in the other folders"
 	}
-	visible, _ := visibleSlice(groups, selected, max(1, height-len(lines)))
-	for _, group := range visible {
-		current := "Present"
-		iconName := "file"
+	if !m.conflicts.loaded {
+		message = "Conflict index has not been loaded"
+	} else if m.conflicts.filter.Value() != "" {
+		message = "No conflicts match the filter"
+	}
+	return append(lines, " "+message), false
+}
+
+// visibleConflicts are the rows of the list that fit below its head.
+func (m Model) visibleConflicts(limit int) []conflictdomain.Group {
+	groups := m.filteredConflicts()
+	selected := slices.IndexFunc(groups, func(group conflictdomain.Group) bool { return group.ID == m.conflicts.selected })
+	visible, _ := visibleSlice(groups, max(0, selected), max(1, limit))
+	return visible
+}
+
+func (m Model) conflictMasterView(width, height int) string {
+	lines, listed := m.conflictHead(width)
+	if !listed {
+		return strings.Join(lines, "\n")
+	}
+	for _, group := range m.visibleConflicts(height - len(lines)) {
+		icon, state := "file", "1 copy"
+		if len(group.Copies) > 1 {
+			state = fmt.Sprintf("%d copies", len(group.Copies))
+		}
 		if group.Current == nil {
-			current = "Missing"
-			iconName = "triangle-alert"
+			icon, state = "triangle-alert", "Missing · "+state
 		}
-		left := "   " + m.icon(iconName) + " " + sanitize(group.FolderName) + " / " +
-			sanitize(group.Path)
-		line := edgeCell(left,
-			fmt.Sprintf("%s · %d ", current, len(group.Copies)), width)
+		room := max(8, width-ansi.StringWidth(state)-8)
+		name := truncate(sanitize(path.Base(group.Path)), room)
+		if folder := "  " + sanitize(group.FolderName); ansi.StringWidth(name+folder) <= room {
+			name += m.styles.muted.Render(folder)
+		}
+		line := edgeCell("   "+m.icon(icon)+" "+name, state+" ", width)
 		if group.ID == m.conflicts.selected {
 			line = m.selectedRow(line, width)
 		}
@@ -73,45 +94,66 @@ func (m Model) conflictMasterView(width, height int) string {
 }
 
 func (m Model) conflictDetailView(width int) string {
-	lines := []string{" " + m.styles.accent.Render("Conflict details")}
-	group, ok := m.selectedConflict()
-	if !ok {
-		lines = append(lines, m.styles.muted.Render(" Select a conflict"))
-		return strings.Join(lines, "\n")
-	}
-	lines = append(lines,
-		" "+m.styles.accent.Render(sanitize(group.FolderName)),
-		m.topLevelFieldRow(m.icon("folder-open"), "Location", sanitize(group.Path), width))
-	if group.Current == nil {
-		lines = append(lines, m.styles.warning.Render(
-			" "+m.icon("triangle-alert")+" Original is missing"))
-	} else {
-		lines = append(lines, m.topLevelFieldRow(m.icon("file"), "Current file",
-			formatBytes(group.Current.Bytes)+" · "+
-				formatTimestamp(group.Current.Modified), width))
-	}
-	for _, copy := range group.Copies {
-		availability := "remote index only"
-		if copy.Available {
-			availability = "available locally"
-		}
-		lines = append(lines, m.topLevelFieldRow(m.icon("copy"), sanitize(copy.Name),
-			formatBytes(copy.Bytes)+" · "+availability, width))
-	}
-	lines = append(lines, "", m.styles.muted.Render(
-		" Local actions: "+m.localConflictCapability()))
+	lines, _ := m.conflictDetails(width)
 	return strings.Join(lines, "\n")
 }
 
-func (m Model) localConflictCapability() string {
-	if m.host.Restore {
-		if m.host.Open {
-			return "restore and open directory available"
+// conflictDetails are the lines and which of them belong to conflictActions.
+func (m Model) conflictDetails(width int) ([]string, []lineSpan) {
+	group, ok := m.selectedConflict()
+	if !ok {
+		return []string{m.styles.muted.Render(" Select a conflict")}, nil
+	}
+	lines := m.fileHead(fileRow{
+		key: fileKey{folder: group.FolderID, path: group.Path}, entry: filetree.Entry{Name: path.Base(group.Path)},
+	}, width)
+	explain := "Changed on two devices, and Syncthing kept both."
+	if group.Current == nil {
+		explain = "The file itself is gone, only copies are left."
+	}
+	for _, line := range wrappedLines(explain, max(10, width-2)) {
+		lines = append(lines, " "+m.styles.text.Render(line))
+	}
+	lines = append(lines, "")
+	var spans []lineSpan
+	add := func(line string, style lipgloss.Style) {
+		if m.region == focusDetail && m.detailSection == len(spans) {
+			style = m.styles.selected
 		}
-		return "restore available"
+		spans = append(spans, lineSpan{len(lines), len(lines) + 1})
+		lines = append(lines, style.Render(line))
 	}
-	if m.host.Reason != "" {
-		return m.host.Reason
+	version := func(name string, file conflictdomain.File) {
+		line := fmt.Sprintf(" %-12s %10s  %s", name, formatBytes(file.Bytes), fileTime(file.Modified))
+		if by := m.deviceByShortID(file.By); by != "" {
+			line += "  by " + by
+		}
+		if !file.Available {
+			line = fmt.Sprintf(" %-12s not on this computer yet", name)
+		}
+		add(truncate(line, width-1), m.styles.text)
 	}
-	return "verification pending"
+	if group.Current == nil {
+		lines = append(lines, m.styles.warning.Render(" Current file  Missing"))
+	} else {
+		version("Current file", *group.Current)
+	}
+	for index, file := range group.Copies {
+		name := "Copy"
+		if len(group.Copies) > 1 {
+			name = fmt.Sprintf("Copy %d", index+1)
+		}
+		version(name, file)
+	}
+	lines = append(lines, "")
+	for _, action := range m.conflictActions()[len(spans):] {
+		add(" "+m.icons.glyph("open")+" "+action.label, m.styles.accent)
+	}
+	if group.Current == nil && !m.host.Restore && m.host.Reason != "" {
+		lines = append(lines, "")
+		for _, line := range wrappedLines("Renaming back is not possible here: "+m.host.Reason, max(10, width-2)) {
+			lines = append(lines, " "+m.styles.muted.Render(line))
+		}
+	}
+	return lines, spans
 }

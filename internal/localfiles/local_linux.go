@@ -118,33 +118,6 @@ func Restore(root, home string, group conflicts.Group, file conflicts.File) erro
 	return nil
 }
 
-// OpenDirectory asks the graphical desktop to show a conflict's directory.
-func OpenDirectory(ctx context.Context, root, home, relativePath string) error {
-	root, err := localFolderPath(root, home)
-	if err != nil {
-		return err
-	}
-	relative := filepath.FromSlash(relativePath)
-	if !filepath.IsLocal(relative) {
-		return errors.New("conflict directory is outside the selected folder")
-	}
-	fd, err := openDirectory(root, filepath.Dir(relative))
-	if err != nil {
-		return fmt.Errorf("conflict directory is unavailable: %w", err)
-	}
-	defer unix.Close(fd)
-	// The real path, not the descriptor: a file manager that already runs is
-	// another process, where "/proc/self/fd/3" is something else or nothing.
-	directory, err := os.Readlink("/proc/self/fd/" + strconv.Itoa(fd))
-	if err != nil {
-		return fmt.Errorf("conflict directory is unavailable: %w", err)
-	}
-	if err := exec.CommandContext(ctx, "xdg-open", directory).Run(); err != nil {
-		return fmt.Errorf("could not open conflict directory: %w", err)
-	}
-	return nil
-}
-
 func openDirectory(root, relative string) (int, error) {
 	fd, err := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 	if err != nil {

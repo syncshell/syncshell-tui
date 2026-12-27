@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/syncshell/syncshell-tui/internal/localfiles"
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 // openLimit is how long a desktop may take to start a program.
@@ -19,7 +20,10 @@ const openLimit = 15 * time.Second
 
 // detailActions are what the top of the details offers.
 func (m Model) detailActions() []actionEntry {
-	if m.activeTab != overviewTab {
+	switch m.activeTab {
+	case conflictsTab:
+		return m.conflictActions()
+	case notificationsTab:
 		return nil
 	}
 	switch m.focus {
@@ -78,13 +82,15 @@ func (m Model) openKey() string {
 // openSelected goes one step further than enter: from a folder into its files,
 // from a file into its program.
 func (m Model) openSelected() (Model, tea.Cmd) {
-	if m.activeTab != overviewTab {
+	actions := m.detailActions()
+	if len(actions) == 0 {
 		return m, nil
 	}
-	if actions := m.detailActions(); len(actions) > 0 {
-		return m.dispatchAction(actions[0])
+	if at := m.detailSection; m.activeTab == conflictsTab && m.region == focusDetail && at < len(actions) &&
+		actions[at].kind == actionOpenConflictFile {
+		return m.dispatchAction(actions[at]) // the version that is chosen
 	}
-	return m, nil
+	return m.dispatchAction(actions[0])
 }
 
 func (m Model) openTree() (Model, tea.Cmd) {
@@ -113,6 +119,11 @@ func (m Model) openFile(directory bool) (Model, tea.Cmd) {
 			target = ""
 		}
 	}
+	return m.openLocal(folder, target)
+}
+
+// openLocal opens a file or a directory of a folder in the program for it.
+func (m Model) openLocal(folder syncthing.Folder, target string) (Model, tea.Cmd) {
 	client, ctx, generation := m.client, m.ctx, m.generation
 	home, name := m.snapshot.System.Tilde, path.Base(target)
 	if target == "" {

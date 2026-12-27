@@ -284,6 +284,11 @@ rules = "R7"
 [feature.ways]
 "key updateConflictKey r" = "TestRReadsTheConflictsAgain"
 "menu actionOpenConflictFolder" = "gap: needs a desktop; internal/localfiles tests what it starts"
+"menu actionOpenConflictFile" = "gap: needs a desktop; internal/localfiles tests what it starts"
+"menu actionCompareConflict" = "5/compare-versions"
+"click clickConflict" = "TestConflictDetailsShowAndChooseVersions"
+"key updateCompareKey esc" = "5/compare-versions"
+"key updateCompareKey n N p g G" = "TestCompareShowsBothVersions"
 
 # --- C: showing and moving ---
 
@@ -298,6 +303,7 @@ class = "C"
 "menu actionIdentification" = ""
 "key updateMainKey ?" = ""
 "key helpTask.updateKey ? esc" = ""
+"key updateCompareKey down j up k pgdown space pgup home end right l left h" = ""
 
 [[feature]]
 name = "move in the main view"

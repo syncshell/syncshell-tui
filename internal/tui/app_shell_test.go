@@ -210,13 +210,13 @@ func TestConflictAndNotificationWorkspacesUseMasterDetail(t *testing.T) {
 			Name: "file.sync-conflict.txt", Bytes: 42, Available: true,
 		}},
 	}}
+	model.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "Documents"}}
 	model.keepConflictSelection()
 	conflicts := model.View().Content
 	plain := ansi.Strip(conflicts)
-	if !strings.Contains(plain, "Documents") ||
-		!strings.Contains(plain, "notes/file.txt") ||
-		!strings.Contains(plain, "Conflict details") ||
-		!strings.Contains(plain, "Original is missing") {
+	if !strings.Contains(plain, "file.txt  ■ notes") ||
+		!strings.Contains(plain, "Missing · 1 copy") ||
+		!strings.Contains(plain, "The file itself is gone") {
 		t.Fatalf("conflict frame:\n%s", plain)
 	}
 	assertFrameGeometry(t, conflicts, 120, 40)

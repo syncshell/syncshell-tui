@@ -22,7 +22,7 @@ import (
 
 const maxCandidates = 10000
 
-var marker = regexp.MustCompile(`^(.*)\.sync-conflict-\d{8}-\d{6}-[A-Z2-7]{7}(\..*)?$`)
+var marker = regexp.MustCompile(`^(.*)\.sync-conflict-\d{8}-\d{6}-([A-Z2-7]{7})(\..*)?$`)
 
 // Client is the narrow index API needed for conflict discovery.
 type Client interface {
@@ -36,6 +36,7 @@ type File struct {
 	Name      string
 	Bytes     int64
 	Modified  time.Time
+	By        string // the first letters of the device that changed it last
 	Available bool
 }
 
@@ -63,7 +64,7 @@ func OriginalPath(value string) string {
 	if match == nil {
 		return ""
 	}
-	original := match[1] + match[2]
+	original := match[1] + match[3]
 	if marker.MatchString(original) {
 		return ""
 	}
@@ -185,9 +186,14 @@ func record(ctx context.Context, client Client, folderID, name string) (*File, e
 	if available {
 		file = info.Local
 	}
+	by := file.ModifiedBy
+	if match := marker.FindStringSubmatch(path.Base(name)); match != nil {
+		by = match[2] // the index names the device that renamed it
+	}
 	return &File{
 		Path:      name,
 		Name:      path.Base(name),
+		By:        by,
 		Bytes:     file.Size,
 		Modified:  file.Modified,
 		Available: available,

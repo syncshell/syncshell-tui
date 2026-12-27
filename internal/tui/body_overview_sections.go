@@ -72,7 +72,7 @@ func (m Model) appendDetailSection(
 // fit is one more step down.
 func (m Model) detailCount() int {
 	count := len(m.detailActions())
-	if m.focus == filesFocus {
+	if m.onFiles() {
 		lines, height := m.detailLines()
 		return max(1, count) + max(0, len(lines)-height)
 	}
@@ -86,10 +86,12 @@ func (m Model) detailCount() int {
 func (m Model) detailLines() (lines []string, height int) {
 	layout := m.screenLayout(true)
 	view := m.folderDetailView
-	switch m.focus {
-	case devicesFocus:
+	switch {
+	case m.activeTab == conflictsTab:
+		view = m.conflictDetailView
+	case m.focus == devicesFocus:
 		view = m.deviceDetailView
-	case filesFocus:
+	case m.focus == filesFocus:
 		view = m.fileDetailView
 	}
 	lines = strings.Split(view(layout.detailWidth), "\n")
@@ -106,7 +108,7 @@ func (m Model) detailScroll(count, height, width int) int {
 	if last <= 0 || m.region != focusDetail {
 		return 0
 	}
-	if m.focus == filesFocus {
+	if m.onFiles() {
 		return max(0, min(last, m.detailSection-max(1, len(m.detailActions()))+1))
 	}
 	spans := m.detailSpans(width)
@@ -152,7 +154,7 @@ func (m Model) useDetail() (Model, tea.Cmd) {
 	if m.detailSection < len(actions) {
 		return m.dispatchAction(actions[m.detailSection])
 	}
-	if m.focus != filesFocus && m.detailSection < m.detailCount() {
+	if m.activeTab == overviewTab && !m.onFiles() && m.detailSection < m.detailCount() {
 		m.toggleSection()
 	}
 	return m, nil
@@ -162,8 +164,12 @@ func (m Model) useDetail() (Model, tea.Cmd) {
 type lineSpan struct{ from, to int }
 
 func (m Model) detailSpans(width int) []lineSpan {
+	if m.activeTab == conflictsTab {
+		_, spans := m.conflictDetails(width)
+		return spans
+	}
 	line := 1
-	if m.focus == filesFocus {
+	if m.onFiles() {
 		if row, ok := m.chosenFile(); ok {
 			line = len(m.fileHead(row, width))
 		}
@@ -177,7 +183,7 @@ func (m Model) detailSpans(width int) []lineSpan {
 		line++ // the empty line below them
 	}
 	key := m.detailKey()
-	if m.focus == filesFocus || key == "" {
+	if m.onFiles() || key == "" {
 		return spans
 	}
 	var rows [sectionCount][]string

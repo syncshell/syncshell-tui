@@ -21,8 +21,3 @@ func Verify(context.Context, Instance) Capabilities {
 func Restore(string, string, conflicts.Group, conflicts.File) error {
 	return errors.New("local conflict restore is unavailable on this platform")
 }
-
-// OpenDirectory reports unavailable local actions on unverified platforms.
-func OpenDirectory(context.Context, string, string, string) error {
-	return errors.New("opening conflict directories is unavailable on this platform")
-}

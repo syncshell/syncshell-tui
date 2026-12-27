@@ -25,8 +25,8 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 		rows = append(rows, strings.TrimSpace(row))
 	}
 	if want := []string{
-		"[1-3] tabs   [tab] views   [hjkl] moves   [enter] details   [a]ctions",
-		"[/] filter   [ctrl+<-/->] resize panes   [?] help   [q]uit",
+		"[1-3] tabs   [tab] views   [hjkl] moves   [enter] details",
+		"[a]ctions   [/] filter   [ctrl+<-/->] resize panes   [?] help   [q]uit",
 	}; !slices.Equal(rows, want) {
 		t.Errorf("footer = %q, want %q", rows, want)
 	}

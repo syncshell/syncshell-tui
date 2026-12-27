@@ -6,6 +6,9 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -162,5 +165,124 @@ func TestRReadsTheConflictsAgain(t *testing.T) {
 	}
 	if m = sendAll(m, command()); !strings.Contains(screen(m), "No sync conflicts found") {
 		t.Errorf("still shows what is gone:\n%s", screen(m))
+	}
+}
+
+// twoVersions is a conflict on this disk, chosen in the list.
+func twoVersions(t *testing.T, current, copied string) Model {
+	t.Helper()
+	root, copyName := t.TempDir(), "notes.sync-conflict-20261220-181502-BBBBBBB.txt"
+	for name, content := range map[string]string{"notes.txt": current, copyName: copied} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := conflictModel(conflictdomain.Group{ID: "notes", FolderID: "docs", FolderName: "docs", Root: root, Path: "notes.txt",
+		Current: &conflictdomain.File{Path: "notes.txt", Name: "notes.txt", Bytes: 9, Available: true, Modified: time.Now(), By: "AAAAAAA"},
+		Copies:  []conflictdomain.File{{Path: copyName, Name: copyName, Bytes: 8, Available: true, Modified: time.Now(), By: "BBBBBBB"}},
+	})
+	m.link, m.updatedAt, m.conflicts.loaded = linkOnline, time.Now(), true
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "docs", Path: root}}
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "AAAAAAA-X", Name: "laptop"}, {DeviceID: "BBBBBBB-X", Name: "desktop"}}
+	m.width, m.height = 120, 30
+	return m
+}
+
+func TestConflictDetailsShowAndChooseVersions(t *testing.T) {
+	t.Parallel()
+	m := twoVersions(t, "one\n", "two\n")
+	shown := screen(m)
+	for _, want := range []string{"[Details]", "Changed on two devices", "by laptop", "by desktop", "Compare", "Open containing folder"} {
+		if strings.Contains(shown, want) != (want != "[Details]") {
+			t.Errorf("%q in\n%s", want, shown)
+		}
+	}
+	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	var kinds []actionKind
+	for range 5 {
+		kinds = append(kinds, m.detailActions()[m.detailSection].kind)
+		m = sendAll(m, keyPress('j'))
+	}
+	if want := []actionKind{actionOpenConflictFile, actionOpenConflictFile, actionCompareConflict, actionOpenConflictFolder, actionOpenConflictFile}; !slices.Equal(kinds, want) {
+		t.Errorf("down goes through %v, want %v", kinds, want)
+	}
+	if m = sendAll(m, keyPress('h')); m.region != focusMaster || m.activeTab != conflictsTab {
+		t.Errorf("h: region %d, tab %d", m.region, m.activeTab)
+	}
+	// What one clicks on is what gets chosen.
+	for y, line := range strings.Split(screen(m), "\n") {
+		if strings.Contains(line, "Compare") {
+			clicked := sendAll(m, tea.MouseClickMsg{X: 60, Y: y, Button: tea.MouseLeft})
+			if clicked.compare() == nil {
+				t.Errorf("a click on Compare opened %T", clicked.task)
+			}
+		}
+	}
+	m.width = 80
+	assertFrameGeometry(t, m.View().Content, 80, 30)
+
+	other := m.conflicts.groups[0]
+	other.ID, other.Path = "todo", "todo.txt"
+	m.width, m.conflicts.groups = 120, append(m.conflicts.groups, other)
+	for y, line := range strings.Split(screen(m), "\n") {
+		if strings.Contains(line, "todo.txt") {
+			if m = sendAll(m, tea.MouseClickMsg{X: 5, Y: y, Button: tea.MouseLeft}); m.conflicts.selected != "todo" {
+				t.Errorf("a click on todo.txt chose %s", m.conflicts.selected)
+			}
+			return
+		}
+	}
+	t.Error("todo.txt is not in the list")
+}
+
+func TestCompareShowsBothVersions(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("same\n", 100)
+	for name, test := range map[string]struct {
+		current, copied string
+		want, never     []string
+	}{
+		"text":      {long + "mine\n\ttab\n", long + "theirs\n\ttab\nmore\n", []string{"101 mine", "| ", "101 theirs", "> ", "more", "2 changes"}, []string{"  1 same"}},
+		"equal":     {"a\n", "a\n", []string{"Both have the same content."}, nil},
+		"endings":   {"a\r\n", "a\n", []string{"No line differs", "end differently"}, nil},
+		"binary":    {"a\x00", "b", []string{"These are not text files.", "Open both"}, nil},
+		"too large": {strings.Repeat("x", compareLimit+1), "b", []string{"are not compared here"}, nil},
+		"controls":  {"a\x1b[31mred\n", "b\n", []string{"a [31mred"}, nil},
+	} {
+		m := twoVersions(t, test.current, test.copied)
+		group := m.conflicts.groups[0]
+		rows, note, err := compareTexts(group.Root, "", group.Path, group.Copies[0].Path)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		m, _ = m.openCompare(group.Copies[0].Path)
+		m, _ = m.updateCompare(compareMsg{m.generation, m.compare().requestID, rows, note, nil})
+		for _, width := range []int{60, 80, 121} {
+			for _, m.height = range []int{16, 30} {
+				m.width, m.screen.current = width, false
+				assertFrameGeometry(t, m.View().Content, width, m.height)
+			}
+		}
+		shown := screen(m)
+		if name == "text" {
+			if first := sendAll(m, keyPress('g')); first.compare().top != 0 || sendAll(first, keyPress('n')).compare().top == 0 {
+				t.Error("n does not go to the change")
+			}
+			for _, back := range []rune{'N', 'p'} {
+				m.height = 12 + minimumHeight
+				first, second := sendAll(m, keyPress('g'), keyPress('n')), sendAll(m, keyPress('G'), keyPress(back))
+				if first.compare().top != second.compare().top {
+					t.Errorf("%c goes to line %d, n to %d", back, second.compare().top, first.compare().top)
+				}
+			}
+		}
+		for _, want := range test.want {
+			if !strings.Contains(shown, want) {
+				t.Errorf("%s: no %q in\n%s", name, want, shown)
+			}
+		}
+		if m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEscape}); m.task != nil || m.activeTab != conflictsTab {
+			t.Errorf("%s: esc leaves %T", name, m.task)
+		}
 	}
 }

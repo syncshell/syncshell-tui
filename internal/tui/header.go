@@ -87,8 +87,7 @@ func (m Model) headerView(width int) string {
 			break
 		}
 	}
-	left := m.styles.accent.Render("HOME") +
-		m.styles.separator.Render(" / ") +
+	left := m.styles.accent.Render(m.icons.glyph("house")) + " " + // as in the list of devices
 		m.styles.text.Bold(true).Render(instance)
 	// From the least important to the most: what does not fit goes first.
 	state := m.syncState()

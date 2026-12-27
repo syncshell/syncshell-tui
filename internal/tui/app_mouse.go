@@ -24,7 +24,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 			return m.selectTab(tab)
 		}
 	}
-	if m.activeTab != overviewTab || message.Y < 4 {
+	if !m.hasDetails() || message.Y < 4 {
 		return m, nil
 	}
 	layout := m.screenLayout(true)
@@ -43,6 +43,9 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	}
 	if message.X >= layout.masterWidth {
 		return m, nil
+	}
+	if m.activeTab == conflictsTab {
+		return m.clickConflict(bodyY, layout), nil
 	}
 	if bodyY == 0 {
 		return m.clickOverviewSelector(message.X)
@@ -116,6 +119,15 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 		column += width + len(viewGap)
 	}
 	return m, nil
+}
+
+func (m Model) clickConflict(y int, layout screenLayout) Model {
+	head, listed := m.conflictHead(layout.masterWidth)
+	groups := m.visibleConflicts(layout.bodyHeight - len(head))
+	if at := y - len(head); listed && at >= 0 && at < len(groups) {
+		m.conflicts.selected, m.detailSection = groups[at].ID, 0
+	}
+	return m
 }
 
 // clickFile chooses a row; on the arrow of a directory it folds, too.

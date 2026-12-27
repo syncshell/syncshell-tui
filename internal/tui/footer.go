@@ -63,25 +63,28 @@ func (m Model) newsView(width int) string {
 	return ""
 }
 
-// moveHints are for getting around and doing something. The tabs show their
+// moveHints are for getting around. The tabs show their
 // numbers themselves, so that hint goes first. What opens something is the
 // hardest to find out, so it stays.
 func (m Model) moveHints() []footerHint {
 	hints := []footerHint{{"1-3", "tabs", 5}}
 	if m.activeTab == overviewTab {
-		hints = append(hints, footerHint{"tab", "views", 3}, footerHint{"hjkl", "moves", 2})
+		hints = append(hints, footerHint{"tab", "views", 3})
+	}
+	if m.hasDetails() {
+		hints = append(hints, footerHint{"hjkl", "moves", 2})
 	} else {
-		hints = append(hints, footerHint{"j/k", "moves", 2}) // one list, nothing beside it
+		hints = append(hints, footerHint{"j/k", "moves", 2}) // nothing to choose beside the list
 	}
 	hints = append(hints, footerHint{"enter", "details", 4})
 	if opens := m.opensWhat(); opens != "" {
 		hints = append(hints, footerHint{"o", opens, 0})
 	}
-	return append(hints, footerHint{"a", "actions", 0})
+	return hints
 }
 
 func (m Model) otherHints() []footerHint {
-	var hints []footerHint
+	hints := []footerHint{{"a", "actions", 0}}
 	// Notifications have no filter: the letters would act as commands.
 	if m.onFiles() {
 		hints = append(hints, footerHint{"/", "search", 0})
@@ -98,6 +101,9 @@ func (m Model) otherHints() []footerHint {
 func (m Model) opensWhat() string {
 	if len(m.detailActions()) == 0 {
 		return ""
+	}
+	if m.activeTab == conflictsTab {
+		return "open file"
 	}
 	if m.focus == foldersFocus {
 		return "open in files"
@@ -124,6 +130,10 @@ func (m Model) taskFooterView(width int) string {
 		}
 	case *confirmState:
 		hints = []footerHint{{"y", "confirm", 0}, {"n/esc", "cancel", 0}, {"q", "quit", 1}}
+	case *compareState:
+		hints = []footerHint{
+			{"n/N", "next / previous change", 0}, {"j/k", "scroll", 0}, {"h/l", "sideways", 2}, {"esc", "close", 0}, {"q", "quit", 1},
+		}
 	case *viewerState:
 		hints = []footerHint{
 			{"j/k", "scroll", 0}, {"r", "refresh", 0}, {"esc", "close", 0}, {"q", "quit", 1},

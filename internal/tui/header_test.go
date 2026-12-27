@@ -207,7 +207,7 @@ func TestHeaderShowsWhatIsPaused(t *testing.T) {
 			header := m.headerView(width)
 			plain := ansi.Strip(header)
 			if strings.Contains(plain, "PAUSED") != (test.want != "") || !strings.Contains(plain, test.want) ||
-				strings.Contains(plain, "●") == test.loud || !strings.Contains(plain, "HOME") || ansi.StringWidth(header) > width {
+				strings.Contains(plain, "●") == test.loud || !strings.Contains(plain, m.icons.glyph("house")) || ansi.StringWidth(header) > width {
 				t.Errorf("%s at %d columns: %q", name, width, plain)
 			}
 		}

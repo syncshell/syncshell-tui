@@ -96,7 +96,7 @@ func TestConflictMenuRestoresTheCopyItNamedAfterAReorder(t *testing.T) {
 	// A rescan lists the copies in another order while the menu is open.
 	group := &model.conflicts.groups[0]
 	group.Copies[0], group.Copies[1] = group.Copies[1], group.Copies[0]
-	model, _ = chooseEntry(t, model, "Restore notes.two.txt")
+	model, _ = chooseEntry(t, model, "Rename back copy 2")
 	confirm := model.confirm()
 	if confirm == nil || confirm.path != "notes.two.txt" ||
 		!strings.Contains(confirm.detail, "/data/notes.two.txt") {
@@ -115,7 +115,7 @@ func TestConflictMenuRefusesWhenItsConflictIsGone(t *testing.T) {
 	model = model.openConflictMenu()
 	model.conflicts.groups = model.conflicts.groups[1:]
 	model.conflicts.selected = "todo"
-	model, _ = chooseEntry(t, model, "Restore notes.one.txt")
+	model, _ = chooseEntry(t, model, "Rename back")
 	if model.task != nil || model.feedback.role != roleWarning {
 		t.Fatalf("the menu for notes.txt acted on todo.txt: task %T", model.task)
 	}

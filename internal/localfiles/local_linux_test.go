@@ -101,15 +101,15 @@ func TestOpenDirectoryPassesARealPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", bin)
-	if err := OpenDirectory(context.Background(), "~/sub dir", root, "notes.txt"); err != nil {
+	if err := Open(context.Background(), "~/sub dir", root, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(opened); string(got) != filepath.Join(root, "sub dir") {
 		t.Errorf("opened %q, want the directory of the file", got)
 	}
-	for _, path := range []string{"link/passwd", "../notes.txt"} {
+	for _, path := range []string{"link/ssl", ".."} {
 		_ = os.Remove(opened)
-		if err := OpenDirectory(context.Background(), root, root, path); err == nil {
+		if err := Open(context.Background(), root, root, path); err == nil {
 			t.Errorf("%s: opened something outside the folder", path)
 		}
 		if _, err := os.Stat(opened); err == nil {

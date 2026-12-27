@@ -11,6 +11,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -251,8 +252,13 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		}
 	case actionIgnoredEntries:
 		return m.openIgnored()
+	case actionOpenConflictFile:
+		return m.openConflict(entry.target)
 	case actionOpenConflictFolder:
-		return m.openConflictFolder()
+		group, _ := m.selectedConflict()
+		return m.openConflict(conflictdomain.Parent(group.Path))
+	case actionCompareConflict:
+		return m.openCompare(entry.target)
 
 	case actionPauseFolders, actionResumeFolders:
 		return m.pauseAllFolders(entry.kind == actionPauseFolders)
