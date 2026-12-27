@@ -5,13 +5,13 @@ package syncthing
 
 import (
 	"context"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 )
 
-// Hydrate reads the complete state needed for the overview and notices. The
+// Hydrate reads the state needed for the overview and notices, except how
+// complete the other devices are, see DeviceProgress. The
 // snapshot's cursor belongs to the event filter eventTypes.
 func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, error) {
 	snapshot, err := c.HydrateBase(ctx, eventTypes)
@@ -22,7 +22,6 @@ func (c *Client) Hydrate(ctx context.Context, eventTypes []string) (Snapshot, er
 		return Snapshot{}, err
 	}
 	c.HydrateFolders(ctx, &snapshot)
-	c.HydrateDevices(ctx, &snapshot)
 	return snapshot, nil
 }
 
@@ -119,31 +118,5 @@ func (c *Client) HydrateFolders(ctx context.Context, snapshot *Snapshot) {
 			continue
 		}
 		snapshot.FolderStatus[folder.ID] = status
-	}
-}
-
-// HydrateDevices adds how complete every device is, per folder.
-func (c *Client) HydrateDevices(ctx context.Context, snapshot *Snapshot) {
-	snapshot.Warnings = slices.Clone(snapshot.Warnings)
-	defer func() { slices.Sort(snapshot.Warnings) }()
-	snapshot.Completion = make(map[string]map[string]Completion)
-	for _, folder := range snapshot.Config.Folders {
-		for _, member := range folder.Devices {
-			if member.DeviceID == snapshot.System.MyID {
-				continue
-			}
-			completion, err := c.Completion(ctx, member.DeviceID, folder.ID)
-			if err != nil {
-				if !IsHTTPStatus(err, http.StatusNotFound) {
-					snapshot.Warnings = append(snapshot.Warnings,
-						"device "+member.DeviceID+" completion: "+err.Error())
-				}
-				continue
-			}
-			if snapshot.Completion[member.DeviceID] == nil {
-				snapshot.Completion[member.DeviceID] = make(map[string]Completion)
-			}
-			snapshot.Completion[member.DeviceID][folder.ID] = completion
-		}
 	}
 }

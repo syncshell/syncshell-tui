@@ -246,7 +246,7 @@ func startMessages(model Model, client *fakeClient) []tea.Msg {
 	}
 	return append(messages, details, tea.ForegroundColorMsg{Color: color.Black}, tea.FocusMsg{},
 		tea.BackgroundColorMsg{Color: color.White}, folders, tea.KeyboardEnhancementsMsg{},
-		folders.rest(), tea.KeyPressMsg{Code: 'l', Text: "l"}, tea.RawMsg{},
+		progressMsg{generation: model.generation, id: 1, device: "LAPTOP", folders: client.snapshot.Completion["LAPTOP"]}, tea.KeyPressMsg{Code: 'l', Text: "l"}, tea.RawMsg{},
 		uv.DarkColorSchemeEvent{}, tea.WindowSizeMsg{Width: 90, Height: 30}, reconcileMsg{})
 }
 

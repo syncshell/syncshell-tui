@@ -75,7 +75,7 @@ func (m Model) remoteActivityRows(device syncthing.Device, width int) []string {
 	connection := m.snapshot.Connections.Connections[device.DeviceID]
 	completion, needItems, needBytes := deviceCompletion(m.snapshot.Completion[device.DeviceID])
 	status := m.deviceStatus(device).label
-	if m.snapshot.Completion != nil {
+	if m.progressKnown(device.DeviceID) && !strings.Contains(status, "%") {
 		status += fmt.Sprintf(" · %.0f%%", completion)
 	}
 	rows := []string{m.fieldRow(m.icon(m.deviceIconName(device)), "Sync Status", status, width)}

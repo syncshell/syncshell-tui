@@ -82,6 +82,7 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 	switch {
 	case msg.gap:
 		m.downloadProgress = make(map[string]map[string]transferProgress)
+		m.progressDue = true
 		m.feedback = footerNote{text: "Event gap detected; rebuilding current state", role: roleWarning}
 		m, refresh = m.startHydration()
 	case reload:
@@ -128,8 +129,7 @@ func (m *Model) applyEvents(events []syncthing.Event) (reload bool) {
 				syncthing.Completion
 			}
 			if json.Unmarshal(event.Data, &data) != nil || m.snapshot.Completion == nil {
-				reload = true
-				continue
+				continue // nothing is read yet, or by an answer that comes
 			}
 			if m.snapshot.Completion[data.Device] == nil {
 				m.snapshot.Completion[data.Device] = make(map[string]syncthing.Completion)

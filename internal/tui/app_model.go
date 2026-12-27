@@ -67,6 +67,11 @@ type Model struct {
 	ratesFrom        syncthing.Connections // what the next rates are counted from
 	ratesKnown       bool
 	ratesAsked       bool
+	progressDue      bool // read all of it, not only what is missing
+	progressAsked    map[string]bool
+	progressWaits    map[string]bool // devices that nothing is known of yet
+	progressID       int64
+	progressStop     context.CancelFunc // of a read that runs
 	connectionRates  map[string]syncthing.TransferRates
 	downloadProgress map[string]map[string]transferProgress
 	// unchanged: the last message left the screen as it was, so View returns
@@ -348,6 +353,8 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 		return m.updateBulk(msg)
 	case ignoredMsg:
 		return m.updateIgnored(msg)
+	case progressMsg:
+		return m.updateProgress(msg)
 	case ratesDueMsg:
 		return m.updateRatesDue(msg)
 	case ratesMsg:

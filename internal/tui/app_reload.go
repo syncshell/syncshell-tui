@@ -72,6 +72,8 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 	if m.link == linkOnline {
 		m.linkErr = nil
 		hydrate = hydrateCmd
+	} else {
+		m.progressDue = true // events may be lost
 	}
 	m.loading, m.refreshDue = true, false
 	m.hydrationID++
@@ -93,7 +95,6 @@ func firstHydrationCmd(ctx context.Context, client Client, generation, id int64)
 		func() (err error) { snapshot, err = client.HydrateBase(ctx, eventTypes); return err },
 		func() error { return client.HydrateDetails(ctx, &snapshot) },
 		func() error { client.HydrateFolders(ctx, &snapshot); return nil },
-		func() error { client.HydrateDevices(ctx, &snapshot); return nil },
 	}
 	var read func(part int) tea.Cmd
 	read = func(part int) tea.Cmd {
@@ -118,7 +119,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	if msg.rest != nil {
 		// Still loading, so a reload waits. So do the events: none is lost, as
 		// the cursor is older than every part.
-		m.snapshot = msg.snapshot
+		m.takeSnapshot(msg.snapshot)
 		m.link, m.linkErr, m.updatedAt = linkOnline, nil, time.Now()
 		m.keepSelections()
 		m.keepNoticeSelection()
@@ -135,7 +136,7 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		// Also before the first connection: Syncthing may still be starting.
 		return m.scheduleReconcile(retryInterval)
 	}
-	m.snapshot = msg.snapshot
+	m.takeSnapshot(msg.snapshot)
 	m.link = linkOnline
 	m.linkErr = nil
 	m.updatedAt = time.Now()
@@ -150,7 +151,9 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 			m.expireRestart()
 		}
 	}
-	var commands []tea.Cmd
+	var progress tea.Cmd
+	m, progress = m.readProgress()
+	commands := []tea.Cmd{progress}
 	if !m.polling {
 		m.polling = true
 		commands = append(commands,
@@ -181,6 +184,12 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 		commands = append(commands, verifyHostCmd(m.ctx, m.client, m.generation))
 	}
 	return m, tea.Batch(commands...)
+}
+
+// takeSnapshot keeps how complete the devices are, which has its own way.
+func (m *Model) takeSnapshot(snapshot syncthing.Snapshot) {
+	snapshot.Completion = m.snapshot.Completion
+	m.snapshot = snapshot
 }
 
 // expireRestart stops waiting for a daemon that never started again, so the

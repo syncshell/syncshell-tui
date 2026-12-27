@@ -22,7 +22,7 @@ type Client interface {
 	HydrateBase(context.Context, []string) (syncthing.Snapshot, error)
 	HydrateDetails(context.Context, *syncthing.Snapshot) error
 	HydrateFolders(context.Context, *syncthing.Snapshot)
-	HydrateDevices(context.Context, *syncthing.Snapshot)
+	DeviceProgress(context.Context, string, []string) (map[string]syncthing.Completion, error)
 	Events(context.Context, int64, int, int, []string) ([]syncthing.Event, error)
 	BrowseDirectory(context.Context, string, string) ([]syncthing.BrowseEntry, error)
 	SetFolderPaused(context.Context, string, bool) error

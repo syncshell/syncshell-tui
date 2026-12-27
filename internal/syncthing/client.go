@@ -53,6 +53,7 @@ type Client struct {
 	target Target
 	http   *http.Client // plain reads, which share one connection
 	alone  *http.Client // one fresh connection for each request, see doRequest
+	slow   *http.Client // a connection for DeviceProgress, which takes long
 	base   string
 }
 
@@ -78,6 +79,7 @@ func NewClient(target Target) (*Client, error) {
 		target: target,
 		http:   &http.Client{Transport: transport, CheckRedirect: sameOriginRedirects(origin)},
 		alone:  &http.Client{Transport: aloneTransport, CheckRedirect: sameOriginRedirects(origin)},
+		slow:   &http.Client{Transport: transport.Clone(), CheckRedirect: sameOriginRedirects(origin)},
 		base:   strings.TrimRight(base, "/"),
 	}, nil
 }
@@ -342,6 +344,10 @@ func (c *Client) doRequest(request *http.Request, destination any) error {
 	if _, long := request.Context().Deadline(); long || request.Method != http.MethodGet {
 		client = c.alone
 	}
+	return c.send(client, request, destination)
+}
+
+func (c *Client) send(client *http.Client, request *http.Request, destination any) error {
 	request, cancel := withDeadline(request)
 	defer cancel()
 	response, err := client.Do(request)

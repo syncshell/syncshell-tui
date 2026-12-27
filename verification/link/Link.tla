@@ -1,7 +1,7 @@
 -------------------------------- MODULE Link --------------------------------
 (* How the TUI stays connected and up to date: app_reload.go (startHydration,
    updateHydration, refreshSoon, scheduleReconcile) and app_events.go
-   (updateEvents). Without a connection a read comes in four parts, else in one. Every
+   (updateEvents). Without a connection a read comes in three parts, else in one. Every
    part, read and poll can fail at any time. "was" marks a planted mistake that
    the code really had. *)
 EXTENDS Naturals
@@ -29,13 +29,13 @@ vars == <<link, names, error, loading, part, dirty, timer, due, poll, behind,
 
 Init ==
     /\ link = "down" /\ names = FALSE /\ error = FALSE /\ loading = TRUE
-    /\ part = 4 /\ dirty = FALSE /\ timer = "none" /\ due = FALSE /\ poll = FALSE
+    /\ part = 3 /\ dirty = FALSE /\ timer = "none" /\ due = FALSE /\ poll = FALSE
     /\ behind = FALSE /\ sees = TRUE /\ good = FALSE /\ failed = FALSE
     /\ reads = 1 /\ events = 0
 
 \* startHydration, called while no read runs.
 Start(online) ==
-    /\ loading' = TRUE /\ part' = (IF online THEN 1 ELSE 4) /\ sees' = TRUE
+    /\ loading' = TRUE /\ part' = (IF online THEN 1 ELSE 3) /\ sees' = TRUE
     /\ reads' = reads + 1 /\ due' = FALSE
     /\ error' = IF online \/ Mistake = "RetryClearsError" THEN FALSE ELSE error
 
@@ -134,6 +134,6 @@ R8_ListensAgain ==
 R8_NoFlicker == (failed /\ link = "down") => error
 
 TypeOK ==
-    /\ link \in {"down", "online", "ended"} /\ part \in 1..4
+    /\ link \in {"down", "online", "ended"} /\ part \in 1..3
     /\ timer \in {"none", "soon", "later"}
 =============================================================================

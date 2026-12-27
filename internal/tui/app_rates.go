@@ -4,7 +4,6 @@
 package tui
 
 import (
-	"context"
 	"maps"
 	"time"
 
@@ -16,9 +15,6 @@ import (
 // ratesInterval is short enough for a rate that is called current. It costs one
 // small request; everything else is read when Syncthing reports a change.
 const ratesInterval = 2 * time.Second
-
-// ratesLimit ends a request that hangs; the next one may get through.
-const ratesLimit = 10 * time.Second
 
 type ratesDueMsg struct{ generation int64 }
 
@@ -41,9 +37,7 @@ func (m Model) updateRatesDue(msg ratesDueMsg) (Model, tea.Cmd) {
 		return m, ratesAfterCmd(m.generation, ratesInterval) // the reload finds the way back
 	}
 	return m, func() tea.Msg {
-		ctx, cancel := context.WithTimeout(m.ctx, ratesLimit)
-		defer cancel()
-		connections, err := m.client.Connections(ctx)
+		connections, err := m.client.Connections(m.ctx)
 		return ratesMsg{m.generation, connections, err}
 	}
 }

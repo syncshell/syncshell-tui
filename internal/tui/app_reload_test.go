@@ -81,17 +81,18 @@ func TestNamesShowBeforeTheStates(t *testing.T) {
 	}
 
 	folders, _ := step(details.rest)
-	shows("out of sync (3)", "loading")
+	shows("out of sync (3)")
 	if got := model.deviceStatus(laptop); got != loadingStatus {
 		t.Fatalf("device shows %v before its state is read", got)
 	}
-
-	devices, _ := step(folders.rest)
+	if folders.rest != nil || model.loading || !model.polling {
+		t.Fatal("loading did not end with the last part")
+	}
+	// How complete a device is can take half a minute: nothing waits for it.
+	model = sendAll(model, progressMsg{generation: model.generation, id: model.progressID, device: "LAPTOP",
+		folders: client.snapshot.Completion["LAPTOP"]})
 	if got := model.deviceStatus(laptop).label; got != "Syncing 40%" {
 		t.Fatalf("device shows %q", got)
-	}
-	if devices.rest != nil || model.loading || !model.polling {
-		t.Fatal("loading did not end with the last part")
 	}
 }
 
@@ -108,7 +109,7 @@ func TestReloadWaitsForTheLastPart(t *testing.T) {
 	details := base.rest().(hydrationMsg)
 	folders := details.rest().(hydrationMsg)
 	before := model.hydrationID
-	model = sendAll(model, details, folders, folders.rest())
+	model = sendAll(model, details, folders)
 	if model.dirty || !model.loading || model.hydrationID == before {
 		t.Fatal("no reload after the last part")
 	}

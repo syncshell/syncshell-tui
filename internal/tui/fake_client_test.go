@@ -153,7 +153,6 @@ func (f *fakeClient) Hydrate(ctx context.Context, types []string) (syncthing.Sna
 	}
 	err = f.HydrateDetails(ctx, &snapshot)
 	f.HydrateFolders(ctx, &snapshot)
-	f.HydrateDevices(ctx, &snapshot)
 	return snapshot, err
 }
 
@@ -184,8 +183,14 @@ func (f *fakeClient) HydrateFolders(_ context.Context, snapshot *syncthing.Snaps
 	snapshot.FolderStatus = maps.Clone(f.snapshot.FolderStatus)
 }
 
-func (f *fakeClient) HydrateDevices(_ context.Context, snapshot *syncthing.Snapshot) {
-	snapshot.Completion = maps.Clone(f.snapshot.Completion)
+func (f *fakeClient) DeviceProgress(ctx context.Context, device string, folders []string) (map[string]syncthing.Completion, error) {
+	progress := map[string]syncthing.Completion{}
+	for _, folder := range folders {
+		if one, ok := f.snapshot.Completion[device][folder]; ok {
+			progress[folder] = one
+		}
+	}
+	return progress, f.request(ctx)
 }
 
 // Events returns what is there. blockEvents keeps the poll open instead, like

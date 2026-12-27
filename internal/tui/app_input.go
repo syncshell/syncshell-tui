@@ -134,6 +134,7 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		m.files.source.forget()
 		clear(m.files.lists)
 		m.files.info = fileInfo{}
+		m.progressDue = true
 		return m.startHydration()
 	}
 	return m, nil

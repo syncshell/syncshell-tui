@@ -70,18 +70,33 @@ func (c *Client) Prioritize(
 	return result, err
 }
 
-// Completion reads one device/folder synchronization summary.
-func (c *Client) Completion(
-	ctx context.Context,
-	deviceID string,
-	folderID string,
-) (Completion, error) {
-	var result Completion
-	err := c.get(ctx, "db/completion", url.Values{
-		"device": {deviceID},
-		"folder": {folderID},
-	}, &result)
-	return result, err
+// progressTimeout is for one folder: Syncthing counts all that a device lacks,
+// which takes many seconds for a million files.
+const progressTimeout = 5 * time.Minute
+
+// DeviceProgress reads how complete a device is, per folder. It has a connection
+// of its own, so that everything else goes on meanwhile. A folder without an
+// answer, for example a paused one, is left out.
+func (c *Client) DeviceProgress(ctx context.Context, deviceID string, folderIDs []string) (map[string]Completion, error) {
+	progress, failed := make(map[string]Completion, len(folderIDs)), error(nil)
+	for _, folderID := range folderIDs {
+		requestCtx, cancel := context.WithTimeout(ctx, progressTimeout)
+		var one Completion
+		request, err := c.newRequest(requestCtx, http.MethodGet, "db/completion", url.Values{"device": {deviceID}, "folder": {folderID}}, nil)
+		if err == nil {
+			err = c.send(c.slow, request, &one)
+		}
+		cancel()
+		switch {
+		case ctx.Err() != nil:
+			return progress, ctx.Err()
+		case err == nil:
+			progress[folderID] = one
+		case !IsHTTPStatus(err, http.StatusNotFound):
+			failed = err
+		}
+	}
+	return progress, failed
 }
 
 // Versions reads all archived versions for one folder.

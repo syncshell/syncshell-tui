@@ -399,7 +399,7 @@ func (m Model) deviceStatus(device syncthing.Device) resourceStatus {
 		}
 		return resourceStatus{"Disconnected", roleMuted}
 	}
-	if m.snapshot.Completion == nil {
+	if !m.progressKnown(device.DeviceID) {
 		return loadingStatus
 	}
 	completion, _, _ := deviceCompletion(m.snapshot.Completion[device.DeviceID])
