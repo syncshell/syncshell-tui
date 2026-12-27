@@ -222,13 +222,13 @@ func (m Model) update(message tea.Msg) (Model, tea.Cmd) {
 			return updated, command
 		}
 	}
-	switch message.(type) {
+	switch msg := message.(type) {
 	case tea.KeyPressMsg, tea.PasteMsg, tea.MouseClickMsg:
 		m.intro = nil
 	case introMsg:
 		return m.updateIntro()
 	case tea.TerminalVersionMsg:
-		if m.iconsAuto && bringsNerdFont(message.(tea.TerminalVersionMsg).Name) {
+		if m.iconsAuto && bringsNerdFont(msg.Name) {
 			m.icons = newIconSet(IconNerd)
 			return m, nil
 		}
