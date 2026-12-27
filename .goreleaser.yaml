@@ -48,7 +48,6 @@ archives:
       - LICENSE
       - README.md
       - COMPATIBILITY.md
-      - PARITY.md
 
 checksum:
   name_template: checksums.txt
@@ -59,10 +58,10 @@ nfpms:
       - syncshell-tui
     package_name: syncshell-tui-bin
     vendor: Syncshell
-    homepage: https://syncshell.io/
-    maintainer: Syncshell Authors
-    description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
+    homepage: https://github.com/syncshell/syncshell-tui
+    maintainer: IlyaZar <36898027+ilyaZar@users.noreply.github.com>
+    description: Keyboard-first terminal interface for Syncthing
+    license: MIT
     bindir: /usr/bin
     formats:
       - archlinux
@@ -71,66 +70,60 @@ nfpms:
       - syncshell-tui
     package_name: syncshell-tui
     vendor: Syncshell
-    homepage: https://syncshell.io/
-    maintainer: Syncshell Authors
-    description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
+    homepage: https://github.com/syncshell/syncshell-tui
+    maintainer: IlyaZar <36898027+ilyaZar@users.noreply.github.com>
+    description: Keyboard-first terminal interface for Syncthing
+    license: MIT
     bindir: /usr/bin
+    recommends:
+      - syncthing
+    rpm:
+      signature:
+        key_file: '{{ envOrDefault "GPG_KEY_PATH" "" }}'
     formats:
       - deb
       - rpm
 
-# The channels below publish to their own repositories. Uploads stay off while
-# this repository is private, because users could not download its release
-# assets. To enable one, create its repository or account, add the secret named
-# here to this repository, and remove its skip_upload line.
-
-homebrew_casks:
-  - name: syncshell-tui
-    homepage: https://syncshell.io/
-    description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
-    repository:
-      owner: syncshell
-      name: homebrew-tap
-      token: '{{ envOrDefault "HOMEBREW_TAP_TOKEN" "" }}'
-    skip_upload: true
+# GoReleaser only writes the files for these channels into dist/.
+# scripts/publish-channels.sh uploads them, each with its own key.
 
 scoops:
   - name: syncshell-tui
-    homepage: https://syncshell.io/
-    description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
+    homepage: https://github.com/syncshell/syncshell-tui
+    description: Keyboard-first terminal interface for Syncthing
+    license: MIT
     repository:
       owner: syncshell
       name: scoop-bucket
-      token: '{{ envOrDefault "SCOOP_BUCKET_TOKEN" "" }}'
     skip_upload: true
 
 aurs:
   - name: syncshell-tui-bin
-    homepage: https://syncshell.io/
-    description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
+    homepage: https://github.com/syncshell/syncshell-tui
+    description: Keyboard-first terminal interface for Syncthing
+    license: MIT
     maintainers:
-      - Syncshell Authors
-    private_key: '{{ envOrDefault "AUR_KEY" "" }}'
+      - IlyaZar <36898027+ilyaZar@users.noreply.github.com>
+    optdepends:
+      - 'syncthing: the program that it controls'
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui-bin.git
     skip_upload: true
 
 aur_sources:
   - name: syncshell-tui
-    homepage: https://syncshell.io/
-    description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
+    homepage: https://github.com/syncshell/syncshell-tui
+    description: Keyboard-first terminal interface for Syncthing
+    license: MIT
     maintainers:
-      - Syncshell Authors
+      - IlyaZar <36898027+ilyaZar@users.noreply.github.com>
     arches:
       - x86_64
       - aarch64
       - armv7h
     makedepends:
       - go
+    optdepends:
+      - 'syncthing: the program that it controls'
     prepare: |-
       cd "${pkgname}_${pkgver}"
       go mod download
@@ -142,30 +135,21 @@ aur_sources:
       cd "${pkgname}_${pkgver}"
       install -Dm755 syncshell-tui "${pkgdir}/usr/bin/syncshell-tui"
       install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
-    private_key: '{{ envOrDefault "AUR_KEY" "" }}'
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui.git
     skip_upload: true
 
-# Opens a pull request to Microsoft's repository, which reviews it.
 winget:
   - name: syncshell-tui
     publisher: Syncshell
-    publisher_url: https://syncshell.io/
+    publisher_url: https://github.com/syncshell
     package_identifier: Syncshell.SyncshellTUI
-    homepage: https://syncshell.io/
-    short_description: Keyboard-first terminal control surface for Syncthing
-    license: MPL-2.0
+    homepage: https://github.com/syncshell/syncshell-tui
+    short_description: Keyboard-first terminal interface for Syncthing
+    license: MIT
+    license_url: https://github.com/syncshell/syncshell-tui/blob/main/LICENSE
     repository:
       owner: syncshell
       name: winget-pkgs
-      branch: syncshell-tui-{{ .Version }}
-      token: '{{ envOrDefault "WINGET_TOKEN" "" }}'
-      pull_request:
-        enabled: true
-        base:
-          owner: microsoft
-          name: winget-pkgs
-          branch: master
     skip_upload: true
 
 source:
