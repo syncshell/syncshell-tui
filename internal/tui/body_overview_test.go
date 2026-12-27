@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -217,5 +218,33 @@ func TestNeverSeenDeviceSaysNever(t *testing.T) {
 	}
 	if got := m.deviceStatus(device).label; got != "Disconnected" {
 		t.Errorf("status %q", got)
+	}
+}
+
+// "watch enabled" stood there although only the notice told that it had failed.
+func TestAFailedWatcherIsNotShownAsEnabled(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		name            string
+		enabled, paused bool
+		failure, want   string
+	}{
+		{"working", true, false, "", "watch enabled"},
+		{"failed", true, false, "no space left on device", "watch failed, retrying"},
+		{"off", false, false, "", "watch disabled"},
+		{"paused with an old error", true, true, "no space left on device", "watch enabled"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			m := slotModel()
+			m.snapshot.Config.Folders[0].FSWatcherEnabled = test.enabled
+			m.snapshot.Config.Folders[0].Paused = test.paused
+			m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", WatchError: test.failure}}
+			enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+			m = sendAll(m, enter, keyPress('j'), enter) // open "Configuration"
+			if view := screen(m); !strings.Contains(view, test.want) {
+				t.Errorf("does not say %q:\n%s", test.want, view)
+			}
+		})
 	}
 }

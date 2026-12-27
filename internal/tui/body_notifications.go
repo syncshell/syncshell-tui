@@ -228,7 +228,7 @@ func (m Model) runtimeNotices() []notice {
 	var watcherNames []string
 	for _, folder := range m.snapshot.Config.Folders {
 		status := m.snapshot.FolderStatus[folder.ID]
-		if folder.FSWatcherEnabled && !folder.Paused && status.WatchError != "" {
+		if watcherFailed(folder, status) {
 			watcherNames = append(watcherNames, folderName(folder)+": "+status.WatchError)
 		}
 	}

@@ -216,6 +216,7 @@ rules = "R7"
 [feature.ways]
 "shows folderStateCode" = "TestFolderStatusRolesFollowOmarchy"
 "shows deviceStatus" = "TestDeviceStatusRolesFollowOmarchy"
+"shows rescanDescription" = "TestAFailedWatcherIsNotShownAsEnabled"
 
 [[feature]]
 name = "refuse to leave or to lose something"

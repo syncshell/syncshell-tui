@@ -84,7 +84,7 @@ func (m Model) folderActivityRows(
 
 func (m Model) folderConfigurationRows(folder syncthing.Folder, width int) []string {
 	rows := []string{m.fieldRow(m.icon("clock"), "Rescans",
-		rescanDescription(folder), width)}
+		rescanDescription(folder, m.snapshot.FolderStatus[folder.ID]), width)}
 	if folder.Versioning.Type != "" {
 		rows = append(rows, m.fieldRow(m.icon("archive"), "File Versioning",
 			versioningLabel(folder.Versioning.Type), width))
@@ -183,13 +183,21 @@ func formatCount(value int) string {
 	return fmt.Sprintf("%.1f%s", truncated, unit)
 }
 
-func rescanDescription(folder syncthing.Folder) string {
+// watcherFailed reports that changes are not noticed although they should be.
+func watcherFailed(folder syncthing.Folder, status syncthing.FolderStatus) bool {
+	return folder.FSWatcherEnabled && !folder.Paused && status.WatchError != ""
+}
+
+func rescanDescription(folder syncthing.Folder, status syncthing.FolderStatus) string {
 	interval := "Disabled"
 	if folder.RescanIntervalS > 0 {
 		interval = (time.Duration(folder.RescanIntervalS) * time.Second).String()
 	}
 	watcher := "watch disabled"
-	if folder.FSWatcherEnabled {
+	switch {
+	case watcherFailed(folder, status):
+		watcher = "watch failed, retrying" // the notification says why
+	case folder.FSWatcherEnabled:
 		watcher = "watch enabled"
 	}
 	return interval + " · " + watcher
