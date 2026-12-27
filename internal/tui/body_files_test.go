@@ -6,6 +6,7 @@ package tui
 import (
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/syncshell/syncshell-tui/internal/filetree"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -301,6 +303,36 @@ func TestDotOfAFolderSaysWhetherItIsInSync(t *testing.T) {
 		m.snapshot.FolderStatus["docs"] = test.status
 		if row := m.topRow(m.snapshot.Config.Folders[0]); row.entry.State != test.state || row.entry.Sync != test.dot {
 			t.Errorf("%s: %q with dot %d, want %q with %d", name, row.entry.State, row.entry.Sync, test.state, test.dot)
+		}
+	}
+}
+
+// The folder that a file is in stands behind its name, also when the path is
+// long, and the actions below can be clicked wherever they end up.
+func TestDetailsSayWhereAFileIs(t *testing.T) {
+	t.Parallel()
+	m, _ := filesModel()
+	folder := m.snapshot.Config.Folders[0]
+	for _, test := range []struct {
+		path  string
+		width int
+		want  []string
+	}{
+		{"plan.txt", 60, []string{" plan.txt  ■ docs"}},
+		{"work/taxes/plan.txt", 60, []string{" plan.txt  ■ docs/work/taxes"}},
+		{"work/of/many/years/taxes/plan.txt", 34, []string{" plan.txt  ■ …of/many/years/taxes"}},
+		{"work/taxes/a-very-long-name-of-a-file.txt", 40, []string{" a-very-long-name-of-a-file.txt", " ■ docs/work/taxes"}},
+	} {
+		row := fileRow{key: fileKey{folder: folder.ID, path: test.path}, entry: filetree.Entry{Name: path.Base(test.path)}}
+		var got []string
+		for _, line := range m.fileHead(row, test.width) {
+			if ansi.StringWidth(line) > test.width {
+				t.Errorf("%s: %q is wider than %d", test.path, ansi.Strip(line), test.width)
+			}
+			got = append(got, ansi.Strip(line))
+		}
+		if !slices.Equal(got, test.want) {
+			t.Errorf("%s in %d columns: %q, want %q", test.path, test.width, got, test.want)
 		}
 	}
 }

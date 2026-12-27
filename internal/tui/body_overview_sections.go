@@ -106,7 +106,9 @@ func (m Model) useDetail() (Model, tea.Cmd) {
 func (m Model) detailAt(y, width int) (int, bool) {
 	actions, line := len(m.detailActions()), 1
 	if m.focus == filesFocus {
-		line = 2 // the name and the place
+		if row, ok := m.chosenFile(); ok {
+			line = len(m.fileHead(row, width))
+		}
 	}
 	if y >= line && y < line+actions {
 		return y - line, true
