@@ -417,7 +417,7 @@ func TestLongValuesKeepTheirLabel(t *testing.T) {
 	m := slotModel()
 	for value, want := range map[string]string{
 		"/home/someone/with/a/long/way/to/Photos": "…ong/way/to/Photos ", "a rather long value without an end": "a rather long val… ", "short": "short ",
-		"cannot open: /home/someone/with/a/way": "cannot open: /ho… ",
+		"cannot open: /home/someone/with/a/way": "cannot open: /hom… ",
 	} {
 		row := ansi.Strip(m.fieldRow("i", "Folder Path", value, 36))
 		if !strings.HasPrefix(row, "   i Folder Path ") || !strings.HasSuffix(row, want) || ansi.StringWidth(row) != 36 {
