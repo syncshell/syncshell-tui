@@ -25,17 +25,6 @@ func formatBytes(value int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(value)/float64(divisor), "KMGTPE"[exponent])
 }
 
-func relativeTime(value time.Time) string {
-	delta := time.Since(value)
-	if delta < time.Minute {
-		return "now"
-	}
-	if delta < time.Hour {
-		return fmt.Sprintf("%dm ago", int(delta.Minutes()))
-	}
-	return value.Local().Format("15:04")
-}
-
 func formatTimestamp(value time.Time) string {
 	if value.IsZero() {
 		return "unknown"

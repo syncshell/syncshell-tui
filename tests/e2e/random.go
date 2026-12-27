@@ -98,7 +98,7 @@ func useAtRandom(t *term, w *world, duration time.Duration, runDir string) error
 			}
 		}
 	}
-	if err := errors.Join(press("1"), t.waitText("CONNECTED", expectTimeout), t.waitText("OVERVIEW", expectTimeout)); err != nil {
+	if err := errors.Join(press("1"), t.waitText(`\d/\d devices|PAUSED`, expectTimeout), t.waitText("OVERVIEW", expectTimeout)); err != nil {
 		return err
 	}
 	after, err := w.config()

@@ -17,8 +17,8 @@ import (
 )
 
 func (m Model) entryStyle(role filetree.Role) lipgloss.Style {
-	return m.roleStyle(map[filetree.Role]statusRole{filetree.Success: roleSuccess, filetree.Warning: roleWarning,
-		filetree.Danger: roleDanger}[role])
+	return m.roleStyle(m.knownRole(map[filetree.Role]statusRole{filetree.Success: roleSuccess, filetree.Warning: roleWarning,
+		filetree.Danger: roleDanger}[role]))
 }
 
 // hereMark shows by its shape what is on this device and by its color whether it

@@ -176,7 +176,7 @@ func failedFirstConnection(t *testing.T) (Model, tea.Cmd) {
 }
 
 // Whatever fails, the next try comes by itself, and until then the header does
-// not say "CONNECTED".
+// say so.
 func TestEveryFailureIsRetried(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
@@ -194,7 +194,7 @@ func TestEveryFailureIsRetried(t *testing.T) {
 			},
 		} {
 			m, command := fail()
-			if header := ansi.Strip(m.headerView(100)); strings.Contains(header, "CONNECTED") {
+			if header := ansi.Strip(m.headerView(100)); !strings.Contains(header, "NOT CONNECTED") {
 				t.Errorf("%s: the header says %q", name, header)
 			}
 			if command == nil {

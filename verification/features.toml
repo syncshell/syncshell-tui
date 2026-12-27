@@ -205,7 +205,7 @@ name = "say how the connection is"
 class = "B"
 rules = "R7 R8"
 [feature.ways]
-"shows headerView" = "TestHeaderReportsLinkState"
+"shows headerView" = "TestHeaderSaysHowSyncingStands"
 "shows initialErrorView" = "TestShellRendersInitialAndConnectedStates"
 "key updateMainKey r" = "TestRRetriesAtOnce"
 

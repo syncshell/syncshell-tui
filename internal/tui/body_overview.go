@@ -291,7 +291,16 @@ func deviceName(device syncthing.Device, local bool) string {
 }
 
 func (m Model) styleResourceState(state resourceStatus) string {
-	return m.roleStyle(state.role).Render(strings.ToUpper(state.label))
+	return m.roleStyle(m.knownRole(state.role)).Render(strings.ToUpper(state.label))
+}
+
+// knownRole takes the color from states that may be over: they are from before
+// the connection was lost.
+func (m Model) knownRole(role statusRole) statusRole {
+	if m.link != linkOnline {
+		return roleMuted
+	}
+	return role
 }
 
 func (m Model) roleStyle(role statusRole) lipgloss.Style {

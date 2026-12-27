@@ -484,9 +484,9 @@ func (u *randomUse) update(message tea.Msg) {
 }
 
 func ageless(screen string) string {
-	before, _, _ := strings.Cut(ansi.Strip(screen), "updated ")
-	_, after, _ := strings.Cut(ansi.Strip(screen), "\n")
-	return strings.Join(strings.Fields(before), " ") + "\n" + after // it stands on the right
+	header, after, _ := strings.Cut(ansi.Strip(screen), "\n")
+	before, _, _ := strings.Cut(header, "as of ") // it stands on the right
+	return strings.Join(strings.Fields(before), " ") + "\n" + after
 }
 
 // openQuestion is the question that waits for an answer. The state behind the
@@ -526,8 +526,12 @@ func (u *randomUse) look() {
 	if news := cmp.Or(errorText(u.m.err), u.m.feedback.text); news != "" && !u.m.tooSmall() && !shows(plain, news) {
 		u.fail("R2: %q is not on the screen", news)
 	}
-	if strings.Contains(plain, "● CONNECTED") && !u.good {
-		u.fail("R7: connected, but the last answer was an error")
+	if header, _, _ := strings.Cut(plain, "\n"); !u.good && !u.m.tooSmall() {
+		for _, well := range []string{"UP TO DATE", "SYNCING", "SCANNING", "OUT OF SYNC", " DEVICES"} {
+			if strings.Contains(header, well) {
+				u.fail("R7: %s, but the last answer was an error", well)
+			}
+		}
 	}
 	if versions := u.m.versions(); versions != nil && versions.selected > max(0, len(u.m.filteredVersionFiles())-1) {
 		u.fail("R8: the cursor stands behind the last version")

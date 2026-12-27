@@ -1,7 +1,7 @@
 -------------------------------- MODULE Link --------------------------------
 (* How the TUI stays connected and up to date: app_reload.go (startHydration,
    updateHydration, refreshSoon, scheduleReconcile) and app_events.go
-   (updateEvents). The first read comes in four parts, later ones in one. Every
+   (updateEvents). Without a connection a read comes in four parts, else in one. Every
    part, read and poll can fail at any time. "was" marks a planted mistake that
    the code really had. *)
 EXTENDS Naturals
@@ -21,40 +21,40 @@ VARIABLES
     behind,  \* an event told of a change that no read has seen yet
     sees,    \* the running read started after that event
     good,    \* history: the last read or poll that ended had worked
-    failedFirst, \* history: the first connection failed at least once
+    failed,  \* history: a read or a poll has failed at least once
     reads, events
 
 vars == <<link, names, error, loading, part, dirty, timer, due, poll, behind,
-          sees, good, failedFirst, reads, events>>
+          sees, good, failed, reads, events>>
 
 Init ==
     /\ link = "down" /\ names = FALSE /\ error = FALSE /\ loading = TRUE
     /\ part = 4 /\ dirty = FALSE /\ timer = "none" /\ due = FALSE /\ poll = FALSE
-    /\ behind = FALSE /\ sees = TRUE /\ good = FALSE /\ failedFirst = FALSE
+    /\ behind = FALSE /\ sees = TRUE /\ good = FALSE /\ failed = FALSE
     /\ reads = 1 /\ events = 0
 
 \* startHydration, called while no read runs.
-Start ==
-    /\ loading' = TRUE /\ part' = (IF names THEN 1 ELSE 4) /\ sees' = TRUE
+Start(online) ==
+    /\ loading' = TRUE /\ part' = (IF online THEN 1 ELSE 4) /\ sees' = TRUE
     /\ reads' = reads + 1 /\ due' = FALSE
-    /\ error' = IF names \/ Mistake = "RetryClearsError" THEN FALSE ELSE error
+    /\ error' = IF online \/ Mistake = "RetryClearsError" THEN FALSE ELSE error
 
 \* The timer, r, or the end of a change starts a read.
 StartRead ==
     /\ link /= "ended" /\ ~loading /\ reads < MaxReads
-    /\ Start /\ timer' = "none"
-    /\ UNCHANGED <<link, names, dirty, poll, behind, good, failedFirst, events>>
+    /\ Start(link = "online") /\ timer' = "none"
+    /\ UNCHANGED <<link, names, dirty, poll, behind, good, failed, events>>
 
 \* r or the end of a change while a read runs.
 WantAnother ==
     /\ link /= "ended" /\ loading /\ ~dirty /\ dirty' = TRUE
     /\ UNCHANGED <<link, names, error, loading, part, timer, due, poll, behind,
-                   sees, good, failedFirst, reads, events>>
+                   sees, good, failed, reads, events>>
 
 PartArrives ==
     /\ link /= "ended" /\ loading /\ part > 1 /\ part' = part - 1
     /\ link' = "online" /\ names' = TRUE /\ error' = FALSE /\ good' = TRUE
-    /\ UNCHANGED <<loading, dirty, timer, due, poll, behind, sees, failedFirst,
+    /\ UNCHANGED <<loading, dirty, timer, due, poll, behind, sees, failed,
                    reads, events>>
 
 \* The last part: poll again, plan the next reload, read again if wanted.
@@ -65,16 +65,16 @@ ReadEnds ==
     /\ poll' = (poll \/ Mistake /= "PollStops")
     /\ timer' = IF due /\ Mistake /= "LaterReplacesSoon" THEN "soon" ELSE "later"
     /\ IF dirty /\ reads < MaxReads
-       THEN Start /\ dirty' = FALSE
+       THEN Start(TRUE) /\ dirty' = FALSE
        ELSE /\ loading' = FALSE /\ dirty' = FALSE /\ error' = FALSE
             /\ UNCHANGED <<part, sees, reads, due>>
-    /\ UNCHANGED <<failedFirst, events>>
+    /\ UNCHANGED <<failed, events>>
 
 \* Any part fails: try again soon.
 ReadFails ==
     /\ link /= "ended" /\ loading /\ loading' = FALSE
     /\ link' = "down" /\ error' = TRUE /\ good' = FALSE
-    /\ failedFirst' = (failedFirst \/ ~names)
+    /\ failed' = TRUE
     /\ timer' = IF names \/ Mistake /= "NoFirstRetry" THEN "soon" ELSE timer
     /\ UNCHANGED <<names, part, dirty, due, poll, behind, sees, reads, events>>
 
@@ -87,23 +87,22 @@ EventNeedsReload ==
           /\ UNCHANGED <<loading, part, dirty, reads, error>>
        \/ /\ loading /\ dirty' = TRUE /\ sees' = FALSE
           /\ UNCHANGED <<loading, part, timer, due, reads, error>>
-       \/ /\ ~loading /\ reads < MaxReads /\ Start /\ timer' = "none"
+       \/ /\ ~loading /\ reads < MaxReads /\ Start(link = "online") /\ timer' = "none"
           /\ UNCHANGED dirty
-    /\ UNCHANGED <<link, names, poll, failedFirst>>
+    /\ UNCHANGED <<link, names, poll, failed>>
 
 PollFails ==
     /\ link /= "ended" /\ poll /\ poll' = FALSE
     /\ link' = IF Mistake = "PollFailsQuietly" THEN link ELSE "down"
     /\ error' = TRUE /\ good' = FALSE
-    /\ timer' = "soon"
-    /\ UNCHANGED <<names, loading, part, dirty, due, behind, sees, failedFirst,
-                   reads, events>>
+    /\ timer' = "soon" /\ failed' = TRUE
+    /\ UNCHANGED <<names, loading, part, dirty, due, behind, sees, reads, events>>
 
 \* Shut down, or changed access data.
 End ==
     /\ names /\ link /= "ended" /\ link' = "ended"
     /\ UNCHANGED <<names, error, loading, part, dirty, timer, due, poll, behind,
-                   sees, good, failedFirst, reads, events>>
+                   sees, good, failed, reads, events>>
 
 Next ==
     \/ StartRead \/ WantAnother \/ PartArrives \/ ReadEnds \/ ReadFails
@@ -131,8 +130,8 @@ R8_KeepsTrying ==
 R8_ListensAgain ==
     (link = "online" /\ ~loading) => poll
 
-\* Before the first connection the failure stays on the screen during a retry.
-R8_NoFlicker == (failedFirst /\ ~names) => error
+\* Without a connection the failure stays on the screen during every retry.
+R8_NoFlicker == (failed /\ link = "down") => error
 
 TypeOK ==
     /\ link \in {"down", "online", "ended"} /\ part \in 1..4

@@ -14,5 +14,5 @@ disk_absent = ["{root}/home/.local/state/syncthing/config.xml"]
 
 [[stage]]
 name = "first-start"
-steps = ["key s", "wait_text CONNECTED 60", "wait_text OVERVIEW", "shot first-connected"]
+steps = ["key s", "wait_text NO FOLDERS|NO OTHER DEVICES|UP TO DATE 60", "wait_text OVERVIEW", "shot first-connected"]
 disk_exists = ["{root}/home/.local/state/syncthing/config.xml"]

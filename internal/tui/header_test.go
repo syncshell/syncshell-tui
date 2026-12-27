@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -18,31 +19,80 @@ import (
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
-func TestHeaderReportsLinkState(t *testing.T) {
+// The corner says how syncing stands, not only that a program answers. While
+// Syncthing was off, "STALE  updated now" stood there above green folders.
+func TestHeaderSaysHowSyncingStands(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		link    linkState
-		updated bool
-		err     error
-		want    string
+	refused := errors.New("refused")
+	idle := syncthing.FolderStatus{State: "idle"}
+	for name, test := range map[string]struct {
+		change func(*Model)
+		want   string
+		extra  string
+		role   statusRole
 	}{
-		{linkDown, false, nil, "CONNECTING"},
-		{linkDown, false, errors.New("refused"), "OFFLINE"},
-		{linkDown, true, errors.New("refused"), "STALE"},
-		{linkOnline, true, nil, "CONNECTED"},
-		{linkReconnect, true, nil, "RECONNECT"},
-		{linkShutdown, true, nil, "SHUTDOWN"},
+		"up to date":     {func(*Model) {}, "UP TO DATE", "1/2 devices", roleSuccess},
+		"connecting":     {func(m *Model) { m.link, m.updatedAt = linkDown, time.Time{} }, "CONNECTING", "", roleMuted},
+		"never reached":  {func(m *Model) { m.link, m.linkErr, m.updatedAt = linkDown, refused, time.Time{} }, "NOT CONNECTED TO SYNCTHING", "", roleDanger},
+		"lost":           {func(m *Model) { m.link, m.linkErr = linkDown, refused }, "NOT CONNECTED TO SYNCTHING", "as of 16:05", roleDanger},
+		"restarting":     {func(m *Model) { m.link, m.linkErr, m.restart = linkDown, refused, &restartWait{} }, "RESTARTING", "as of 16:05", roleWarning},
+		"shut down":      {func(m *Model) { m.link = linkShutdown }, "SYNCTHING IS SHUT DOWN", "as of 16:05", roleWarning},
+		"access changed": {func(m *Model) { m.link = linkReconnect }, "RESTART THE TUI TO RECONNECT", "as of 16:05", roleWarning},
+		"no news":        {func(m *Model) { m.updatedAt = m.updatedAt.Add(-time.Hour) }, "UP TO DATE", "as of 15:05", roleSuccess},
+		"loading":        {func(m *Model) { m.snapshot.FolderStatus = nil }, "LOADING", "1/2 devices", roleMuted},
+		"nobody there":   {func(m *Model) { m.snapshot.Connections.Connections = map[string]syncthing.Connection{} }, "NO DEVICE CONNECTED", "0/2 devices", roleWarning},
+		"stopped":        {func(m *Model) { m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "error"} }, "1 FOLDER STOPPED", "1/2 devices", roleDanger},
+		"failed":         {func(m *Model) { m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "idle", Errors: 3} }, "FAILED ITEMS IN 1 FOLDER", "1/2 devices", roleDanger},
+		"syncing": {func(m *Model) {
+			m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "syncing", GlobalBytes: 200, NeedBytes: 50}
+		}, "SYNCING 75%", "1/2 devices", roleWarning},
+		"scanning":    {func(m *Model) { m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "scanning"} }, "SCANNING", "1/2 devices", roleWarning},
+		"a new state": {func(m *Model) { m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "dreaming"} }, "UNKNOWN", "1/2 devices", roleMuted},
+		"alone":       {func(m *Model) { m.snapshot.Config.Devices = m.snapshot.Config.Devices[:1] }, "NO OTHER DEVICES", "", roleMuted},
+		"waiting":     {func(m *Model) { m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "scan-waiting"} }, "WAITING TO SCAN", "1/2 devices", roleWarning},
+		"out of sync": {func(m *Model) {
+			m.snapshot.FolderStatus["b"] = syncthing.FolderStatus{State: "idle", NeedTotalItems: 5}
+		}, "OUT OF SYNC (5)", "1/2 devices", roleWarning},
+		"paused is no one": {func(m *Model) { m.snapshot.Config.Devices[2].Paused = true }, "UP TO DATE", "1/1 devices", roleSuccess},
+		"no folders":       {func(m *Model) { m.snapshot.Config.Folders = nil }, "NO FOLDERS", "1/2 devices", roleMuted},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			time.Sleep(time.Until(time.Date(2026, 12, 27, 16, 5, 0, 0, time.Local)))
+			m := coloredModel()
+			m.link, m.updatedAt = linkOnline, time.Now()
+			m.snapshot.System.MyID = "LOCAL"
+			shared := []syncthing.FolderDevice{{DeviceID: "LOCAL"}, {DeviceID: "A"}}
+			m.snapshot.Config.Folders = []syncthing.Folder{{ID: "a", Devices: shared}, {ID: "b", Devices: shared}}
+			m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "LOCAL"}, {DeviceID: "A"}, {DeviceID: "B"}}
+			m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"a": idle, "b": idle}
+			m.snapshot.Connections.Connections = map[string]syncthing.Connection{"A": {Connected: true}, "B": {}}
+			test.change(&m)
+			header := ansi.Strip(m.headerView(120))
+			if !strings.HasSuffix(strings.TrimRight(header, " "), strings.TrimSpace("● "+test.want+"  "+test.extra)) {
+				t.Errorf("%s: %q, want %q and %q", name, header, test.want, test.extra)
+			}
+			if got := m.syncState().role; got != test.role {
+				t.Errorf("%s: color %d, want %d", name, got, test.role)
+			}
+			if narrow := ansi.Strip(m.headerView(60)); !strings.Contains(narrow, test.want) || ansi.StringWidth(narrow) > 60 {
+				t.Errorf("%s: in 60 columns %q", name, narrow)
+			}
+		})
 	}
-	for _, test := range tests {
-		model := New(context.Background(), &fakeClient{}, Options{})
-		model.link, model.linkErr = test.link, test.err
-		if test.updated {
-			model.updatedAt = time.Now()
-		}
-		if header := model.headerView(120); !strings.Contains(header, test.want) {
-			t.Errorf("link %d updated %v err %v: header %q lacks %s",
-				test.link, test.updated, test.err, header, test.want)
-		}
+}
+
+// Nobody knows how a folder is after the connection was lost.
+func TestStatesLoseTheirColorWithTheConnection(t *testing.T) {
+	t.Parallel()
+	m := coloredModel()
+	m.link = linkOnline
+	state := resourceStatus{"Up to Date", roleSuccess}
+	if got := m.styleResourceState(state); got != m.styles.success.Render("UP TO DATE") {
+		t.Errorf("online: %q", got)
+	}
+	m.link = linkDown
+	if got := m.styleResourceState(state); got != m.styles.muted.Render("UP TO DATE") {
+		t.Errorf("after the connection was lost: %q", got)
 	}
 }
 
@@ -157,7 +207,7 @@ func TestHeaderShowsWhatIsPaused(t *testing.T) {
 			header := m.headerView(width)
 			plain := ansi.Strip(header)
 			if strings.Contains(plain, "PAUSED") != (test.want != "") || !strings.Contains(plain, test.want) ||
-				!strings.Contains(plain, "CONNECTED") || !strings.Contains(plain, "HOME") || ansi.StringWidth(header) > width {
+				strings.Contains(plain, "●") == test.loud || !strings.Contains(plain, "HOME") || ansi.StringWidth(header) > width {
 				t.Errorf("%s at %d columns: %q", name, width, plain)
 			}
 		}

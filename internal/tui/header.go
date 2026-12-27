@@ -6,8 +6,11 @@ package tui
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func (m Model) tabsView(width int) string {
@@ -87,30 +90,138 @@ func (m Model) headerView(width int) string {
 	left := m.styles.accent.Render("HOME") +
 		m.styles.separator.Render(" / ") +
 		m.styles.text.Bold(true).Render(instance)
-	marker := m.icons.glyph("status-small")
-	state := m.styles.strong(m.styles.muted).Render(marker + " CONNECTING")
+	// From the least important to the most: what does not fit goes first.
+	state := m.syncState()
+	right := m.roleStyle(state.role).Bold(!m.styles.basic).Render(m.icons.glyph("status-small") + " " + strings.ToUpper(state.label))
+	room := width - ansi.StringWidth(left) - 3
+	if extra := m.syncStateExtra(); extra != "" && ansi.StringWidth(right+extra)+2 <= room {
+		right += "  " + extra
+	}
+	badge := m.pausedBadge()
 	switch {
+	case badge == "":
+	case m.link == linkOnline && m.nothingRuns() && state.role != roleDanger:
+		right = badge // it says all there is to say
+	default:
+		right = badge + "  " + right
+	}
+	return edgeCell(" "+left, right+" ", width)
+}
+
+// syncState sums up in one word how syncing stands, with Syncthing's own words
+// where it has some. What needs the user comes first, and a state that is not
+// known is never a good one.
+func (m Model) syncState() resourceStatus {
+	switch {
+	case m.restart != nil:
+		return resourceStatus{"Restarting", roleWarning}
 	case m.link == linkShutdown:
-		state = m.styles.strong(m.styles.warning).Render(marker + " SHUTDOWN")
+		return resourceStatus{"Syncthing is shut down", roleWarning}
 	case m.link == linkReconnect:
-		state = m.styles.strong(m.styles.warning).Render(marker + " RECONNECT")
-	case m.link == linkOnline:
-		state = m.styles.success.Render(marker + " CONNECTED")
-	case !m.updatedAt.IsZero():
-		state = m.styles.strong(m.styles.warning).Render(marker + " STALE")
-	case m.linkErr != nil:
-		state = m.styles.danger.Render(marker + " OFFLINE")
+		return resourceStatus{"Restart the TUI to reconnect", roleWarning}
+	case m.link != linkOnline && m.linkErr != nil:
+		return resourceStatus{"Not connected to Syncthing", roleDanger}
+	case m.link != linkOnline:
+		return resourceStatus{"Connecting", roleMuted}
+	case len(m.snapshot.Config.Folders) == 0:
+		return resourceStatus{"No folders", roleMuted}
+	case m.snapshot.FolderStatus == nil:
+		return loadingStatus
 	}
-	if badge := m.pausedBadge(); badge != "" {
-		state = badge + "  " + state
-	}
-	if !m.updatedAt.IsZero() {
-		updated := m.styles.info.Render("  updated " + relativeTime(m.updatedAt))
-		if ansi.StringWidth(left+state+updated)+3 <= width {
-			state += updated
+	counts := map[string]int{}
+	var global, need int64
+	items := 0
+	for _, folder := range m.snapshot.Config.Folders {
+		status := m.snapshot.FolderStatus[folder.ID]
+		code := folderStateCode(folder, status)
+		if code != "unshared" && folderStatus(folder, status).role == roleMuted {
+			code = "unknown" // also a state that a newer Syncthing may have
+		}
+		counts[code]++
+		if code == "syncing" || code == "sync-preparing" {
+			global, need = global+status.GlobalBytes, need+status.NeedBytes
+		}
+		if code == "outofsync" {
+			items += status.NeedTotalItems
 		}
 	}
-	return edgeCell(" "+left, state+" ", width)
+	waits := ""
+	for _, code := range []string{"clean-waiting", "cleaning", "starting", "scan-waiting", "sync-waiting"} {
+		if counts[code] > 0 {
+			waits = code // the last one matters most
+		}
+	}
+	connected, remote := m.connectedDevices()
+	switch {
+	case counts["stopped"] > 0:
+		return resourceStatus{countNoun(counts["stopped"], "folder") + " stopped", roleDanger}
+	case counts["faileditems"] > 0:
+		return resourceStatus{"Failed items in " + countNoun(counts["faileditems"], "folder"), roleDanger}
+	case counts["syncing"]+counts["sync-preparing"] > 0 && global > 0 && need > 0:
+		return resourceStatus{fmt.Sprintf("Syncing %d%%", 100*(global-need)/global), roleWarning}
+	case counts["syncing"]+counts["sync-preparing"] > 0:
+		return resourceStatus{"Syncing", roleWarning}
+	case counts["scanning"] > 0:
+		return resourceStatus{"Scanning", roleWarning}
+	case waits != "":
+		return resourceStatus{folderState(syncthing.Folder{}, syncthing.FolderStatus{State: waits}), roleWarning}
+	case counts["unknown"] > 0:
+		return resourceStatus{"Unknown", roleMuted}
+	case len(m.snapshot.Config.Devices) <= 1:
+		return resourceStatus{"No other devices", roleMuted}
+	case remote > 0 && connected == 0:
+		return resourceStatus{"No device connected", roleWarning}
+	case counts["outofsync"] > 0:
+		return resourceStatus{fmt.Sprintf("Out of sync (%d)", items), roleWarning}
+	case counts["localunencrypted"] > 0:
+		return resourceStatus{"Unexpected items", roleWarning}
+	case counts["localadditions"] > 0:
+		return resourceStatus{"Local additions", roleWarning}
+	}
+	return resourceStatus{"Up to date", roleSuccess}
+}
+
+// syncStateExtra is who is there to sync with, or how old all of this is.
+func (m Model) syncStateExtra() string {
+	if m.link != linkOnline {
+		if m.updatedAt.IsZero() {
+			return ""
+		}
+		return m.styles.muted.Render("as of " + m.updatedAt.Local().Format("15:04"))
+	}
+	if age := time.Since(m.updatedAt); age > staleAfter {
+		return m.styles.warning.Render("as of " + m.updatedAt.Local().Format("15:04"))
+	}
+	connected, remote := m.connectedDevices()
+	if remote == 0 || m.snapshot.Connections.Connections == nil {
+		return ""
+	}
+	return m.styles.info.Render(fmt.Sprintf("%d/%d devices", connected, remote))
+}
+
+// staleAfter is when a state that should be read every reconcileInterval is
+// worth a warning.
+const staleAfter = 3 * reconcileInterval
+
+// connectedDevices counts the remote devices that are not paused.
+func (m Model) connectedDevices() (connected, remote int) {
+	for _, device := range m.snapshot.Config.Devices {
+		if device.DeviceID == m.snapshot.System.MyID || device.Paused {
+			continue
+		}
+		remote++
+		if m.snapshot.Connections.Connections[device.DeviceID].Connected {
+			connected++
+		}
+	}
+	return connected, remote
+}
+
+// nothingRuns reports that every folder or every remote device is paused.
+func (m Model) nothingRuns() bool {
+	folders, devices := m.paused()
+	_, remote := m.connectedDevices()
+	return folders > 0 && folders == len(m.snapshot.Config.Folders) || devices > 0 && remote == 0
 }
 
 // pausedBadge shows on every tab that something is paused, and stands out when

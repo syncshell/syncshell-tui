@@ -65,10 +65,11 @@ func (m Model) startHydration() (Model, tea.Cmd) {
 		m.dirty = true
 		return m, nil
 	}
-	// Before the first connection the failure stays on screen during retries,
-	// so the start screen does not flicker between loading and failed.
+	// Without a connection the failure stays on screen during retries, so
+	// nothing flickers between loading and failed. When Syncthing answers
+	// again, it may take long for all states: the names come first.
 	hydrate := firstHydrationCmd
-	if !m.updatedAt.IsZero() {
+	if m.link == linkOnline {
 		m.linkErr = nil
 		hydrate = hydrateCmd
 	}
