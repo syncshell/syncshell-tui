@@ -174,12 +174,15 @@ func onlyByRequests(changes, writes []string) error {
 		case "defaults":
 			paths = append(paths, "/rest/config/defaults/")
 		}
+		if section == "folder" || section == "device" { // pause or resume all
+			paths = append(paths, "PUT /rest/config/"+section+"s")
+		}
 		if strings.HasPrefix(change, "+") { // an add names no ID
 			paths = append(paths, "/rest/config/"+section+"s")
 		}
 		if !slices.ContainsFunc(writes, func(write string) bool {
 			return slices.ContainsFunc(paths, func(path string) bool {
-				return strings.HasSuffix(write, " "+path) || strings.HasSuffix(path, "/") && strings.Contains(write, path)
+				return write == path || strings.HasSuffix(write, " "+path) || strings.HasSuffix(path, "/") && strings.Contains(write, path)
 			})
 		}) {
 			return fmt.Errorf("%s, but no request did that: %q", change, writes)
