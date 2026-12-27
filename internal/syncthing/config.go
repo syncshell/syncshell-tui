@@ -1,11 +1,13 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package syncthing
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -33,7 +35,8 @@ func (c *Client) PatchConfig(ctx context.Context, fields map[string]json.RawMess
 }
 
 // changeConfig reads the whole configuration, changes it and writes it back:
-// Syncthing has only GET and PUT for it, no PATCH.
+// Syncthing has only GET and PUT for it, no PATCH. It refuses where the PUT
+// would change the versioning of a folder as well, see takesDefaults.
 func (c *Client) changeConfig(ctx context.Context, change func(map[string]json.RawMessage) error) error {
 	var config map[string]json.RawMessage
 	if err := c.get(ctx, "config", nil, &config); err != nil {
@@ -41,6 +44,9 @@ func (c *Client) changeConfig(ctx context.Context, change func(map[string]json.R
 	}
 	if config == nil {
 		return failure("Syncthing configuration is invalid", nil)
+	}
+	if err := keepsVersioning(config); err != nil {
+		return err
 	}
 	if err := change(config); err != nil {
 		return err
@@ -318,6 +324,37 @@ func (c *Client) SetResourcesPaused(
 		id := slices.Min(slices.Collect(maps.Keys(failures)))
 		return failure(fmt.Sprintf("%d of %d folders were not changed; %s: %s",
 			len(failures), len(together)+len(alone), id, failures[id]), nil)
+	}
+	return nil
+}
+
+var errVersioning = errors.New("nothing was changed: it would also change the file versioning")
+
+// keepsVersioning names the first folder with versioning that takesDefaults.
+func keepsVersioning(config map[string]json.RawMessage) error {
+	var folders []map[string]json.RawMessage
+	var defaults struct {
+		Folder map[string]json.RawMessage `json:"folder"`
+	}
+	if config["folders"] == nil || config["defaults"] == nil {
+		return nil
+	}
+	if err := errors.Join(json.Unmarshal(config["folders"], &folders),
+		json.Unmarshal(config["defaults"], &defaults)); err != nil {
+		return failure("Syncthing configuration is invalid", err)
+	}
+	for _, folder := range folders {
+		var versioning struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal(folder["versioning"], &versioning)
+		if versioning.Type == "" || defaults.Folder == nil || !takesDefaults(folder, defaults.Folder) {
+			continue
+		}
+		var id, label string
+		_ = json.Unmarshal(folder["id"], &id)
+		_ = json.Unmarshal(folder["label"], &label)
+		return fmt.Errorf("%w of %s", errVersioning, cmp.Or(label, id))
 	}
 	return nil
 }

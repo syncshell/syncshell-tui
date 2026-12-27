@@ -1,11 +1,13 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package syncthing
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -124,7 +126,9 @@ func (c *Client) IgnorePending(
 		"name":     name,
 		"address":  address,
 		"time":     time.Now().UTC(),
-	}); err != nil {
+	}); errors.Is(err, errVersioning) {
+		return fmt.Errorf("%w; use Dismiss instead", err)
+	} else if err != nil {
 		return err
 	}
 	return c.DismissPending(ctx, deviceID, "")

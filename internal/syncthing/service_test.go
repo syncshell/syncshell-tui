@@ -1,5 +1,5 @@
-// Copyright (C) 2026 The Syncshell Authors.
-// SPDX-License-Identifier: MPL-2.0
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
 
 package syncthing
 
@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -138,5 +139,45 @@ func TestIgnorePendingDevicePreservesOtherIgnoredDevices(t *testing.T) {
 	}
 	if query := <-dismissed; query != "device=REMOTE" {
 		t.Fatalf("dismiss query = %q", query)
+	}
+}
+
+// Only a PUT of the whole configuration can ignore a device, and Syncthing then
+// adds missing versioning settings of the folder defaults to every folder.
+func TestIgnoringADeviceNeverChangesVersioning(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		folder, defaults string
+		refused          bool
+	}{
+		"would delete old versions": {`{"type":"simple","params":{"keep":"5"}}`, `{"type":"simple","params":{"keep":"5","cleanoutDays":"3"}}`, true},
+		"has them all":              {`{"type":"simple","params":{"keep":"5","cleanoutDays":"0"}}`, `{"type":"simple","params":{"keep":"5","cleanoutDays":"3"}}`, false},
+		"no versioning":             {`{"type":"","params":{}}`, `{"type":"simple","params":{"keep":"5"}}`, false},
+		"plain defaults":            {`{"type":"simple","params":{"keep":"5"}}`, `{"type":"","params":{}}`, false},
+	} {
+		wrote := false
+		server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+			if request.Method != http.MethodGet {
+				wrote = true
+				return
+			}
+			_, _ = io.WriteString(response, `{"remoteIgnoredDevices":[],"folders":[{"id":"docs","label":"Papers","versioning":`+
+				test.folder+`}],"defaults":{"folder":{"versioning":`+test.defaults+`}}}`)
+		}))
+		client := newTestClient(t, server.URL)
+		for what, change := range map[string]func() error{
+			"ignore":   func() error { return client.IgnorePending(context.Background(), "NEW", "", "phone", "", "") },
+			"unignore": func() error { return client.UnignoreDevice(context.Background(), "OLD") },
+		} {
+			wrote = false
+			err := change()
+			if (err != nil) != test.refused || wrote == test.refused {
+				t.Errorf("%s, %s: error %v, wrote %v", name, what, err, wrote)
+			}
+			if test.refused && !strings.Contains(err.Error(), "Papers") {
+				t.Errorf("%s, %s: the message does not name the folder: %v", name, what, err)
+			}
+		}
+		server.Close()
 	}
 }
