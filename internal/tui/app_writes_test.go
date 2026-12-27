@@ -133,7 +133,7 @@ func TestChangeErrorSurvivesARefreshUntilTheNextKey(t *testing.T) {
 func TestBulkChangeNamesWhatFailed(t *testing.T) {
 	t.Parallel()
 	m, _ := slotModel().pauseAllFolders(true)
-	answer := bulkMsg{generation: m.generation, name: m.operation, done: "All folders paused"}
+	answer := bulkMsg{generation: m.generation, name: m.operation, done: footerNote{text: "All folders paused"}}
 	if done := sendAll(m, answer); done.operation != "" || done.feedback.text != "All folders paused" {
 		t.Errorf("operation %q, note %q", done.operation, done.feedback.text)
 	}
@@ -176,7 +176,7 @@ func TestPauseOfThisDevicePausesAllFolders(t *testing.T) {
 func TestPauseSaysHowToUndoIt(t *testing.T) {
 	t.Parallel()
 	m, pause := slotModel().pauseSelected()
-	if m = sendAll(m, pause()); !strings.Contains(screen(m), "docs paused; press p again to resume") {
+	if m = sendAll(m, pause()); m.feedback.role != roleWarning || !strings.Contains(screen(m), "docs paused; press p again to resume") {
 		t.Errorf("after the pause:\n%s", screen(m))
 	}
 }

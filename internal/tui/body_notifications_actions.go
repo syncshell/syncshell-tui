@@ -90,7 +90,7 @@ func (m Model) dispatchNoticeChoice(accepted bool, item notice) (Model, tea.Cmd)
 		})
 	}
 	folders := slices.Clone(m.snapshot.Config.Folders)
-	return m.startBulk("enabling filesystem watchers", "Filesystem watchers enabled",
+	return m.startBulk("enabling filesystem watchers", footerNote{"Filesystem watchers enabled", roleSuccess},
 		func(ctx context.Context) syncthing.BulkFailures {
 			return m.client.EnableWatchers(ctx, folders)
 		})

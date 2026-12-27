@@ -23,6 +23,7 @@ type operationMsg struct {
 	generation int64
 	name       string
 	success    string
+	role       statusRole // of the success, green by default
 	kind       actionKind // of a confirmed write
 	err        error
 }
@@ -84,7 +85,7 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 		m.operation = "waiting for Syncthing restart"
 		return m.startHydration()
 	}
-	m.feedback = footerNote{text: msg.success, role: roleSuccess}
+	m.feedback = footerNote{text: msg.success, role: cmp.Or(msg.role, roleSuccess)}
 	if msg.kind == actionIgnoredEntries && m.ignored() != nil {
 		updated, list := m.reloadIgnored()
 		updated, state := updated.startHydration()
@@ -96,15 +97,15 @@ func (m Model) updateOperation(msg operationMsg) (Model, tea.Cmd) {
 type bulkMsg struct {
 	generation int64
 	name       string
-	done       string
+	done       footerNote
 	failures   syncthing.BulkFailures
 }
 
-// startBulk runs action under the operation name; done is the footer text
-// once every item succeeded.
+// startBulk runs action under the operation name; done is the footer note once
+// every item succeeded.
 func (m Model) startBulk(
 	name string,
-	done string,
+	done footerNote,
 	action func(context.Context) syncthing.BulkFailures,
 ) (Model, tea.Cmd) {
 	if refused, busy := m.slotTaken(); busy {
@@ -124,7 +125,7 @@ func (m Model) updateBulk(msg bulkMsg) (Model, tea.Cmd) {
 	}
 	m.operation = ""
 	if len(msg.failures) == 0 {
-		m.feedback = footerNote{text: msg.done, role: roleSuccess}
+		m.feedback = msg.done
 	} else {
 		parts := make([]string, 0, len(msg.failures))
 		for _, id := range sortedKeys(msg.failures) {
@@ -144,7 +145,7 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		if !ok {
 			return m, nil
 		}
-		return m.startWrite(operationMsg{name: "folder pause", success: pauseNote(folderName(folder), !folder.Paused)},
+		return m.startWrite(operationMsg{name: "folder pause", success: pauseNote(folderName(folder), !folder.Paused), role: pauseRole(!folder.Paused)},
 			func(ctx context.Context) error {
 				return m.client.SetFolderPaused(ctx, folder.ID, !folder.Paused)
 			})
@@ -163,7 +164,7 @@ func (m Model) pauseSelected() (Model, tea.Cmd) {
 		folders, _ := m.paused()
 		return m.pauseAllFolders(folders < len(m.snapshot.Config.Folders))
 	}
-	return m.startWrite(operationMsg{name: "device pause", success: pauseNote(deviceName(device, false), !device.Paused)},
+	return m.startWrite(operationMsg{name: "device pause", success: pauseNote(deviceName(device, false), !device.Paused), role: pauseRole(!device.Paused)},
 		func(ctx context.Context) error {
 			return m.client.SetDevicePaused(ctx, device.DeviceID, !device.Paused)
 		})
@@ -175,6 +176,14 @@ func pauseNote(name string, paused bool) string {
 		return name + " paused; press p again to resume"
 	}
 	return name + " resumed"
+}
+
+// pauseRole colors a pause like the paused state itself, not like good news.
+func pauseRole(paused bool) statusRole {
+	if paused {
+		return roleWarning
+	}
+	return roleSuccess
 }
 
 // paused counts the paused folders and remote devices.
@@ -222,7 +231,8 @@ func (m Model) startBulkPause(
 	if paused {
 		verb, done = "pausing", "paused; ctrl+p can resume them"
 	}
-	return m.startBulk(verb+" all "+noun, "All "+noun+" "+done, func(ctx context.Context) syncthing.BulkFailures {
+	note := footerNote{text: "All " + noun + " " + done, role: pauseRole(paused)}
+	return m.startBulk(verb+" all "+noun, note, func(ctx context.Context) syncthing.BulkFailures {
 		return m.client.SetResourcesPaused(ctx, kind, ids, paused)
 	})
 }
