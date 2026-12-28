@@ -37,3 +37,21 @@ name = "compare-versions"
 steps = ["select .*doc.txt", "key l", "wait_text \\[Details\\]", "shot conflict-versions", "key a", "select Compare", "key enter",
   "wait_text 1 change", "wait_text 1 one +\\| +1 two", "shot compare", "key esc", "wait_text \\[Details\\]"]
 wire = []
+
+# The copy becomes doc.txt on both devices, and nothing is lost.
+[[stage]]
+name = "keep-copy"
+steps = ["select .*doc.txt", "key a", "select Keep the copy", "shot keep-actions", "key enter", "wait_text doc.sync-conflict-20261203-120000-ABCDEFG.txt becomes doc.txt",
+  "wait_text the current doc.txt", "shot keep-question", "key y", "wait_text Conflict resolved 20", "world expect_file a doc.txt two", "world expect_file b doc.txt two",
+  "world expect_no_file b doc.sync-conflict-20261203-120000-ABCDEFG.txt", "shot kept"]
+disk_exists = ["{root}/home/.local/share/Trash/files/doc.sync-conflict-20261203-120000-ABCDEFG.txt", "{root}/home/.local/share/Trash/info/doc.sync-conflict-20261203-120000-ABCDEFG.txt.trashinfo"]
+disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261203-120000-ABCDEFG.txt"]
+
+# The current file stays, and the copy disappears on both devices.
+[[stage]]
+name = "keep-current"
+steps = ["world put a doc.sync-conflict-20261204-120000-ABCDEFG.txt three", "key S", "wait_text doc.txt +alpha 30", "world expect_file b doc.sync-conflict-20261204-120000-ABCDEFG.txt three",
+  "select .*doc.txt", "key a", "select Keep the current file", "key enter", "wait_text doc.txt stays as it is", "key y", "wait_text Conflict resolved 20",
+  "world expect_file a doc.txt two", "world expect_no_file b doc.sync-conflict-20261204-120000-ABCDEFG.txt", "world expect_file b doc.txt two", "shot kept-current"]
+disk_exists = ["{root}/home/.local/share/Trash/files/doc.sync-conflict-20261204-120000-ABCDEFG.txt"]
+disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261204-120000-ABCDEFG.txt"]

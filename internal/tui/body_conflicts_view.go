@@ -154,11 +154,15 @@ func (m Model) conflictDetails(width int) ([]string, []lineSpan) {
 	}
 	lines = append(lines, "")
 	for _, action := range m.conflictActions()[len(spans):] {
-		add(" "+m.icons.glyph("open")+" "+action.label, m.styles.accent)
+		icon := "open"
+		if action.kind == actionKeepVersion {
+			icon = "check"
+		}
+		add(" "+m.icons.glyph(icon)+" "+action.label, m.styles.accent)
 	}
-	if group.Current == nil && !m.host.Restore && m.host.Reason != "" {
+	if !m.host.Restore && m.host.Reason != "" {
 		lines = append(lines, "")
-		for _, line := range wrappedLines("Renaming back is not possible here: "+m.host.Reason, max(10, width-2)) {
+		for _, line := range wrappedLines("Resolving is not possible here: "+m.host.Reason, max(10, width-2)) {
 			lines = append(lines, " "+m.styles.muted.Render(line))
 		}
 	}

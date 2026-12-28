@@ -200,11 +200,12 @@ func TestConflictDetailsShowAndChooseVersions(t *testing.T) {
 	}
 	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	var kinds []actionKind
-	for range 5 {
+	for range 7 {
 		kinds = append(kinds, m.detailActions()[m.detailSection].kind)
 		m = sendAll(m, keyPress('j'))
 	}
-	if want := []actionKind{actionOpenConflictFile, actionOpenConflictFile, actionCompareConflict, actionOpenConflictFolder, actionOpenConflictFile}; !slices.Equal(kinds, want) {
+	if want := []actionKind{actionOpenConflictFile, actionOpenConflictFile, actionCompareConflict,
+		actionKeepVersion, actionKeepVersion, actionOpenConflictFolder, actionOpenConflictFile}; !slices.Equal(kinds, want) {
 		t.Errorf("down goes through %v, want %v", kinds, want)
 	}
 	if m = sendAll(m, keyPress('h')); m.region != focusMaster || m.activeTab != conflictsTab {
@@ -404,5 +405,74 @@ func TestALateAnswerDoesNotDisturbWhatWasOpened(t *testing.T) {
 	m, _ = m.selectTab(overviewTab)
 	if m, command = m.selectTab(conflictsTab); command == nil || !m.conflicts.loading {
 		t.Error("copies to come are not looked for after a return to the tab")
+	}
+}
+
+func keepModel() Model {
+	current := conflictCopy("notes.txt")
+	notes := conflictdomain.Group{ID: "notes", FolderID: "docs", Root: "/data", Path: "notes.txt", Current: &current,
+		Copies: []conflictdomain.File{conflictCopy("notes.one.txt"), conflictCopy("notes.two.txt")}}
+	other := conflictdomain.Group{ID: "todo", FolderID: "docs", Root: "/data", Path: "todo.txt", Current: &current,
+		Copies: []conflictdomain.File{conflictCopy("todo.one.txt")}}
+	m := conflictModel(notes, other)
+	m.host.Restore = true
+	return m
+}
+
+func TestKeepingAVersionNamesWhatGoes(t *testing.T) {
+	t.Parallel()
+	m := keepModel()
+	view := ansi.Strip(m.conflictDetailView(80))
+	for _, want := range []string{"Keep the current file", "Keep copy 1", "Keep copy 2"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("%q is missing in\n%s", want, view)
+		}
+	}
+	asked, command := m.confirmKeepVersion("notes.two.txt")
+	if command != nil || asked.operation != "" {
+		t.Fatal("something is changed before the answer")
+	}
+	for _, want := range []string{"notes.two.txt becomes notes.txt.", "  the current notes.txt", "  notes.one.txt", "Your other devices follow."} {
+		if !strings.Contains(asked.confirm().detail, want) {
+			t.Errorf("%q is missing in\n%s", want, asked.confirm().detail)
+		}
+	}
+	if refused, _ := asked.updateConfirm(keyPress('n')); refused.operation != "" || refused.task != nil {
+		t.Error("n does not end the question")
+	}
+	started, command := asked.updateConfirm(keyPress('y'))
+	if command == nil || started.operation != conflictRestore {
+		t.Error("y does not start the change")
+	}
+
+	m.conflicts.groups[0].Copies[1].Available = false
+	if view := ansi.Strip(m.conflictDetailView(80)); strings.Contains(view, "Keep") {
+		t.Errorf("a version can be kept before all are here:\n%s", view)
+	}
+	m = keepModel()
+	m.host.Restore = false
+	if view := ansi.Strip(m.conflictDetailView(80)); strings.Contains(view, "Keep") {
+		t.Errorf("files of another computer can be changed:\n%s", view)
+	}
+}
+
+func TestAKeptVersionEndsItsConflict(t *testing.T) {
+	t.Parallel()
+	m := keepModel()
+	m.activeTab, m.region, m.detailSection = conflictsTab, focusDetail, 5
+	m.operation = conflictRestore
+	answer := conflictRestoredMsg{generation: m.generation, groupID: "notes", path: "notes.txt", restored: true, kept: true}
+	done := sendAll(m, answer)
+	if len(done.conflicts.groups) != 1 || done.conflicts.selected != "todo" || done.operation != "" ||
+		!strings.Contains(done.feedback.text, "resolved") {
+		t.Errorf("%d conflicts, selected %q, note %q", len(done.conflicts.groups), done.conflicts.selected, done.feedback.text)
+	}
+	if done.region != focusMaster || done.detailSection != 0 {
+		t.Error("the keys act on the next conflict")
+	}
+	answer.restored, answer.err = false, errors.New("it changed")
+	failed := sendAll(m, answer)
+	if failed.err == nil || len(failed.conflicts.groups) != 2 || !failed.conflicts.loading {
+		t.Errorf("after a failure: %v, %d conflicts, reads again %t", failed.err, len(failed.conflicts.groups), failed.conflicts.loading)
 	}
 }

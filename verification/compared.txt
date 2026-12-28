@@ -11,9 +11,11 @@ ab0a30465c19 writes openNoticeMenu
 851fe38739ed writes updateMainKey
 97a3bc2246ab writes updateKey
 6cc498d8200a writes askConfirmation
-db6e69d09394 writes updateConfirm
-b666b85c3873 writes restoreConflictAction
-bddba9fa39ab writes updateConflictRestored
+a2515a1d5cd8 writes updateConfirm
+55312c7396db writes restoreConflictAction
+d999e1cd8796 writes keepVersionAction
+5b5547e39d11 writes changeConflict
+7e5f717436bc writes updateConflictRestored
 d7ebb529f3aa writes unignoreSelected
 5326a0122dd5 writes saveEditor
 8927746296ed writes persistEditor

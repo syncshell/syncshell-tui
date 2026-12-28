@@ -94,19 +94,8 @@ func Restore(root, home string, group conflicts.Group, file conflicts.File) erro
 		return fmt.Errorf("folder is unavailable to this terminal: %w", err)
 	}
 	defer unix.Close(fd)
-	var status unix.Stat_t
-	if err := unix.Fstatat(fd, filepath.Base(conflict), &status,
-		unix.AT_SYMLINK_NOFOLLOW); err != nil {
-		return errors.New("file is no longer available locally; recheck the list")
-	}
-	if status.Mode&unix.S_IFMT != unix.S_IFREG {
-		return errors.New("local actions require a regular file without symlinks")
-	}
-	// Timespec.Unix widens the fields, which are 32-bit on some architectures.
-	seconds, nanoseconds := status.Mtim.Unix()
-	if status.Size != file.Bytes || seconds != file.Modified.Unix() ||
-		nanoseconds != int64(file.Modified.Nanosecond()) {
-		return errors.New("the conflict file changed; recheck before restoring")
+	if err := unchanged(fd, file); err != nil {
+		return err
 	}
 	if err := unix.Renameat2(fd, filepath.Base(conflict), fd,
 		filepath.Base(original), unix.RENAME_NOREPLACE); err != nil {

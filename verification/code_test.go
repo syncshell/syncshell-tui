@@ -32,7 +32,7 @@ var models = []model{
 	{"writes", "Writes", "Writes", []string{
 		"slotTaken", "startWrite", "startBulk", "updateOperation", "updateBulk", "pauseSelected",
 		"openContextMenu", "openNoticeMenu", "updateNoticeKey", "updateMenu", "updateMainKey", "updateKey",
-		"askConfirmation", "updateConfirm", "restoreConflictAction", "updateConflictRestored",
+		"askConfirmation", "updateConfirm", "restoreConflictAction", "keepVersionAction", "changeConflict", "updateConflictRestored",
 		"unignoreSelected",
 		"saveEditor", "persistEditor", "writeEditorDocument", "writeConfigChanges", "writeFolderShares",
 		"updateEditorSaved", "updateEditor", "saveSteps.do", "saveSteps.err",

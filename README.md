@@ -93,7 +93,7 @@ to start it.
 - press `Ctrl-P` for the rest: add folders and devices, settings, pause or
   rescan all, logs, restart
 - press `2` for notifications and `3` for sync conflicts, where you open both
-  versions or compare them side by side
+  versions, compare them side by side and keep one of them
 
 ## Install
 
@@ -147,8 +147,8 @@ Or take a file from the
 [releases](https://github.com/syncshell/syncshell-tui/releases).
 
 The TUI needs a terminal of at least 60 columns by 16 rows. All systems have the
-same features, except that restoring conflict files and opening their folder
-work on Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
+same features, except that resolving conflicts and opening their folder work
+on Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Keybindings
 
@@ -241,7 +241,7 @@ wrong or has changed? Please open an issue.
 | Preview files and images        | ❌         | ❌           | ✅      | ❌         |
 | Choose the sort order           | ❌         | ❌           | ✅      | ❌         |
 | Restore old versions            | ✅         | ❌           | ✅      | ❌         |
-| Find and compare sync conflicts | ✅         | ❌           | ❌      | ❌         |
+| Resolve sync conflicts          | ✅         | ❌           | ❌      | ❌         |
 | **Set up**                      |            |              |         |            |
 | Finds Syncthing by itself       | ✅         | ✅           | ❌      | ❌         |
 | Add folders and devices         | ✅         | ✅           | ❌      | 🟡 3       |
@@ -270,7 +270,8 @@ wrong or has changed? Please open an issue.
   exactly what will change.
 - Saving a form sends only the fields that you changed. It never overwrites what
   somebody else changed in the meantime.
-- Restoring a conflict file never replaces an existing file.
+- Restoring a conflict file never replaces an existing file. Keeping one version
+  of a conflict asks first and moves the others to the trash of this computer.
 - Removing a folder removes it from Syncthing. Your files stay.
 
 [verification/](verification/README.md) describes the rules behind this and how
@@ -282,6 +283,8 @@ they are tested, also with real Syncthings.
 | ------- | ---------- | -------------------------------------------------- |
 | 0.1.4   | 2026-12-28 | find sync conflicts in seconds, also with many     |
 |         |            | files; they took minutes or never came             |
+|         |            | keep one version of a sync conflict, the other one |
+|         |            | goes to the trash                                  |
 |         |            | the logo in two colors                             |
 |         |            | plain symbols that fit the fonts of older systems  |
 | 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |

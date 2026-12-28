@@ -9,7 +9,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	pathpkg "path"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -64,7 +66,23 @@ func (m Model) conflictActions() []actionEntry {
 			actions = append(actions, actionEntry{label: "Rename back" + which, kind: actionRestoreConflict, target: file.Path})
 		}
 	}
+	if m.canKeepVersion(group) {
+		actions = append(actions, actionEntry{label: "Keep the current file", kind: actionKeepVersion, target: group.Path})
+		for index, file := range group.Copies {
+			which := "the copy"
+			if len(group.Copies) > 1 {
+				which = fmt.Sprintf("copy %d", index+1)
+			}
+			actions = append(actions, actionEntry{label: "Keep " + which, kind: actionKeepVersion, target: file.Path})
+		}
+	}
 	return append(append(versions, actions...), actionEntry{label: "Open containing folder", kind: actionOpenConflictFolder})
+}
+
+// canKeepVersion needs all versions here: one that comes later is a conflict again.
+func (m Model) canKeepVersion(group conflictdomain.Group) bool {
+	return m.host.Restore && group.Current != nil && group.Current.Available &&
+		!slices.ContainsFunc(group.Copies, func(file conflictdomain.File) bool { return !file.Available })
 }
 
 func (m Model) openConflictMenu() Model {
@@ -102,6 +120,7 @@ type conflictRestoredMsg struct {
 	groupID    string
 	path       string
 	restored   bool // even with an error, which then came after it
+	kept       bool // one version was kept, which ends the conflict
 	err        error
 }
 
@@ -120,23 +139,45 @@ func (m Model) restoreConflictAction(groupID, path string) (Model, tea.Cmd) {
 		return m, nil
 	}
 	file := group.Copies[index]
+	return m.changeConflict(group, conflictRestoredMsg{path: path}, func(home string) error {
+		return localfiles.Restore(group.Root, home, group, file)
+	})
+}
+
+// keepVersionAction ends a conflict with the files that the question named; a
+// copy that came since stays.
+func (m Model) keepVersionAction(group conflictdomain.Group, path string) (Model, tea.Cmd) {
+	if refused, busy := m.slotTaken(); busy {
+		return refused, nil
+	}
+	return m.changeConflict(group, conflictRestoredMsg{path: path, kept: true}, func(home string) error {
+		trash, err := localfiles.TrashDirectory()
+		if err != nil {
+			return err
+		}
+		return localfiles.Keep(group.Root, home, trash, group, path)
+	})
+}
+
+// changeConflict runs one change of the files of a conflict in the write slot.
+func (m Model) changeConflict(group conflictdomain.Group, result conflictRestoredMsg, change func(home string) error) (Model, tea.Cmd) {
 	m.operation = conflictRestore
+	result.generation, result.groupID = m.generation, group.ID
 	return m, func() tea.Msg {
-		result := conflictRestoredMsg{generation: m.generation, groupID: groupID, path: path}
 		ctx, cancel := context.WithTimeout(m.ctx, localActionTimeout)
 		defer cancel()
-		if result.err = m.restoreConflictCopy(ctx, group, file); result.err != nil {
+		if result.err = m.checkedConflictChange(ctx, group, change); result.err != nil {
 			return result
 		}
 		result.restored = true
 		if err := requestScan(m.ctx, m.client, group.FolderID, conflictdomain.Parent(group.Path)); err != nil {
-			result.err = &savedPartly{done: "conflict copy restored, but Syncthing did not scan it", err: err}
+			result.err = &savedPartly{done: "files changed, but Syncthing did not scan them", err: err}
 		}
 		return result
 	}
 }
 
-func (m Model) restoreConflictCopy(ctx context.Context, group conflictdomain.Group, file conflictdomain.File) error {
+func (m Model) checkedConflictChange(ctx context.Context, group conflictdomain.Group, change func(home string) error) error {
 	if capabilities := localfiles.Verify(ctx, m.client); !capabilities.Restore {
 		return errors.New(capabilities.Reason)
 	}
@@ -150,7 +191,7 @@ func (m Model) restoreConflictCopy(ctx context.Context, group conflictdomain.Gro
 	if err := json.Unmarshal(current, &config); err != nil || config.Path != group.Root {
 		return errors.New("folder path changed; recheck the conflict list")
 	}
-	return localfiles.Restore(group.Root, m.snapshot.System.Tilde, group, file)
+	return change(m.snapshot.System.Tilde)
 }
 
 func (m Model) updateConflictRestored(msg conflictRestoredMsg) (Model, tea.Cmd) {
@@ -158,11 +199,25 @@ func (m Model) updateConflictRestored(msg conflictRestoredMsg) (Model, tea.Cmd) 
 		return m, nil
 	}
 	m.operation = ""
-	if msg.restored {
+	switch {
+	case msg.restored && msg.kept:
+		m.dropConflict(msg.groupID)
+	case msg.restored:
 		m.moveRestoredCopy(msg.groupID, msg.path)
 	}
 	if msg.err != nil {
 		m.err = msg.err
+		if msg.kept && !msg.restored { // some of its files may have moved
+			m.stopConflictSearch()
+			m.conflicts.partial = true
+			if m.activeTab == conflictsTab && m.task == nil {
+				return m.loadConflicts("")
+			}
+		}
+		return m, nil
+	}
+	if msg.kept {
+		m.feedback = footerNote{text: "Conflict resolved, the rest is in the trash", role: roleSuccess}
 		return m, nil
 	}
 	m.feedback = footerNote{text: "Conflict copy restored", role: roleSuccess}
@@ -189,6 +244,44 @@ func (m *Model) moveRestoredCopy(groupID, path string) {
 	}
 	m.conflicts.groups = groups
 	m.keepConflictSelection()
+}
+
+// dropConflict takes a conflict from the list that has only one version left.
+func (m *Model) dropConflict(groupID string) {
+	m.stopConflictSearch() // it may have seen the files before
+	m.conflicts.groups = slices.DeleteFunc(slices.Clone(m.conflicts.groups),
+		func(group conflictdomain.Group) bool { return group.ID == groupID })
+	m.keepConflictSelection()
+	if m.activeTab == conflictsTab {
+		m.region, m.detailSection = focusMaster, 0 // the keys must not act on the next conflict
+	}
+}
+
+// confirmKeepVersion asks before all versions but the one at kept go to the trash.
+func (m Model) confirmKeepVersion(kept string) (Model, tea.Cmd) {
+	group, ok := m.selectedConflict()
+	if !ok || !m.canKeepVersion(group) {
+		m.err = errors.New("selected conflict is no longer available")
+		return m, nil
+	}
+	name := pathpkg.Base(group.Path)
+	title, lines := "Keep the current file?", []string{name + " stays as it is.", "", "To the trash of this computer:"}
+	if kept != group.Path {
+		title, lines[0] = "Keep the copy?", pathpkg.Base(kept)+" becomes "+name+"."
+		lines = append(lines, "  the current "+name)
+	}
+	for _, file := range group.Copies {
+		if file.Path != kept {
+			lines = append(lines, "  "+pathpkg.Base(file.Path))
+		}
+	}
+	follow := "Your other devices follow."
+	if folder, _ := m.folderByID(group.FolderID); folder.Type == "receiveonly" {
+		follow = "This folder only receives, so nothing changes on your other devices."
+	}
+	m.task = &confirmState{title: title, detail: strings.Join(append(lines, "", follow), "\n"),
+		kind: actionKeepVersion, group: group, path: kept}
+	return m, nil
 }
 
 // confirmConflictRestore asks before restoring the copy at path.

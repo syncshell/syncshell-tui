@@ -12,7 +12,7 @@ CONSTANTS N,          \* requests that one form saves with
           MaxStarts,  \* changes the user may start (bound)
           Mistake
 
-\* What holds the slot: startWrite, startBulk and restoreConflictAction set
+\* What holds the slot: startWrite, startBulk and changeConflict set
 \* m.operation. Opening a file changes nothing and does not take it.
 SlotOps == {"Pause", "Bulk", "Remove", "Restart", "Shutdown", "Conflict",
             "Unignore"}

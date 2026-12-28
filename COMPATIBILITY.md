@@ -13,7 +13,7 @@ full REST and event workflow set. Platform differences:
 | Feature                       | Linux | macOS | Windows | FreeBSD |
 | ----------------------------- | ----- | ----- | ------- | ------- |
 | Automatic config discovery    | yes   | yes   | yes     | yes     |
-| Local conflict restore/open   | yes   | no    | no      | no      |
+| Resolve local conflicts       | yes   | no    | no      | no      |
 | Omarchy theme following       | yes   | no    | no      | no      |
 | `SIGUSR2` is caught           | yes   | yes   | no      | yes     |
 
@@ -49,10 +49,12 @@ are currently implemented on Linux and require stronger verification:
 - a TCP listener must belong to a same-user Syncthing process in the same
   mount, PID, and network namespaces, or the Unix socket must be same-user;
 - the indexed folder path must still match its current configuration;
-- the conflict copy must still be the same regular file; and
-- restoring never replaces an existing original path.
+- every version must still be the same regular file;
+- restoring never replaces an existing original path; and
+- keeping one version swaps its name with the current file in one step and
+  moves the others to the trash of the user, as freedesktop.org specifies it.
 
-Restoring a filename works in a headless session after verification. Opening
+Resolving works in a headless session after verification. Opening
 a directory additionally requires `xdg-open` and a graphical session. Other
 platforms report these host actions as unavailable while retaining all REST
 workflows.

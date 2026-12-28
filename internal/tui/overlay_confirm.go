@@ -10,6 +10,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	conflictdomain "github.com/syncshell/syncshell-tui/internal/conflicts"
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -24,6 +25,8 @@ type confirmState struct {
 	// The conflict copy to restore: its group and its path in there.
 	target string
 	path   string
+	// The conflict as the question names it, for the version to keep.
+	group conflictdomain.Group
 }
 
 // askConfirmation opens the prompt for a write acting on the current selection,
@@ -85,6 +88,10 @@ func (m Model) updateConfirm(message tea.KeyPressMsg) (Model, tea.Cmd) {
 		if confirm.kind == actionRestoreConflict {
 			m.task = nil
 			return m.restoreConflictAction(confirm.target, confirm.path)
+		}
+		if confirm.kind == actionKeepVersion {
+			m.task = nil
+			return m.keepVersionAction(confirm.group, confirm.path)
 		}
 		started, command := m.startWrite(operationMsg{
 			name:    "confirm " + confirm.verb,

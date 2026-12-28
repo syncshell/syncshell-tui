@@ -272,6 +272,8 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.askConfirmation(entry.kind), nil
 	case actionRestoreConflict:
 		return m.confirmConflictRestore(entry.target)
+	case actionKeepVersion:
+		return m.confirmKeepVersion(entry.target)
 
 	case actionNoticeSettings, actionNoticeRestart, actionNoticeAddDevice,
 		actionNoticeAddFolder, actionNoticeShare, actionNoticeIgnore,

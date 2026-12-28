@@ -184,6 +184,13 @@ rules = "R5 R6"
 "menu actionRestoreConflict" = "5/restore-conflict"
 
 [[feature]]
+name = "keep one version of a conflict, the others go to the trash"
+class = "A"
+rules = "R5 R6"
+[feature.ways]
+"menu actionKeepVersion" = "5/keep-copy"
+
+[[feature]]
 name = "fetch a file first"
 class = "A"
 [feature.ways]
