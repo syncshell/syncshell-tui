@@ -34,6 +34,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"circle-alert":      {"×", "󰀨", "!"},
 	"clock":             {"◷", "󰥔", "T"},
 	"cloud-download":    {"↓", "󰅢", "v"},
+	"compare":           {"⇄", "󰹳", "="},
 	"copy":              {"+", "󰆏", "c"},
 	"disclosure-closed": {"►", "▶", ">"},
 	"disclosure-open":   {"▼", "▼", "v"},
@@ -45,6 +46,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"here-latest":       {"●", "󰝥", "*"},
 	"here-nothing":      {"○", "󰝦", "o"},
 	"open":              {"↗", "󰏌", ">"},
+	"rename":            {"»", "󰏫", ">"}, // a pen does not fit into its cell in some fonts
 	"remote-source":     {"□", "󰍹", "R"},
 	"file":              {"□", "󰈔", "."},
 	"folder":            {"■", "󰉋", "/"},

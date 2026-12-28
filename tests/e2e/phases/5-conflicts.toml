@@ -18,7 +18,7 @@ steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20",
 # that one becomes doc.txt.
 [[stage]]
 name = "restore-conflict"
-steps = ["select .*doc", "key a", "select Rename back copy 2", "shot conflict-actions", "key enter",
+steps = ["select .*doc", "key a", "select Rename copy 2 to doc.txt", "shot conflict-actions", "key enter",
   "wait_text Restore original name", "shot restore-confirm", "key y", "wait_text (?i)restored 20", "world expect_file a doc.txt one", "shot conflict-restored"]
 # The conflict of the other folder must stay in the list.
 ui = [{ text = "2 conflicts" }, { text = "todo\\.txt +delta" }]

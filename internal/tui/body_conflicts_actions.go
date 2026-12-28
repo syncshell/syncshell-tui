@@ -53,9 +53,10 @@ func (m Model) conflictActions() []actionEntry {
 		versions = append(versions, actionEntry{label: "Open current file", kind: actionOpenConflictFile, target: group.Path})
 	}
 	for index, file := range group.Copies {
-		which := "" // only one is just the copy
+		which, copied := "", "the copy" // only one is just the copy
 		if len(group.Copies) > 1 {
-			which = fmt.Sprintf(" copy %d", index+1)
+			copied = fmt.Sprintf("copy %d", index+1)
+			which = " " + copied
 		}
 		versions = append(versions, actionEntry{label: "Open" + cmp.Or(which, " copy"), kind: actionOpenConflictFile, target: file.Path})
 		switch {
@@ -63,7 +64,7 @@ func (m Model) conflictActions() []actionEntry {
 		case group.Current != nil && group.Current.Available:
 			actions = append(actions, actionEntry{label: "Compare" + which, kind: actionCompareConflict, target: file.Path})
 		case group.Current == nil && m.host.Restore:
-			actions = append(actions, actionEntry{label: "Rename back" + which, kind: actionRestoreConflict, target: file.Path})
+			actions = append(actions, actionEntry{label: "Rename " + copied + " to " + pathpkg.Base(group.Path), kind: actionRestoreConflict, target: file.Path})
 		}
 	}
 	if m.canKeepVersion(group) {

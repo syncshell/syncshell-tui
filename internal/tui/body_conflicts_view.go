@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"path"
 	"slices"
@@ -154,10 +155,9 @@ func (m Model) conflictDetails(width int) ([]string, []lineSpan) {
 	}
 	lines = append(lines, "")
 	for _, action := range m.conflictActions()[len(spans):] {
-		icon := "open"
-		if action.kind == actionKeepVersion {
-			icon = "check"
-		}
+		icon := cmp.Or(map[actionKind]string{ // what leaves the TUI has the sign for that
+			actionKeepVersion: "check", actionRestoreConflict: "rename", actionCompareConflict: "compare",
+		}[action.kind], "open")
 		add(" "+m.icons.glyph(icon)+" "+action.label, m.styles.accent)
 	}
 	if !m.host.Restore && m.host.Reason != "" {

@@ -167,6 +167,12 @@ func TestEnterStaysAndCtrlEnterLeaves(t *testing.T) {
 		if back := press(tree, "enter"); back.focus != foldersFocus || back.folderID != "music" || !strings.Contains(screen(back), "music") {
 			t.Errorf("back at %q:\n%s", back.folderID, screen(back))
 		}
+		// The code beside the tree can still be reached without a mouse.
+		tree.snapshot.System.MyID, tree.height = "MFZWI3D-BONSGYC-YLTMRWG-C43ENR5-QXGZDMM-FZWI3DP-BONSGYY-LTMRWAD", 45
+		code := press(tree, "a")
+		if code, _ = chooseEntry(t, code, "Show QR code"); !strings.Contains(screen(code), "█ ▄▄▄▄▄ █") && !strings.Contains(screen(code), "██ ▄▄▄▄▄ ██") {
+			t.Errorf("no code:\n%s", screen(code))
+		}
 		// A file and a device have no second view.
 		file := press(tree, "l", "j", "enter")
 		device := press(m, "tab", "enter")

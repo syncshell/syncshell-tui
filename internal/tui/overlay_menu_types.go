@@ -19,6 +19,7 @@ const (
 	actionShowFile
 	actionFolderDetails
 	actionOpenFolder
+	actionShowCode
 	actionRescanFiles
 	actionSelectTheme
 	actionSettings

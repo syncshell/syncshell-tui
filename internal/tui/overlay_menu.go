@@ -188,6 +188,8 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.showInTree(m.files.chosen, false), nil
 	case actionFolderDetails:
 		return m.showFolder(), nil
+	case actionShowCode:
+		return m.showCode(), nil
 	case actionOpenFolder:
 		return m.openFolder()
 	case actionRescanFiles:

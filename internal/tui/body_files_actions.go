@@ -144,6 +144,15 @@ func (m Model) openFolder() (Model, tea.Cmd) {
 	return m.openLocal(folder, "")
 }
 
+// showCode opens the code beside the tree: right goes deeper there and enter to
+// the folder, so no key leads to it.
+func (m Model) showCode() Model {
+	if row, ok := m.chosenFile(); m.onFiles() && ok && row.top {
+		m.region, m.detailSection = focusDetail, len(m.detailActions())+treeCodeOpen
+	}
+	return m
+}
+
 // showFolder goes from the tree to the folder that is chosen there.
 func (m Model) showFolder() Model {
 	if row, ok := m.chosenFile(); ok {
@@ -213,6 +222,9 @@ func (m Model) openFileMenu() Model {
 		return m
 	}
 	entries := m.detailActions()
+	if row.top {
+		entries = append(entries, actionEntry{label: "Show QR code", kind: actionShowCode})
+	}
 	if row.entry.Dir {
 		entries = append(entries, actionEntry{label: "Rescan this directory", kind: actionRescanFiles})
 	}
