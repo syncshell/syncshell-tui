@@ -14,6 +14,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -395,10 +397,11 @@ func (m Model) editorView() string {
 			m.styles.muted.Render("Esc close"))
 		return strings.Join(lines, "\n")
 	}
-	lines = append(lines, m.editor().form.view(m.styles,
-		max(24, m.width-2), m.formHeight()))
-	lines = append(lines, "", "Secret values shown as "+secretPlaceholder+
-		" remain unchanged.")
+	form, note := m.editor().form.view(m.styles, max(24, m.width-2), m.formHeight()), ""
+	if strings.Contains(ansi.Strip(form), secretPlaceholder) {
+		note = "Secret values shown as " + secretPlaceholder + " remain unchanged."
+	}
+	lines = append(lines, form, "", note)
 	if len(m.editor().hints) > 0 {
 		lines = append(lines, "Hints: "+strings.Join(m.editor().hints, " | "))
 	}

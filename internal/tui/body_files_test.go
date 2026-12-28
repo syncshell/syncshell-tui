@@ -502,3 +502,18 @@ func TestCodeOpensAndClosesByItself(t *testing.T) {
 		}
 	})
 }
+
+func TestTimeOfAVersionIsNotCutOff(t *testing.T) {
+	t.Parallel()
+	m, _ := filesModel()
+	changed := time.Date(2026, 12, 28, 22, 37, 27, 0, time.Local)
+	file := &syncthing.IndexFile{Name: "a", Modified: changed}
+	m.files.info.FileInfo = syncthing.FileInfo{Local: file, Global: file}
+	for width, want := range map[int]string{60: "2026-12-28 22:37:27", 48: "2026-12-28 22:37", 40: "2026-12-28"} {
+		for _, line := range m.versionLines(width) {
+			if line = ansi.Strip(line); strings.Contains(line, "Changed") && strings.Join(strings.Fields(line), " ") != "Changed "+want+" "+want {
+				t.Errorf("%d columns: %q, want %s twice", width, line, want)
+			}
+		}
+	}
+}

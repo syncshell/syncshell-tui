@@ -293,6 +293,14 @@ func (m Model) versionLines(width int) []string {
 		return " " + m.styles.info.Render(fitCell(name, label)) + style.Render(fitCell(left, column)) +
 			"   " + style.Render(fitCell(right, column))
 	}
+	when := func(one fileVersion) string { // without seconds, or only the day, before it is cut off
+		for _, short := range []int{19, 16} {
+			if column >= short {
+				return one.when[:min(short, len(one.when))]
+			}
+		}
+		return one.when[:min(10, len(one.when))]
+	}
 	// The sign is about the versions as a whole, so it stands between the two.
 	here := truncate("This computer", column)
 	gap := column + 2 - ansi.StringWidth(here)
@@ -307,7 +315,7 @@ func (m Model) versionLines(width int) []string {
 		" " + strings.Repeat(" ", label) + m.styles.muted.Render(here) + strings.Repeat(" ", gap/2) +
 			m.styles.strong(m.entryStyle(signRole)).Render(sign) + strings.Repeat(" ", gap-gap/2) + m.styles.muted.Render("All devices"),
 		line("Size", size(local), size(global), m.styles.text),
-		line("Changed", local.when, global.when, m.styles.text),
+		line("Changed", when(local), when(global), m.styles.text),
 		line("By", local.by, global.by, m.styles.text),
 		"", " " + m.styles.strong(m.styles.text).Render("Can be fetched from"),
 	}

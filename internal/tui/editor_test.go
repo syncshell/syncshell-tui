@@ -12,6 +12,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
@@ -195,5 +197,22 @@ func TestAChangedFormAsksBeforeItCloses(t *testing.T) {
 	}
 	if m = sendAll(m, keyPress('y')); m.editor() != nil || len(client.writes) != 0 {
 		t.Fatalf("y does not just close the form; written: %q", client.writes)
+	}
+}
+
+// The sentence about secrets stood below every form, also without any.
+func TestNoteOnSecretsNeedsASecret(t *testing.T) {
+	t.Parallel()
+	const note = "Secret values"
+	m := clientModel(&fakeClient{configDocument: json.RawMessage(`{"gui":{"user":"me","password":"hash"},"options":{},"folders":[],"devices":[{"deviceID":"LOCAL","name":"Old"}]}`)})
+	m.snapshot.System.MyID = "LOCAL"
+	m.width, m.height = 100, 40
+	settings, command := m.openSettingsEditor("GUI")
+	if view := ansi.Strip(loadedEditor(t, settings, command).editorView()); !strings.Contains(view, note) || !strings.Contains(view, secretPlaceholder) {
+		t.Errorf("the hidden password is not explained in\n%s", view)
+	}
+	device, command := m.openNewResourceEditor(syncthing.ResourceDevice, nil)
+	if view := ansi.Strip(loadedEditor(t, device, command).editorView()); strings.Contains(view, note) {
+		t.Errorf("a form without secrets explains them in\n%s", view)
 	}
 }
