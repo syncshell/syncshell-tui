@@ -38,6 +38,7 @@ func (m Model) openFolderMenu() Model {
 	}
 	entries := []actionEntry{
 		{label: "Open in file tree", kind: actionOpenTree},
+		{label: "Open in file manager", kind: actionOpenFolder},
 		{label: "Edit folder", kind: actionEditFolder},
 		{label: "Add folder", kind: actionAddFolder},
 		{label: "Ignore patterns", kind: actionIgnores},
@@ -186,7 +187,9 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionShowFile:
 		return m.showInTree(m.files.chosen, false), nil
 	case actionFolderDetails:
-		m.focus, m.region, m.detailSection = foldersFocus, focusDetail, 0
+		return m.showFolder(), nil
+	case actionOpenFolder:
+		return m.openFolder()
 	case actionRescanFiles:
 		return m.rescanFiles()
 	case actionIcons:

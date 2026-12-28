@@ -149,6 +149,9 @@ func (m Model) newsView(width int) string {
 func (m Model) footerColumns() []footerColumn {
 	one := func(key, label string, spare int) []footerHint { return []footerHint{{key, label, spare}} }
 	tabs, details := one("1-3", "tabs", 5), one("enter", "details", 4)
+	if action, ok := m.otherView(); ok && action.kind == actionOpenTree {
+		details = one("enter", "files", 4)
+	}
 	actions, help, quit := one("a", "actions", 0), one("?", "help", 0), one("q", "quit", 0)
 	moves := one("hjkl", "moves", 2)
 	if !m.hasDetails() {
@@ -191,10 +194,7 @@ func (m Model) opensWhat() string {
 	if m.activeTab == conflictsTab {
 		return "open file"
 	}
-	if m.focus == foldersFocus {
-		return "open in files"
-	}
-	if row, ok := m.chosenFile(); ok && !row.entry.Dir {
+	if row, ok := m.chosenFile(); m.focus == filesFocus && ok && !row.entry.Dir {
 		return "open file"
 	}
 	return "open directory"

@@ -25,10 +25,10 @@ func TestMouseTogglesDetailSectionHeading(t *testing.T) {
 		t.Fatal("current activity should start open")
 	}
 	updated, _ := model.updateMouseClick(tea.MouseClickMsg{
-		X: 80, Y: 9, Button: tea.MouseLeft,
+		X: 80, Y: 10, Button: tea.MouseLeft,
 	})
 	model = updated
-	if model.sectionOpen("folder", 0) || model.detailSection != 1 ||
+	if model.sectionOpen("folder", 0) || model.detailSection != 2 ||
 		model.region != focusDetail {
 		t.Fatalf("section click state = open %t, section %d, region %d",
 			model.sectionOpen("folder", 0), model.detailSection, model.region)
@@ -144,9 +144,9 @@ func TestClickOnNarrowDetailsStaysInTheDetails(t *testing.T) {
 	if m = sendAll(m, click(7)); m.folderID != "music" || m.region != focusMaster {
 		t.Fatalf("a click in the list: folder %q, region %d", m.folderID, m.region)
 	}
-	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = sendAll(m, keyPress('l'))
 	open := m.sectionOpen("folder", 0)
-	if m = sendAll(m, click(9)); m.sectionOpen("folder", 0) == open {
+	if m = sendAll(m, click(10)); m.sectionOpen("folder", 0) == open {
 		t.Error("a click on a heading does not open or close its section")
 	}
 	for y := 4; y < 22; y++ {

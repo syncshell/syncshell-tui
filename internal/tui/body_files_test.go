@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -114,8 +115,8 @@ func TestTreeMovesInAndOut(t *testing.T) {
 func TestFolderOpensInTheTree(t *testing.T) {
 	t.Parallel()
 	for name, keys := range map[string][]string{
-		"ctrl+enter in the list": {"j", "ctrl+enter"}, "o in the list": {"j", "o"},
-		"from the details": {"j", "enter", "enter"}, "o in the details": {"j", "enter", "o"},
+		"enter in the list": {"j", "enter"}, "from the details": {"j", "l", "enter"},
+		"there and back": {"j", "enter", "enter", "enter"},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			m, _ := filesModel()
@@ -128,6 +129,51 @@ func TestFolderOpensInTheTree(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Enter goes back and forth between a folder and its files. Ctrl+Enter leaves the
+// TUI in both, and never changes the view.
+func TestEnterStaysAndCtrlEnterLeaves(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		m, _ := filesModel()
+		m.ctrlEnter = true
+		m = press(m, "j")
+		folders := screen(m)
+		for _, want := range []string{"Open in file tree     (enter)", "Open in file manager  (ctrl+enter)"} {
+			if !strings.Contains(folders, want) {
+				t.Errorf("no %q in\n%s", want, folders)
+			}
+		}
+		tree := press(m, "enter")
+		shown := screen(tree)
+		first, second := strings.Index(shown, "Open folder details   (enter)"), strings.Index(shown, "Open in file manager  (ctrl+enter)")
+		if first < 0 || second < first {
+			t.Errorf("the actions of a folder in the tree:\n%s", shown)
+		}
+		if view := ansi.Strip(tree.fileDetailView(60)); !regexp.MustCompile(`file manager.*\n\s*\n.*Local State`).MatchString(view) {
+			t.Errorf("no blank line behind the actions:\n%s", view)
+		}
+		for name, start := range map[string]Model{"folders": m, "tree": tree, "details": press(m, "l")} {
+			for _, key := range []string{"ctrl+enter", "o"} {
+				left := press(start, key)
+				if left.focus != start.focus || left.region != start.region || !strings.Contains(left.feedback.text, "music") {
+					t.Errorf("%s in %s: view %d, note %q", key, name, left.focus, left.feedback.text)
+				}
+			}
+		}
+		// A filter of the folders must not hide the one that the tree is at.
+		tree.overviewFilter.SetValue("docs")
+		if back := press(tree, "enter"); back.focus != foldersFocus || back.folderID != "music" || !strings.Contains(screen(back), "music") {
+			t.Errorf("back at %q:\n%s", back.folderID, screen(back))
+		}
+		// A file and a device have no second view.
+		file := press(tree, "l", "j", "enter")
+		device := press(m, "tab", "enter")
+		if !file.onFiles() || file.region != focusDetail || device.focus != devicesFocus || device.region != focusDetail {
+			t.Errorf("enter on a file: view %d, on a device: view %d", file.focus, device.focus)
+		}
+	})
 }
 
 func TestTreeShowsStatesAndBothVersions(t *testing.T) {
@@ -143,7 +189,7 @@ func TestTreeShowsStatesAndBothVersions(t *testing.T) {
 				ID string `json:"id"`
 			}{{"LAPTOP"}},
 		}}
-		m = press(m, "o", "l")
+		m = press(m, "enter", "l")
 		if shown := screen(m); !strings.Contains(shown, "1 item out of sync") || strings.Contains(shown, "Up to Date  ") {
 			t.Fatalf("the directory does not lead to the file:\n%s", shown)
 		}
@@ -166,7 +212,7 @@ func TestPassingFilesAsksOnlyAboutTheLast(t *testing.T) {
 		for _, name := range []string{"a", "b", "c", "d", "e"} {
 			client.tree[""] = append(client.tree[""], syncthing.BrowseEntry{Name: name, Type: aFile})
 		}
-		m = press(m, "o")
+		m = press(m, "enter")
 		var commands []tea.Cmd
 		for range 5 {
 			next, command := m.Update(keyPress('j'))
@@ -194,7 +240,7 @@ func TestTreeFollowsTheFolder(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		m, client := filesModel()
-		m = press(m, "o", "j", "j")
+		m = press(m, "enter", "j", "j")
 		client.tree[""] = client.tree[""][:1] // notes.txt is gone
 		m.snapshot.FolderStatus["docs"] = syncthing.FolderStatus{State: "idle", LocalFiles: 1}
 		m = settle(m, tea.WindowSizeMsg{Width: 120, Height: 36})
@@ -219,7 +265,7 @@ func TestSearchFindsAFileAndShowsItsPlace(t *testing.T) {
 	m, client := filesModel()
 	client.config = filepath.Join(root, "config.xml")
 	m.snapshot.Config.Folders[0].Path, m.snapshot.Config.Folders[1].Path = root, t.TempDir()
-	m = press(m, "o", "/", "h", "l", "d", "y")
+	m = press(m, "enter", "/", "h", "l", "d", "y")
 	if len(m.files.hits) != 1 || m.files.chosen.path != "work/deep/holiday-plan.txt" || !strings.Contains(screen(m), "docs/work/deep") {
 		t.Fatalf("hits %v\n%s", m.files.hits, screen(m))
 	}
@@ -242,7 +288,7 @@ func TestTreeKeepsTheScreenInShape(t *testing.T) {
 			syncthing.BrowseEntry{Name: "evil\x1b[31m\nname", Type: aFile}, syncthing.BrowseEntry{Name: "日本語のとても長い名前のファイル.txt", Type: aFile})
 		client.needed = []syncthing.FileItem{{Name: strings.Repeat("a very long name ", 20)}}
 		m.snapshot.FolderStatus["docs"] = syncthing.FolderStatus{State: "idle", NeedTotalItems: 1}
-		m = press(m, "o")
+		m = press(m, "enter")
 		for range 7 {
 			m = press(m, "j")
 			for _, size := range [][2]int{{60, 16}, {79, 24}, {100, 20}, {120, 36}, {220, 60}} {
@@ -276,7 +322,7 @@ func BenchmarkTreeKey(b *testing.B) {
 		client.tree[""] = append(client.tree[""], syncthing.BrowseEntry{Name: name, Type: aDirectory})
 		m.files.open[fileKey{"docs", name}] = true
 	}
-	m = press(m, "o")
+	m = press(m, "enter")
 	for b.Loop() {
 		next, _ := m.Update(keyPress('j'))
 		m = next.(Model)
@@ -419,13 +465,14 @@ func TestCodeOpensAndClosesByItself(t *testing.T) {
 		m.snapshot.System.MyID = id
 		m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: id, Name: "laptop"}}
 		m.chooseFile(fileKey{folder: "docs"})
+		m.region = focusDetail
 		shows := func(m Model) bool { return strings.Contains(screen(m), ansi.Strip(qrLines(id)[3])) }
 		for _, step := range []struct {
 			key  string
 			row  int
 			open bool
 		}{
-			{"enter", -2, false}, {"j", -1, false}, {"j", treeLocal, false}, {"j", treeCode, false}, {"j", treeCodeOpen, true},
+			{"j", -1, false}, {"j", treeLocal, false}, {"j", treeCode, false}, {"j", treeCodeOpen, true},
 			{"k", treeLocal, false}, {"j", treeCode, false}, {"enter", treeCodeOpen, true}, {"enter", treeCode, false},
 			{"j", treeCodeOpen, true}, {"j", -2, false}, {"k", treeCode, false}, {"j", treeCodeOpen, true}, {"h", -1, false},
 		} {

@@ -85,8 +85,10 @@ to start it.
   file tree they unfold and fold
 - press `Enter` on a heading of the details to fold it; that is kept in
   `~/.local/state/syncshell-tui` for the next start
-- press `Ctrl-Enter` or `o` on a folder to see its files, and on a file to open
-  it in its program
+- press `Enter` on a folder to go back and forth between its files and its
+  details; on anything else it goes to the details
+- press `Ctrl-Enter` or `o` to leave the terminal: a folder opens in your file
+  manager, a file in its program
 - press `a` for everything the selected folder or device can do: edit, share,
   ignore patterns, out of sync items, restore versions, remove
 - press `p` to pause or resume it; when nothing syncs at all, the header says so
@@ -164,9 +166,10 @@ Press `?` for this list. The mouse works, too.
 | `Ctrl-Left`  | make the list narrower, `Ctrl-Right` wider; also   |
 |              | `<` `>`, as macOS uses these keys itself           |
 | `j` `k`      | move up and down, also with the arrow keys         |
-| `Enter`      | open details, or choose                            |
-| `Ctrl-Enter` | open a folder's files, or a file in its program;   |
-|              | `o` does the same in every terminal                |
+| `Enter`      | a folder: its files or its details, back and       |
+|              | forth; otherwise open details, or choose           |
+| `Ctrl-Enter` | open a folder in the file manager, or a file in    |
+|              | its program; `o` does the same in every terminal   |
 | `/`          | filter the list; in the file tree search all files |
 | `a`          | actions for the selection                          |
 | `p`          | pause or resume; on this device all folders        |
@@ -285,6 +288,7 @@ they are tested, also with real Syncthings.
 |         |            | files; they took minutes or never came             |
 |         |            | keep one version of a sync conflict, the other one |
 |         |            | goes to the trash                                  |
+|         |            | enter stays in the TUI, ctrl+enter leaves it       |
 |         |            | the logo in two colors                             |
 |         |            | plain symbols that fit the fonts of older systems  |
 | 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |

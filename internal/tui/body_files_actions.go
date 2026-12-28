@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"path"
+	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -29,7 +31,9 @@ func (m Model) detailActions() []actionEntry {
 	switch m.focus {
 	case foldersFocus:
 		if _, ok := m.selectedFolder(); ok {
-			return []actionEntry{{label: "Open in file tree", kind: actionOpenTree}}
+			return []actionEntry{
+				{label: "Open in file tree", kind: actionOpenTree}, {label: "Open in file manager", kind: actionOpenFolder},
+			}
 		}
 	case filesFocus:
 		row, ok := m.chosenFile()
@@ -38,7 +42,7 @@ func (m Model) detailActions() []actionEntry {
 			return nil
 		case row.top:
 			return []actionEntry{
-				{label: "Open in file manager", kind: actionOpenFile}, {label: "Folder details", kind: actionFolderDetails},
+				{label: "Open folder details", kind: actionFolderDetails}, {label: "Open in file manager", kind: actionOpenFile},
 			}
 		case row.entry.Dir:
 			return []actionEntry{{label: "Open in file manager", kind: actionOpenFile}}
@@ -54,12 +58,41 @@ func (m Model) detailActions() []actionEntry {
 	return nil
 }
 
+// otherView is what enter does in the list of a folder: it goes back and forth
+// between the tree and the folder. A file or a device has no second view.
+func (m Model) otherView() (actionEntry, bool) {
+	if actions := m.detailActions(); len(actions) > 0 && switchesView(actions[0]) {
+		return actions[0], true
+	}
+	return actionEntry{}, false
+}
+
+func switchesView(action actionEntry) bool {
+	return action.kind == actionOpenTree || action.kind == actionFolderDetails
+}
+
+// outside is which of the actions leaves the TUI with ctrl+enter, or -1.
+func outside(actions []actionEntry) int {
+	return slices.IndexFunc(actions, func(action actionEntry) bool { return !switchesView(action) })
+}
+
 func (m Model) detailActionLines() []string {
 	var lines []string
-	for index, action := range m.detailActions() {
-		line := " " + m.icons.glyph("open") + " " + action.label
-		if index == 0 {
-			line += "  (" + m.openKey() + ")"
+	actions, widest := m.detailActions(), 0
+	if _, both := m.otherView(); both {
+		for _, action := range actions {
+			widest = max(widest, len(action.label))
+		}
+	}
+	for index, action := range actions {
+		line, key := " "+m.icons.glyph("open")+" "+action.label, ""
+		if switchesView(action) {
+			key = "enter"
+		} else if index == outside(actions) {
+			key = m.openKey()
+		}
+		if key != "" {
+			line += strings.Repeat(" ", max(0, widest-len(action.label))) + "  (" + key + ")"
 		}
 		if m.region == focusDetail && m.detailSection == index {
 			line = m.styles.selected.Render(line)
@@ -79,18 +112,19 @@ func (m Model) openKey() string {
 	return "o"
 }
 
-// openSelected goes one step further than enter: from a folder into its files,
-// from a file into its program.
+// openSelected leaves the TUI: a folder opens in the file manager and a file in
+// its program.
 func (m Model) openSelected() (Model, tea.Cmd) {
 	actions := m.detailActions()
-	if len(actions) == 0 {
+	first := outside(actions)
+	if first < 0 {
 		return m, nil
 	}
 	if at := m.detailSection; m.activeTab == conflictsTab && m.region == focusDetail && at < len(actions) &&
 		actions[at].kind == actionOpenConflictFile {
 		return m.dispatchAction(actions[at]) // the version that is chosen
 	}
-	return m.dispatchAction(actions[0])
+	return m.dispatchAction(actions[first])
 }
 
 func (m Model) openTree() (Model, tea.Cmd) {
@@ -99,6 +133,27 @@ func (m Model) openTree() (Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.showInTree(fileKey{folder: folder.ID}, true), nil
+}
+
+// openFolder opens the folder of the list, not the one that the tree is at.
+func (m Model) openFolder() (Model, tea.Cmd) {
+	folder, ok := m.selectedFolder()
+	if !ok {
+		return m, nil
+	}
+	return m.openLocal(folder, "")
+}
+
+// showFolder goes from the tree to the folder that is chosen there.
+func (m Model) showFolder() Model {
+	if row, ok := m.chosenFile(); ok {
+		m.folderID = row.key.folder
+	}
+	if !slices.ContainsFunc(m.filteredFolders(), func(folder syncthing.Folder) bool { return folder.ID == m.folderID }) {
+		m.overviewFilter.SetValue("") // it hides the folder
+	}
+	m.focus, m.region, m.detailSection = foldersFocus, focusDetail, 0
+	return m
 }
 
 type fileOpenedMsg struct {

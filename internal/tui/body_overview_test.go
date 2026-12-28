@@ -114,7 +114,7 @@ func TestEnterOpensAndClosesADetailSection(t *testing.T) {
 	}}
 	model.keepSelections()
 	model.region = focusDetail
-	model.detailSection = 2 // after the action and the first heading
+	model.detailSection = 3 // after the two actions and the first heading
 
 	model = sendAll(model, tea.KeyPressMsg{Code: tea.KeyEnter})
 	if strings.Contains(screen(model), "watch disabled") {
@@ -170,7 +170,7 @@ func TestSidewaysReachesTheDetails(t *testing.T) {
 		want string
 	}{
 		{keyPress('h'), "[Folders]"}, {keyPress('l'), "[Details]"}, {keyPress('l'), "[Details]"},
-		{keyPress('h'), "[Folders]"}, {enter, "[Details]"}, {keyPress('h'), "[Folders]"},
+		{keyPress('h'), "[Folders]"}, {enter, "[Files]"}, {enter, "[Details]"}, {keyPress('h'), "[Folders]"},
 		{tea.KeyPressMsg{Code: tea.KeyTab}, "[Devices]"}, {keyPress('l'), "[Details]"}, {keyPress('h'), "[Devices]"},
 	} {
 		m = sendAll(m, step.key)
@@ -327,8 +327,8 @@ func TestFoldedGroupsAreRemembered(t *testing.T) {
 	if shown := screen(m); strings.Count(shown, headings) != sectionCount || !strings.Contains(shown, settings) {
 		t.Fatalf("not all groups are open:\n%s", shown)
 	}
-	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
-	m = sendAll(m, keyPress('j'), keyPress('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = sendAll(m, keyPress('l'))
+	m = sendAll(m, keyPress('j'), keyPress('j'), keyPress('j'), tea.KeyPressMsg{Code: tea.KeyEnter})
 	next := start()
 	next = sendAll(next, keyPress('j'))
 	for name, m := range map[string]Model{"now": m, "other folder after a new start": next} {
@@ -354,16 +354,16 @@ func TestDetailsFollowTheChosenRow(t *testing.T) {
 	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs", Label: "docs", Type: "receiveonly", IgnoreDelete: true, IgnorePerms: true}}
 	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", GlobalFiles: 9, NeedTotalItems: 4, Errors: 2, ReceiveOnlyTotalItems: 3}}
 	m.keepSelections()
-	groups := map[int]string{1: "Current activity", 2: "Configuration", 3: "Folder information"}
+	groups := map[int]string{2: "Current activity", 3: "Configuration", 4: "Folder information"}
 	for m.height = minimumHeight; m.height <= 40; m.height++ {
 		m.region = focusDetail
-		for m.detailSection = range 4 {
+		for m.detailSection = range 5 {
 			shown := screen(m)
 			assertFrameGeometry(t, m.View().Content, m.width, m.height)
 			if !strings.Contains(shown, groups[m.detailSection]) {
 				t.Fatalf("%d rows: %q is chosen, but not on the screen:\n%s", m.height, groups[m.detailSection], shown)
 			}
-			if m.detailSection == 3 && !strings.Contains(shown, "File Pull Order") {
+			if m.detailSection == 4 && !strings.Contains(shown, "File Pull Order") {
 				t.Fatalf("%d rows: the end of the last group is cut:\n%s", m.height, shown)
 			}
 			// A click on what one sees chooses just that.

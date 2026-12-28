@@ -64,7 +64,7 @@ func TestFooterKeepsItsHeight(t *testing.T) {
 	}
 	// What opens something is worth more room than what people find out.
 	files, _ := filesModel()
-	keep["overview"] = append(keep["overview"], "[o]pen in files")
+	keep["overview"] = append(keep["overview"], "[o]pen directory")
 	footers["overview"] = files.footerView
 	files.focus = filesFocus
 	keep["tree"] = append(keep["overview"][:3:3], "[o]pen directory")

@@ -109,6 +109,9 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		}
 	case "enter":
 		if m.region == focusMaster {
+			if action, ok := m.otherView(); ok {
+				return m.dispatchAction(action)
+			}
 			m.region, m.detailSection = focusDetail, 0
 		} else if m.region == focusDetail && m.hasDetails() {
 			return m.useDetail()

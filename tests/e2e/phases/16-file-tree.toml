@@ -12,7 +12,7 @@ steps = ["wait_text alpha 20", "world write a work/plan.txt", "world write a not
 # From the list into the tree, unfolded, and down to a file with h and l.
 [[stage]]
 name = "open-tree"
-steps = ["key o", "wait_text \\[Files\\]", "wait_text work", "wait_text notes.txt", "key l", "wait_text ► +› ■ work", "key l", "wait_text plan.txt",
+steps = ["key enter", "wait_text \\[Files\\]", "wait_text work", "wait_text notes.txt", "key l", "wait_text ► +› ■ work", "key l", "wait_text plan.txt",
   "key l", "wait_text ► +› ■ deep", "key j", "wait_text ► +□ plan.txt", "wait_text This computer has the latest version", "wait_text Can be fetched from",
   "shot tree-file", "key l", "wait_text \\[Details\\]", "key h", "wait_text \\[Files\\]", "key h", "wait_text ► +∨ ■ work", "key h", "wait_text ► +› ■ work"]
 wire = []

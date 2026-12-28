@@ -170,6 +170,7 @@ func (m Model) fileDetails(width int) ([]string, []lineSpan) {
 	if !row.top {
 		return append(append(lines, ""), m.fileStateLines(row, " ", width)...), spans
 	}
+	lines = append(lines, "")
 	title := func(step int, icon, name string) string {
 		if at := m.treeStep(); at == step || step == treeCode && at == treeCodeOpen {
 			return m.styles.selected.Render(" " + m.icons.glyph(icon) + " " + name)
