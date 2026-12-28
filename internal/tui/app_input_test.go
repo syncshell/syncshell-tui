@@ -183,7 +183,7 @@ func TestPanesResize(t *testing.T) {
 		// Held at an edge, the line leaves it with the next key the other way.
 		for _, held := range []Model{times(m, narrower, 99), times(m, wider, 99)} {
 			layout := held.screenLayout(true)
-			if layout.masterWidth+layout.detailWidth+1 != m.width || layout.detailWidth < 40 {
+			if layout.masterWidth+layout.detailWidth+1 != m.width || layout.detailWidth < leastPane {
 				t.Errorf("tab %d: panes of %d and %d", tab, layout.masterWidth, layout.detailWidth)
 			}
 			if tab == overviewTab && !strings.Contains(screen(held), "Devices") {
@@ -199,7 +199,7 @@ func TestPanesResize(t *testing.T) {
 	if tree := sendAll(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}); tree.moved[treePanes] != 0 || tree.moved[listPanes] == 0 {
 		t.Errorf("the tree moved with the lists: %v", tree.moved)
 	}
-	m.width = 80
+	m.width = wideWidth - 1
 	if m = sendAll(m, wider); !strings.Contains(screen(m), "one pane at a time") {
 		t.Errorf("no word on why nothing moves:\n%s", screen(m))
 	}
@@ -220,7 +220,7 @@ func TestEveryViewShowsAtEveryWidth(t *testing.T) {
 		for m.focus = filesFocus; m.focus <= devicesFocus; m.focus++ {
 			for _, m.region = range []focusRegion{focusMaster, focusDetail} {
 				row := row()
-				if !strings.Contains(row, "View: ") || !strings.Contains(row, "(811k)") || !strings.Contains(row, "(91)") || !strings.Contains(row, "(107)") {
+				if m.width >= 90 && (!strings.Contains(row, "(811k)") || !strings.Contains(row, "(91)") || !strings.Contains(row, "(107)")) {
 					t.Fatalf("%d columns: %q", m.width, row)
 				}
 				for view, name := range overviewViews {
@@ -347,7 +347,7 @@ func TestTheLineStartsInTheMiddleEverywhere(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
 	m.updatedAt, m.conflicts.loaded = time.Now(), true
-	for _, width := range []int{120, 151, 200} {
+	for _, width := range []int{wideWidth, 75, 80, 90, 120, 151, 200} {
 		m.width, m.height = width, 40
 		for _, tab := range []int{overviewTab, notificationsTab, conflictsTab} {
 			for _, focus := range []int{filesFocus, foldersFocus, devicesFocus} {

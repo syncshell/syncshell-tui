@@ -72,8 +72,8 @@ uses terminal palette roles and does not reuse the browser theme.
 
 ## Terminal presentation
 
-The minimum supported terminal size is 60 columns by 16 rows. Wide terminals
-show persistent master/detail panes; compact terminals show one pane at a time.
+The minimum supported terminal size is 44 columns by 16 rows. From 60 columns on
+the list and its details are side by side, below one of them shows at a time.
 Mouse clicks are supported for main and form tabs, the Overview selector,
 visible resource rows, detail disclosures, and form controls. Every mouse
 route has a keyboard equivalent.

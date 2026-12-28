@@ -47,49 +47,17 @@ type footerColumn struct{ top, bottom []footerHint }
 
 func (m Model) footerGrid(width int) [2]string {
 	columns := m.footerColumns()
-	for {
-		for _, gap := range []int{3, 2} {
-			if rows, fits := m.drawColumns(columns, gap, width); fits {
-				return rows
-			}
-		}
-		// The hint with the highest spare number goes; the help lists it as well.
-		var worst *[]footerHint
-		at, spare := 0, 0
-		for index := range columns {
-			for _, side := range []*[]footerHint{&columns[index].top, &columns[index].bottom} {
-				for position, hint := range *side {
-					if hint.spare > spare {
-						worst, at, spare = side, position, hint.spare
-					}
-				}
-			}
-		}
-		if worst == nil {
-			rows, _ := m.drawColumns(columns, 2, width)
+	for _, gap := range []int{2, 1} {
+		if rows, fits := m.drawColumns(columns, gap, width); fits {
 			return rows
 		}
-		*worst = slices.Delete(slices.Clone(*worst), at, at+1)
-		columns = closeGaps(columns)
 	}
-}
-
-// closeGaps puts the hints of a row next to each other after one is gone.
-func closeGaps(columns []footerColumn) []footerColumn {
+	// Too narrow for columns: each row keeps what fits into it.
 	var rows [2][]footerHint
 	for _, column := range columns {
 		rows[0], rows[1] = append(rows[0], column.top...), append(rows[1], column.bottom...)
 	}
-	closed := make([]footerColumn, max(len(rows[0]), len(rows[1])))
-	for index := range closed {
-		if index < len(rows[0]) {
-			closed[index].top = rows[0][index : index+1]
-		}
-		if index < len(rows[1]) {
-			closed[index].bottom = rows[1][index : index+1]
-		}
-	}
-	return closed
+	return [2]string{renderFooterHints(m.styles, width, rows[0]...), renderFooterHints(m.styles, width, rows[1]...)}
 }
 
 func (m Model) drawColumns(columns []footerColumn, gap, width int) (rows [2]string, fits bool) {
@@ -143,50 +111,28 @@ func (m Model) newsView(width int) string {
 	return ""
 }
 
-// footerColumns puts what moves around above what does something. The tabs show
-// their numbers themselves, so that hint goes first. What opens something is the
-// hardest to find out, so it stays.
+// footerColumns puts what moves around above what does something, each key with
+// one below it. The tabs show their numbers themselves, so that hint goes first.
 func (m Model) footerColumns() []footerColumn {
 	one := func(key, label string, spare int) []footerHint { return []footerHint{{key, label, spare}} }
-	tabs, details := one("1-3", "tabs", 5), one("enter", "details", 4)
+	details := one("enter", "details", 2)
 	if m.region == focusDetail {
-		details = one("enter", "choose ", 4) // as wide, so that nothing moves
+		details = one("enter", "choose ", 2) // as wide, so that nothing moves
 	}
-	actions, help, quit := one("a", "actions", 0), one("?", "help", 0), one("q", "quit", 0)
-	moves := one("hjkl", "moves", 2)
-	var opens, find, resize []footerHint
-	if what := m.opensWhat(); what != "" {
-		opens = one("o", what, 0)
+	var opens, find []footerHint
+	if outside(m.detailActions()) >= 0 {
+		opens = one("o", "open", 0)
 	}
 	// Notifications have no filter: the letters would act as commands.
 	if m.onFiles() {
-		find = one("/", "search", 0)
+		find = one("/", "search", 1)
 	} else if m.activeTab != notificationsTab {
-		find = one("/", "filter", 0)
+		find = one("/", "filter", 1)
 	}
-	wide := m.screenLayout(true).mode == layoutWide
-	if wide {
-		resize = one("ctrl+<-/->", "resize panes", 1)
+	return []footerColumn{
+		{one("1-3", "tabs", 5), one("a", "actions", 0)}, {one("tab", "views", 3), find}, {one("hjkl", "moves", 4), one("ctrl+p", "menu", 0)},
+		{details, one("?", "help", 0)}, {opens, one("q", "quit", 0)},
 	}
-	views := one("tab", "views", 3)
-	if wide {
-		return []footerColumn{{tabs, actions}, {views, find}, {append(moves, details...), resize}, {opens, append(help, quit...)}}
-	}
-	return []footerColumn{{tabs, actions}, {views, find}, {moves, help}, {details, quit}, {opens, nil}}
-}
-
-// opensWhat names what ctrl+enter and o open now.
-func (m Model) opensWhat() string {
-	if outside(m.detailActions()) < 0 {
-		return ""
-	}
-	if m.activeTab == conflictsTab {
-		return "open file"
-	}
-	if row, ok := m.chosenFile(); m.focus == filesFocus && ok && !row.entry.Dir {
-		return "open file"
-	}
-	return "open directory"
 }
 
 func (m Model) taskFooterView(width int) string {

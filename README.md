@@ -145,7 +145,7 @@ go install github.com/syncshell/syncshell-tui/cmd/syncshell-tui@latest
 Or take a file from the
 [releases](https://github.com/syncshell/syncshell-tui/releases).
 
-The TUI needs a terminal of at least 60 columns by 16 rows. All systems have the
+The TUI needs a terminal of at least 44 columns by 16 rows. All systems have the
 same features, except that resolving conflicts and opening their folder work on
 Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
 
@@ -287,6 +287,7 @@ they are tested, also with real Syncthings.
 |         |            | QR code and what the state means in **Folders**    |
 |         |            | the panes start half and half, in every tab        |
 |         |            | total size and uptime in the header                |
+|         |            | list and details side by side down to 60 columns   |
 | 0.1.5   | 2026-12-28 | few actions beside a conflict, also with many      |
 |         |            | copies; a list asks which one                      |
 | 0.1.4   | 2026-12-28 | find sync conflicts in seconds, also with many     |

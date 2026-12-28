@@ -25,8 +25,8 @@ func TestFooterHighlightsBracketedKeys(t *testing.T) {
 		rows = append(rows, strings.TrimSpace(row))
 	}
 	if want := []string{
-		"[1-3] tabs   [tab] views   [hjkl] moves   [enter] details",
-		"[a]ctions    [/] filter    [ctrl+<-/->] resize panes        [?] help   [q]uit",
+		"[1-3] tabs  [tab] views  [hjkl] moves   [enter] details",
+		"[a]ctions   [/] filter   [ctrl+p] menu  [?] help         [q]uit",
 	}; !slices.Equal(rows, want) {
 		t.Errorf("footer = %q, want %q", rows, want)
 	}
@@ -51,7 +51,7 @@ func TestFooterKeepsItsHeight(t *testing.T) {
 		"menu": model.taskFooterView,
 	}
 	keep := map[string][]string{
-		"form": {"[enter]edit", "[ctrl-s]save", "[esc]close", "[e]password"},
+		"form": {"[enter]edit", "[ctrl-s]save", "[e]password"},
 		"menu": {"[esc]back", "[enter]choose"},
 	}
 	for tab, name := range map[int]string{
@@ -60,14 +60,14 @@ func TestFooterKeepsItsHeight(t *testing.T) {
 		view := model
 		view.activeTab = tab
 		footers[name] = view.footerView
-		keep[name] = []string{"[a]ctions", "[?]help", "[q]uit"}
+		keep[name] = []string{"[a]ctions", "[ctrl+p]menu", "[?]help", "[q]uit"}
 	}
 	// What opens something is worth more room than what people find out.
 	files, _ := filesModel()
-	keep["overview"] = append(keep["overview"], "[o]pen directory")
+	keep["overview"] = append(keep["overview"], "[o]pen")
 	footers["overview"] = files.footerView
 	files.focus = filesFocus
-	keep["tree"] = append(keep["overview"][:3:3], "[o]pen directory")
+	keep["tree"] = append(keep["overview"][:3:3], "[o]pen")
 	footers["tree"] = files.footerView
 	for name, footer := range footers {
 		for width := minimumWidth; width <= 200; width++ {
@@ -185,9 +185,9 @@ func TestFooterRowsStandBelowEachOther(t *testing.T) {
 	for m.focus = filesFocus; m.focus <= devicesFocus; m.focus++ {
 		m.keepSelections()
 		rows := strings.Split(ansi.Strip(m.footerView(120)), "\n")
-		pairs := [][2]string{{"[1-3]", "[a]"}, {"[tab]", "[/]"}, {"[hjkl]", "[ctrl+<-/->]"}, {"[enter]", "resize"}}
+		pairs := [][2]string{{"[1-3]", "[a]"}, {"[tab]", "[/]"}, {"[hjkl]", "[ctrl+p]"}, {"[enter]", "[?]"}}
 		if m.focus != devicesFocus {
-			pairs = append(pairs, [2]string{"[o]", "[?]"})
+			pairs = append(pairs, [2]string{"[o]", "[q]"})
 		}
 		for _, pair := range pairs {
 			top, bottom := place(rows[0], pair[0]), place(rows[1], pair[1])

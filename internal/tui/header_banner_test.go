@@ -192,14 +192,24 @@ func TestHeaderHasTheTotalAndTheUptimeInTheMiddle(t *testing.T) {
 	if !strings.Contains(before, "☗ xps (117 GiB) ") || ansi.StringWidth(before) != (200-len("Uptime: 2d 2h"))/2 || !strings.Contains(after, "↓ 2.0 KiB/s") {
 		t.Errorf("not in the middle: %q", line)
 	}
-	for width := wideWidth; width <= 220; width++ {
+	for width := bannerWidth; width <= 220; width++ {
 		line := last(width, 40)
-		total, uptime, rates := strings.Index(line, "(117 GiB)"), strings.Index(line, "Uptime: 2d 2h"), strings.Index(line, "↓ 2.0 KiB/s  ↑ 0 B/s")
-		if !strings.Contains(line, "xps") || rates < 0 || uptime < 0 && width >= 100 || total < 0 && width >= 105 || uptime >= 0 && (uptime < total || uptime > rates) {
+		total, uptime, rates := strings.Index(line, "(117 GiB)"), max(strings.Index(line, "Uptime: 2d 2h"), strings.Index(line, "Up: 2d 2h")), strings.Index(line, "↓ 2.0 KiB/s  ↑ 0 B/s")
+		if !strings.Contains(line, "xps") || rates < 0 || uptime < 0 && width >= 97 || total < 0 && width >= 84 || uptime >= 0 && (uptime < total || uptime > rates) {
 			t.Fatalf("%d columns: %q", width, line)
 		}
 	}
-	if line := last(140, bannerHeight-1); !strings.Contains(line, "☗ xps (117 GiB)   ↓") {
-		t.Errorf("in one row: %q", line)
+	for width := 50; width < bannerWidth; width++ { // the total stays longer than anything else beside the name and the state
+		if line := last(width, 40); !strings.Contains(line, "☗ xps (117 GiB)") || !strings.Contains(line, "● UNKNOWN") {
+			t.Fatalf("%d columns: %q", width, line)
+		}
+	}
+	// A low window has one row for all of it, in the same order.
+	for _, height := range []int{40, bannerHeight - 1} {
+		line := last(200, height)
+		at := ansi.StringWidth(line[:strings.Index(line, "Uptime: 2d 2h")])
+		if at != (200-len("Uptime: 2d 2h"))/2 || strings.Index(line, "(117 GiB)") > strings.Index(line, "Uptime") || strings.Index(line, "↓ 2.0 KiB/s") < strings.Index(line, "Uptime") {
+			t.Errorf("%d rows: %q", height, line)
+		}
 	}
 }

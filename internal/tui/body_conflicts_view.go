@@ -22,36 +22,39 @@ func (m Model) conflictWorkspaceView(layout screenLayout) string {
 		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
 }
 
-// conflictHeadRest is what the head has beside the filter.
-const conflictHeadRest = " View: [Filter]   999 conflicts "
-
-// conflictView is the name of the only view here. Its filter always shows; the
-// hint for it gives way in a narrow list.
-func (m Model) conflictView(room int) string {
+// conflictTitle is the name of the only view here with its filter, and how many
+// conflicts there are. In a narrow list only the filter keeps its words.
+func (m Model) conflictTitle(width int) string {
 	selected := 0
 	if m.region == focusDetail {
 		selected = -1
 	}
-	view := segmented(m.styles, "View: ", []string{"Filter"}, nil, selected) + "  "
-	if m.conflicts.filter.Focused() || m.conflicts.filter.Value() != "" {
-		return view + m.conflicts.filter.View()
+	filter := m.conflicts.filter.View()
+	if !m.conflicts.filter.Focused() && m.conflicts.filter.Value() == "" {
+		filter = m.styles.muted.Render("/ " + m.conflicts.filter.Placeholder)
 	}
-	hint := "/ " + m.conflicts.filter.Placeholder
-	if ansi.StringWidth(view+hint) > room {
-		hint = "/"
+	groups := m.filteredConflicts()
+	title := ""
+	for _, form := range []struct{ label, count string }{
+		{"View: ", countNoun(len(groups), "conflict")}, {"", countNoun(len(groups), "conflict")}, {"", fmt.Sprint(len(groups))},
+	} {
+		if m.conflicts.loading {
+			form.count = m.loadingSpinner.View() + form.count
+		}
+		view := segmented(m.styles, form.label, []string{"Filter"}, nil, selected)
+		title = edgeCell(" "+view+"  "+filter, form.count+" ", width)
+		if ansi.StringWidth(view+filter+form.count)+len("    ")+1 <= width {
+			break
+		}
 	}
-	return view + m.styles.muted.Render(hint)
+	return title
 }
 
 // conflictHead is what stands above the list, and ends with the only line if
 // there is no list.
 func (m Model) conflictHead(width int) (lines []string, listed bool) {
 	groups := m.filteredConflicts()
-	count := countNoun(len(groups), "conflict")
-	if m.conflicts.loading {
-		count = m.loadingSpinner.View() + count
-	}
-	lines = []string{edgeCell(" "+m.conflictView(width-ansi.StringWidth(count)-4), count+" ", width), divider(m.styles, width)}
+	lines = []string{m.conflictTitle(width), divider(m.styles, width)}
 	if m.conflicts.loading && len(groups) == 0 {
 		what := "Looking for conflict copies"
 		if files := m.fileCount(); files != "" {

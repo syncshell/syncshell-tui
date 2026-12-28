@@ -138,7 +138,7 @@ func TestClicksDoNotEditAFormWhileItSaves(t *testing.T) {
 func TestClickOnNarrowDetailsStaysInTheDetails(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
-	m.width, m.height = 80, 24
+	m.width, m.height = wideWidth-1, 24
 	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}, {ID: "music"}, {ID: "photos"}}
 	click := func(y int) tea.Msg { return tea.MouseClickMsg{X: 10, Y: y, Button: tea.MouseLeft} }
 	if m = sendAll(m, click(7)); m.folderID != "music" || m.region != focusMaster {

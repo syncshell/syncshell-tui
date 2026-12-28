@@ -35,29 +35,36 @@ func (m Model) tabLabel(label string, active bool) string {
 	return m.styles.strong(m.styles.muted).Render(label)
 }
 
-// mainTabLabels are the tabs with the keys that open them, or without where the
-// window is too narrow for both.
+// mainTabLabels are the tabs with the keys that open them. In a narrow window
+// the longest name gets shorter, and the keys go last.
 func (m Model) mainTabLabels() []string {
-	labels := []string{"OVERVIEW", "NOTIFICATIONS", "RESOLVE SYNC CONFLICTS"}
+	count, notices := "", ""
 	if m.conflicts.loaded {
-		labels[conflictsTab] += fmt.Sprintf(" %d", len(m.conflicts.groups))
+		count = fmt.Sprintf(" %d", len(m.conflicts.groups))
 	} else if m.conflicts.loading {
-		labels[conflictsTab] += " " + m.loadingSpinner.View()
+		count = " " + m.loadingSpinner.View()
 	}
-	labels[conflictsTab] += " (beta)"
-	if notices := m.notices(); len(notices) > 0 {
-		labels[notificationsTab] += " " + noticeCount(notices)
+	if items := m.notices(); len(items) > 0 {
+		notices = " " + noticeCount(items)
 	}
-	numbered := make([]string, len(labels))
-	width := 0
-	for index, label := range labels {
-		numbered[index] = fmt.Sprintf("[%d] %s", index+1, label)
-		width += ansi.StringWidth(" " + numbered[index] + " │")
+	var labels []string
+	for _, form := range []struct{ key, conflicts, beta string }{
+		{"[%d] ", "RESOLVE SYNC CONFLICTS", " (beta)"}, {"[%d] ", "RESOLVE SYNC CONFLICTS", ""},
+		{"[%d] ", "SYNC CONFLICTS", ""}, {"[%d] ", "CONFLICTS", ""}, {"", "CONFLICTS", ""},
+	} {
+		labels = []string{"OVERVIEW", "NOTIFICATIONS" + notices, form.conflicts + count + form.beta}
+		width := -1
+		for index := range labels {
+			if form.key != "" {
+				labels[index] = fmt.Sprintf(form.key, index+1) + labels[index]
+			}
+			width += ansi.StringWidth(" " + labels[index] + " │")
+		}
+		if width <= m.width {
+			break
+		}
 	}
-	if width-1 > m.width {
-		return labels
-	}
-	return numbered
+	return labels
 }
 
 func noticeCount(notices []notice) string { return fmt.Sprintf("(%d)", len(notices)) }
@@ -93,10 +100,9 @@ func (m Model) headerView(width int) string {
 	if m.bannerShift() > 0 {
 		return m.bannerView(width)
 	}
-	// From the least important to the most: what does not fit goes first.
+	// From the most important to the least: what does not fit stays away.
 	right, device := m.syncStateText(), m.deviceTitle(width/3)
-	left := device
-	room := width - ansi.StringWidth(left+right) - 4
+	room := width - ansi.StringWidth(device+right) - 4
 	take := func(text string, gap int) bool {
 		if text == "" || ansi.StringWidth(text)+gap > room {
 			return false
@@ -104,24 +110,22 @@ func (m Model) headerView(width int) string {
 		room -= ansi.StringWidth(text) + gap
 		return true
 	}
+	if total := m.totalText(); take(total, 1) {
+		device += " " + total
+	}
+	left := " " + device
+	if logo := m.logoText([2]string{"SYNC", "SHELL"}); take(logo, 2) {
+		left = " " + logo + "  " + device
+	}
 	if extra := m.syncStateExtra(); take(extra, 2) {
 		right += "  " + extra
 	}
-	if logo := m.logoText([2]string{"SYNC", "SHELL"}); take(logo, 2) {
-		left = logo + "  " + left
+	rightRoom := ansi.StringWidth(right)
+	if rates := m.ratesText(); m.trafficKnown() && rates != "" && take(rates+m.ratesGap(), 3) {
+		rightRoom += ansi.StringWidth(rates+m.ratesGap()) + 3
+		right = rates + "   " + right
 	}
-	if m.trafficKnown() {
-		if rates := m.ratesText(); rates != "" && take(rates+m.ratesGap(), 3) {
-			left += "   " + rates + m.ratesGap()
-		}
-		if up := m.uptimeText(); take(up, 3) {
-			left += "   " + up
-		}
-	}
-	if total := m.totalText(); take(total, 1) {
-		left = strings.Replace(left, device, device+" "+total, 1)
-	}
-	return edgeCell(" "+left, right+" ", width)
+	return edgeCell(m.withUptime(left, rightRoom, width), right+" ", width)
 }
 
 func (m Model) syncStateText() string {

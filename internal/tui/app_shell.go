@@ -148,7 +148,7 @@ func (m Model) initialErrorView(layout screenLayout) string {
 func (m Model) tooSmallView(layout screenLayout) string {
 	message := []string{
 		"Terminal too small",
-		"Need 60x16",
+		fmt.Sprintf("Need %dx%d", minimumWidth, minimumHeight),
 	}
 	return centeredBlock(message, layout.width, layout.height)
 }

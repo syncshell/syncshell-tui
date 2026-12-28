@@ -71,30 +71,35 @@ func outside(actions []actionEntry) int {
 	})
 }
 
-func (m Model) detailActionLines() []string {
-	var lines []string
-	actions, widest := m.detailActions(), 0
-	if len(actions) > 0 && switchesView(actions[0]) {
-		for _, action := range actions {
+// detailActionLines show the keys as well where all of them fit.
+func (m Model) detailActionLines(width int) []string {
+	actions := m.detailActions()
+	keys, widest, longest := make([]string, len(actions)), 0, 0
+	for index, action := range actions {
+		if switchesView(action) {
+			keys[index] = "  (enter)"
+		} else if index == outside(actions) {
+			keys[index] = "  (" + m.openKey() + ")"
+		}
+		if len(actions) > 1 && switchesView(actions[0]) {
 			widest = max(widest, len(action.label))
 		}
 	}
 	for index, action := range actions {
-		line, key := " "+m.icons.glyph("open")+" "+action.label, ""
-		if switchesView(action) {
-			key = "enter"
-		} else if index == outside(actions) {
-			key = m.openKey()
-		}
-		if key != "" {
-			line += strings.Repeat(" ", max(0, widest-len(action.label))) + "  (" + key + ")"
+		longest = max(longest, len(" x ")+max(widest, len(action.label))+len(keys[index]))
+	}
+	lines := make([]string, len(actions))
+	for index, action := range actions {
+		line := " " + m.icons.glyph("open") + " " + action.label
+		if keys[index] != "" && longest <= width {
+			line += strings.Repeat(" ", max(0, widest-len(action.label))) + keys[index]
 		}
 		if m.region == focusDetail && m.detailSection == index {
 			line = m.styles.selected.Render(line)
 		} else {
 			line = m.styles.accent.Render(line)
 		}
-		lines = append(lines, line)
+		lines[index] = line
 	}
 	return lines
 }

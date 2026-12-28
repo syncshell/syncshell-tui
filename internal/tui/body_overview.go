@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -26,24 +25,22 @@ const (
 // overviewViews are in the order of filesFocus, foldersFocus and devicesFocus.
 var overviewViews = []string{"Files", "Folders", "Devices"}
 
-// viewsWidth is what the row of the views needs with everything in it. A filter
-// does not count, and the files take their longest number, or the list would
-// grow and shrink all the time.
-func (m Model) viewsWidth() int {
-	counts := []string{"999k", strconv.Itoa(len(m.snapshot.Config.Folders)), strconv.Itoa(len(m.snapshot.Config.Devices))}
-	return ansi.StringWidth(segmented(m.styles, "View: ", overviewViews, counts, foldersFocus)) + 2
+// viewsRow is how the views are written: a view that is cut off cannot be found.
+type viewsRow struct {
+	label  string
+	counts []string
+	gap    string
 }
 
-// viewsFor is the label and the counts that fit beside the names of the views
-// when a filter makes the counts longer: a view that is cut off cannot be found.
-func (m Model) viewsFor(width int) (string, []string) {
-	counts := m.overviewCountLabels()
-	for _, label := range []string{"View: ", ""} {
-		if ansi.StringWidth(segmented(m.styles, label, overviewViews, counts, foldersFocus))+2 <= width {
-			return label, counts
+// viewsFor moves the views together before the counts go.
+func (m Model) viewsFor(width int) viewsRow {
+	counts, none := m.overviewCountLabels(), make([]string, len(overviewViews))
+	for _, row := range []viewsRow{{"View: ", counts, viewGap}, {"", counts, viewGap}, {"", counts, "  "}, {"", counts, " "}, {"View: ", none, viewGap}} {
+		if ansi.StringWidth(segmentedWith(m.styles, row, overviewViews, foldersFocus))+2 <= width {
+			return row
 		}
 	}
-	return "", make([]string, len(overviewViews))
+	return viewsRow{"", none, "  "}
 }
 
 type masterRow struct {
@@ -85,8 +82,7 @@ func (m Model) overviewMasterView(width, height int) string {
 	if m.region == focusDetail {
 		view = detailsView
 	}
-	label, counts := m.viewsFor(width)
-	selector := segmented(m.styles, label, overviewViews, counts, view)
+	selector := segmentedWith(m.styles, m.viewsFor(width), overviewViews, view)
 	lines := []string{fitCell(" "+selector, width), divider(m.styles, width)}
 	if filter := m.overviewFilterView(); filter != "" {
 		lines = append(lines, fitCell(" "+filter, width))

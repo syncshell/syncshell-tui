@@ -162,7 +162,7 @@ func (m Model) fileDetails(width int) ([]string, []lineSpan) {
 	}
 	lines := m.fileHead(row, width)
 	var spans []lineSpan
-	for _, action := range m.detailActionLines() {
+	for _, action := range m.detailActionLines(width) {
 		spans = append(spans, lineSpan{len(lines), len(lines) + 1})
 		lines = append(lines, action)
 	}

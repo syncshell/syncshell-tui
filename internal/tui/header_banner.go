@@ -25,7 +25,7 @@ func (m Model) logoText(halves [2]string) string {
 }
 
 const (
-	bannerWidth  = wideWidth
+	bannerWidth  = 84 // the logo with a long state, and with the device and the rates
 	bannerHeight = 30
 )
 
@@ -48,24 +48,32 @@ func (m Model) bannerView(width int) string {
 		state += "  " + extra
 	}
 	logo := func(row int) string { return " " + m.logoText(bannerLogo[row]) }
-	const gap = 3
-	uptime, rates, ratesRoom := "", "", 0
+	rates, ratesRoom := "", 0
 	if m.trafficKnown() {
-		uptime, rates = m.uptimeText(), m.ratesText()
+		rates = m.ratesText()
 		ratesRoom = ansi.StringWidth(rates + m.ratesGap())
 	}
-	taken := ansi.StringWidth(logo(1)) + ansi.StringWidth(uptime) + ratesRoom + 2*gap + 1
-	device := m.styles.muted.Render("  @") + m.deviceTitle(width-taken-len("  @H  "))
-	left := logo(1) + device
-	if total := m.totalText(); total != "" && ansi.StringWidth(device)+1+ansi.StringWidth(total)+taken <= width {
+	left := logo(1) + m.styles.muted.Render("  @")
+	left += m.deviceTitle(width - ansi.StringWidth(left) - ratesRoom - len("H  ") - 3)
+	if total := m.totalText(); total != "" && ansi.StringWidth(left+total)+ratesRoom+4 <= width {
 		left += " " + total
 	}
-	// In the middle, or as close to it as the device leaves room.
-	at := max((width-ansi.StringWidth(uptime))/2, ansi.StringWidth(left)+gap)
-	if uptime != "" && at+ansi.StringWidth(uptime)+gap+ratesRoom+1 <= width {
-		left += strings.Repeat(" ", at-ansi.StringWidth(left)) + uptime
-	}
+	left = m.withUptime(left, ratesRoom, width)
 	return edgeCell(logo(0), state+" ", width) + "\n" + edgeCell(left, rates+" ", width)
+}
+
+// withUptime puts the uptime in the middle of a row, or as close to it as what
+// stands on both sides leaves room.
+func (m Model) withUptime(left string, rightRoom, width int) string {
+	for _, uptime := range m.uptimeTexts() {
+		length := ansi.StringWidth(uptime)
+		first, last := ansi.StringWidth(left)+2, width-1-rightRoom-2-length
+		if first <= last {
+			at := min(max((width-length)/2, first), last)
+			return left + strings.Repeat(" ", at-ansi.StringWidth(left)) + uptime
+		}
+	}
+	return left
 }
 
 func (m Model) deviceTitle(room int) string {
@@ -96,8 +104,13 @@ func (m Model) trafficKnown() bool {
 	return m.link == linkOnline && !m.snapshot.System.StartTime.IsZero()
 }
 
-func (m Model) uptimeText() string {
-	return m.styles.muted.Render("Uptime: ") + m.styles.text.Render(shortDuration(m.uptime()))
+// uptimeTexts are the long and the short form, or none while nobody knows.
+func (m Model) uptimeTexts() []string {
+	if !m.trafficKnown() {
+		return nil
+	}
+	value := m.styles.text.Render(shortDuration(m.uptime()))
+	return []string{m.styles.muted.Render("Uptime: ") + value, m.styles.muted.Render("Up: ") + value}
 }
 
 // uptime does not compare the clocks of two computers.

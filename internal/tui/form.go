@@ -273,7 +273,7 @@ func (f *formState) footerHints() []footerHint {
 	if field != nil && field.membership() && field.boolValue {
 		hints = append(hints, footerHint{"e", "password", 0})
 	}
-	return append(hints, footerHint{"ctrl-s", "save", 0}, footerHint{"esc", "close", 0})
+	return append(hints, footerHint{"ctrl-s", "save", 0}, footerHint{"esc", "close", 1})
 }
 
 func (f *formState) update(message tea.KeyPressMsg) tea.Cmd {

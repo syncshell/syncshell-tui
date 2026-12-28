@@ -33,7 +33,7 @@ func edgeCell(left, right string, width int) string {
 	}
 	right = ansi.Truncate(right, width, "")
 	remaining := max(0, width-ansi.StringWidth(right)-1)
-	left = ansi.Truncate(left, remaining, "")
+	left = ansi.Truncate(left, remaining, "…")
 	gap := max(1, width-ansi.StringWidth(left)-ansi.StringWidth(right))
 	return ansi.Truncate(left+strings.Repeat(" ", gap)+right, width, "")
 }
@@ -85,25 +85,23 @@ func (m Model) selectedRow(row string, width int) string {
 // viewGap keeps the views apart, now that each has a number.
 const viewGap = "   "
 
-func segmented(
-	styles styleSet,
-	label string,
-	options, counts []string,
-	selected int,
-) string {
+func segmented(styles styleSet, label string, options, counts []string, selected int) string {
+	return segmentedWith(styles, viewsRow{label, counts, viewGap}, options, selected)
+}
+
+func segmentedWith(styles styleSet, row viewsRow, options []string, selected int) string {
 	parts := make([]string, len(options))
 	for index, option := range options {
 		parts[index] = bracketed(styles, option, index == selected)
-		if index < len(counts) && counts[index] != "" {
-			parts[index] += " " + styles.strong(styles.info).Render(
-				"("+counts[index]+")",
-			)
+		if index < len(row.counts) && row.counts[index] != "" {
+			parts[index] += " " + styles.strong(styles.info).Render("("+row.counts[index]+")")
 		}
 	}
+	label := row.label
 	if name, _, found := strings.Cut(label, ":"); found {
 		label = styles.accent.Underline(true).Render(name) + styles.accent.Render(": ")
 	}
-	return label + strings.Join(parts, viewGap)
+	return label + strings.Join(parts, row.gap)
 }
 
 // bracketed marks the option that has the keys.

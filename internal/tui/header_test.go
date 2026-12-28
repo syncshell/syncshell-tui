@@ -147,8 +147,8 @@ func TestActiveTabStaysVisibleWithoutColors(t *testing.T) {
 	}
 }
 
-// The numbers are the keys. Where there is no room they go first, before the
-// count of notifications gets cut off.
+// The numbers are the keys. They stay until no shorter name is left, and the
+// counts always do.
 func TestTabsShowTheirKeys(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {
@@ -157,7 +157,10 @@ func TestTabsShowTheirKeys(t *testing.T) {
 	}{
 		{120, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] RESOLVE SYNC CONFLICTS 0 (beta)"},
 		{80, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] RESOLVE SYNC CONFLICTS 0 (beta)"},
-		{70, " OVERVIEW │ NOTIFICATIONS (1) │ RESOLVE SYNC CONFLICTS 0 (beta)"},
+		{70, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] RESOLVE SYNC CONFLICTS 0"},
+		{62, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] SYNC CONFLICTS 0"},
+		{56, " [1] OVERVIEW │ [2] NOTIFICATIONS (1) │ [3] CONFLICTS 0"},
+		{44, " OVERVIEW │ NOTIFICATIONS (1) │ CONFLICTS 0"},
 	} {
 		m := slotModel()
 		m.conflicts.loaded = true
@@ -167,7 +170,7 @@ func TestTabsShowTheirKeys(t *testing.T) {
 		}
 		for x := range m.width { // a click hits the tab whose name is there
 			tab, ok := m.tabAt(x)
-			for index, name := range []string{"OVERVIEW", "NOTIFICATIONS", "RESOLVE"} {
+			for index, name := range []string{"OVERVIEW", "NOTIFICATIONS", "CONFLICTS"} {
 				at := ansi.StringWidth(test.want[:strings.Index(test.want, name)])
 				if x == at && (!ok || tab != index) {
 					t.Errorf("%d columns: a click on %s chooses tab %d, %t", test.width, name, tab, ok)

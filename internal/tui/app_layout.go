@@ -4,9 +4,10 @@
 package tui
 
 const (
-	minimumWidth  = 60
+	minimumWidth  = 44
 	minimumHeight = 16
-	wideWidth     = 90
+	leastPane     = 29 // the names of the views, or a state in the details
+	wideWidth     = 60 // below, one pane at a time
 )
 
 type layoutMode uint8
@@ -26,9 +27,8 @@ type screenLayout struct {
 	detailWidth int
 }
 
-// computeLayout puts the line between the panes in the middle, in every tab. views
-// is what the row of the views needs, which must not be cut off.
-func computeLayout(width, height int, tabs bool, views int) screenLayout {
+// computeLayout puts the line between the panes in the middle, in every tab.
+func computeLayout(width, height int, tabs bool) screenLayout {
 	layout := screenLayout{width: max(1, width), height: max(1, height)}
 	if width < minimumWidth || height < minimumHeight {
 		layout.mode = layoutTooSmall
@@ -47,7 +47,7 @@ func computeLayout(width, height int, tabs bool, views int) screenLayout {
 		return layout
 	}
 	layout.mode = layoutWide
-	layout.masterWidth = max(width/2, views)
+	layout.masterWidth = width / 2
 	layout.detailWidth = max(1, width-layout.masterWidth-1)
 	return layout
 }
@@ -56,15 +56,11 @@ func computeLayout(width, height int, tabs bool, views int) screenLayout {
 // A size not yet known is not too small.
 func (m Model) tooSmall() bool {
 	return m.width > 0 && m.height > 0 &&
-		computeLayout(m.width, m.height, m.task == nil, 0).mode == layoutTooSmall
+		computeLayout(m.width, m.height, m.task == nil).mode == layoutTooSmall
 }
 
 func (m Model) screenLayout(tabs bool) screenLayout {
-	views := 0
-	if tabs {
-		views = m.viewsWidth() // in every tab, so that the line does not jump
-	}
-	layout := computeLayout(m.width, m.height, tabs, views)
+	layout := computeLayout(m.width, m.height, tabs)
 	if layout.mode != layoutTooSmall {
 		layout.bodyHeight = max(1, layout.bodyHeight-m.bannerShift())
 	}
@@ -97,14 +93,9 @@ func (m Model) paneKind() int {
 	return listPanes
 }
 
-// splitAt keeps both panes usable: the views are never cut off, and the details
-// keep room for a name and a value.
+// splitAt keeps both panes usable.
 func (m Model) splitAt(column int) int {
-	least, leastDetail := 30, 40
-	if m.activeTab == overviewTab {
-		least = m.viewsWidth()
-	}
-	return max(least, min(column, m.width-1-leastDetail))
+	return max(leastPane, min(column, m.width-1-leastPane))
 }
 
 // resizePanes moves the line between the panes.
@@ -127,7 +118,7 @@ func (m *Model) resizeFilters() {
 	m.files.search.SetWidth(max(12, m.width/3))
 	conflicts := *m
 	conflicts.activeTab = conflictsTab
-	m.conflicts.filter.SetWidth(max(12, conflicts.screenLayout(true).masterWidth-len(conflictHeadRest)-1)) // and the cursor
+	m.conflicts.filter.SetWidth(max(12, conflicts.screenLayout(true).masterWidth-len(" [Filter]    999 "))) // the view and the count beside it
 	if m.versions() != nil {
 		m.versions().filter.SetWidth(max(12, m.width-10))
 	}

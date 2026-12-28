@@ -24,7 +24,7 @@ func (m Model) folderDetailView(width int) string {
 	rows := m.folderSections(folder, width)
 	lines := []string{" " + m.styles.strong(m.styles.warning).Render(
 		sanitize(folderName(folder)))}
-	lines = append(append(lines, m.detailActionLines()...), "")
+	lines = append(append(lines, m.detailActionLines(width)...), "")
 	lines = m.appendDetailSection(lines, key, 0, "Current activity", rows[0])
 	lines = m.appendDetailSection(lines, key, 1, "Configuration", rows[1])
 	lines = m.appendDetailSection(lines, key, 2, "Folder information", rows[2])
