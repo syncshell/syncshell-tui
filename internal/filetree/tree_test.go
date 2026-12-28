@@ -1,0 +1,54 @@
+// Copyright (c) 2026 IlyaZar
+// SPDX-License-Identifier: MIT
+
+package filetree
+
+import (
+	"testing"
+	"time"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
+)
+
+// Without a visible disk a file that was only added here got the empty ring, and
+// one that was deleted here a half full one.
+func TestLocalChangesWithoutADisk(t *testing.T) {
+	t.Parallel()
+	const file = "FILE_INFO_TYPE_FILE"
+	when := time.Date(2026, 12, 28, 12, 0, 0, 0, time.UTC)
+	special := Exceptions{Complete: true, Changed: []syncthing.FileItem{
+		{Name: "added.txt", Type: file, Size: 7, Modified: when}, {Name: "new", Type: directoryType, Modified: when},
+		{Name: "new/inside.txt", Type: file, Size: 3}, {Name: "edited.txt", Type: file, Size: 9}, {Name: "gone.txt", Deleted: true},
+	}}
+	type look struct {
+		here  Here
+		state string
+		dir   bool
+		size  int64
+	}
+	for name, test := range map[string]struct {
+		root    string
+		entries []Entry
+		want    map[string]look
+	}{
+		"another computer": {"", []Entry{{Name: "edited.txt", Size: 5}, {Name: "gone.txt", Size: 4}, {Name: "same.txt", Size: 1}}, map[string]look{
+			"added.txt": {Another, "Locally Changed", false, 7}, "new": {Another, "Locally Changed", true, 0}, "edited.txt": {Another, "Locally Changed", false, 5},
+			"gone.txt": {Nothing, "Locally Deleted", false, 4}, "same.txt": {Latest, "", false, 1},
+		}},
+		// The disk is newer than the lists: added.txt has just gone.
+		"this computer": {"/data", []Entry{{Name: "edited.txt", Size: 9}, {Name: "new", Dir: true}, {Name: "same.txt", Size: 1}}, map[string]look{
+			"added.txt": {Nothing, "Locally Changed", false, 0}, "new": {Another, "Locally Changed", true, 0}, "edited.txt": {Another, "Locally Changed", false, 9},
+			"gone.txt": {Nothing, "Locally Deleted", false, 0}, "same.txt": {Latest, "", false, 1},
+		}},
+	} {
+		listing := List(Folder{Root: test.root, Type: "receiveonly", State: "Local Additions"}, "", test.entries, special)
+		if len(listing.Entries) != len(test.want) {
+			t.Errorf("%s: %d entries", name, len(listing.Entries))
+		}
+		for _, entry := range listing.Entries {
+			if got := (look{entry.Here, entry.State, entry.Dir, entry.Size}); got != test.want[entry.Name] {
+				t.Errorf("%s, %s: %+v, want %+v", name, entry.Name, got, test.want[entry.Name])
+			}
+		}
+	}
+}

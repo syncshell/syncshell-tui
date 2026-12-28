@@ -283,9 +283,7 @@ func (x Exceptions) mark(rows map[string]*Entry, directory string, folder Folder
 		default:
 			one.say("Locally Changed", Warning)
 		}
-		if one.Here == Latest {
-			one.Here = Another
-		}
+		one.changed(file, folder.Root != "")
 	}
 	for _, file := range x.Failed {
 		one, inside := row(file.Path)
@@ -310,16 +308,36 @@ func (x Exceptions) mark(rows map[string]*Entry, directory string, folder Folder
 	}
 }
 
+// changed says where an item is that was changed here. A disk that can be seen
+// knows it best. Without one the list has to tell: Syncthing's list of all files
+// lacks what was only added here, and still has what was deleted here.
+func (e *Entry) changed(file syncthing.FileItem, diskSeen bool) {
+	switch {
+	case diskSeen && e.Here == Nothing:
+	case !diskSeen && file.Deleted:
+		e.Here = Nothing
+	case e.Here == Nothing:
+		e.Here = Another
+		e.describe(file)
+	default:
+		e.Here = Another
+	}
+}
+
+// describe fills in what only the list of exceptions knows.
+func (e *Entry) describe(file syncthing.FileItem) {
+	e.Dir, e.Modified = file.Type == directoryType, file.Modified
+	if !e.Dir {
+		e.Size = file.Size
+	}
+}
+
 // need marks one item that the cluster has in another version.
 func (e *Entry) need(file syncthing.FileItem, diskSeen bool) {
 	e.Sync = Warning
 	missing := e.Here == Nothing
 	if missing && !file.Deleted {
-		e.Dir = file.Type == directoryType
-		e.Modified = file.Modified
-		if !e.Dir {
-			e.Size = file.Size
-		}
+		e.describe(file)
 	}
 	switch {
 	case file.Deleted:
