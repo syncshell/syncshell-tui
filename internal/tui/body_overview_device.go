@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/syncshell/syncshell-tui/internal/syncthing"
@@ -135,10 +136,31 @@ func (m Model) remoteConnectivityRows(device syncthing.Device, width int) []stri
 	if seen := m.snapshot.DeviceStats[device.DeviceID].LastSeen; seen.Unix() > 0 {
 		lastSeen = formatTimestamp(seen)
 	}
-	return []string{
+	rows := []string{
 		m.fieldRow(m.icon("remote"), "Address", sanitize(address), width),
 		m.fieldRow(m.icon("clock"), "Last seen", lastSeen, width),
 	}
+	if reason := m.whyNotReached(device); reason != "" && !device.Paused {
+		rows = append(rows, m.fieldRow(m.icon("circle-alert"), "Last attempt", reason, width))
+	}
+	return rows
+}
+
+// whyNotReached is the reason that the latest attempt to connect failed.
+func (m Model) whyNotReached(device syncthing.Device) string {
+	var latest syncthing.DialStatus
+	for _, address := range slices.Concat(device.Addresses, m.snapshot.Discovery[device.DeviceID].Addresses) {
+		if status := m.snapshot.System.LastDialStatus[address]; status.Error != "" && status.When.After(latest.When) {
+			latest = status
+		}
+	}
+	if latest.Error == "" {
+		return ""
+	}
+	// Go names every layer, such as "dial tcp 10.0.0.2:22000: connect: no route
+	// to host". The last one is the reason.
+	reason := latest.Error[strings.LastIndex(latest.Error, ": ")+1:]
+	return sanitize(strings.TrimSpace(reason)) + " (" + latest.When.Local().Format("15:04") + ")"
 }
 
 func remoteGUIAddress(device syncthing.Device, connection syncthing.Connection) string {

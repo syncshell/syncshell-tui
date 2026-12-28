@@ -74,6 +74,13 @@ type SystemStatus struct {
 	URVersionMax            int                        `json:"urVersionMax"`
 	ConnectionServiceStatus map[string]json.RawMessage `json:"connectionServiceStatus"`
 	DiscoveryStatus         map[string]json.RawMessage `json:"discoveryStatus"`
+	LastDialStatus          map[string]DialStatus      `json:"lastDialStatus"` // by address
+}
+
+// DialStatus is the last attempt to reach one address. Error is empty if it worked.
+type DialStatus struct {
+	When  time.Time `json:"when"`
+	Error string    `json:"error"`
 }
 
 // SystemPaths contains daemon-reported host paths needed for verification.
