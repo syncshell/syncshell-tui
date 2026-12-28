@@ -14,7 +14,7 @@ import (
 // so a file that is missing or broken counts as empty.
 type remembered struct {
 	Folded   map[string]bool `json:"folded"`             // groups of the details
-	NerdFont bool            `json:"nerdFont,omitempty"` // a font with the icons is installed
+	NerdFont *bool           `json:"nerdFont,omitempty"` // a font with the icons is installed; nil before the first look
 }
 
 // MemoryPath is where the TUI keeps what it remembers, or "" without a home.

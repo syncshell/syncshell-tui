@@ -10,7 +10,7 @@ steps = ["wait_text alpha 20", "world offer gamma", "wait_text NOTIFICATIONS \\(
 
 [[stage]]
 name = "accept-offer"
-steps = ["select [▲⊗] New folder", "key a", "select Add", "key enter", "wait_text Add folder",
+steps = ["select [▲×] New folder", "key a", "select Add", "key enter", "wait_text Add folder",
   "select Folder Path", "key enter", "type {root}/fx/a/gamma", "key enter", "shot offer-form",
   "key ctrl+s", "wait_text Configuration saved", "wait_text NOTIFICATIONS \\(1\\) 15"]
 wire = ["POST /rest/config/folders"]
@@ -18,7 +18,7 @@ changes = ["+folder gamma"]
 
 [[stage]]
 name = "ignore-offer"
-steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select [▲⊗] New folder", "key a",
+steps = ["world offer delta", "wait_text NOTIFICATIONS \\(2\\) 30", "select [▲×] New folder", "key a",
   "select Ignore", "key enter", "wait_text NOTIFICATIONS \\(1\\) 15", "shot offer-ignored"]
 wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
 changes = ["~device {b} ignoredFolders"]

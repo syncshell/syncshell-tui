@@ -81,14 +81,14 @@ changes = ["~options urAccepted=3 urSeen=3 urUniqueId"]
 
 [[stage]]
 name = "clear-errors"
-steps = ["world error the disk is full", "wait_text Notice: Syncthing errors 60", "select [▲⊗] Notice: Syncthing errors", "key a", "select OK", "key enter",
+steps = ["world error the disk is full", "wait_text Notice: Syncthing errors 60", "select [▲×] Notice: Syncthing errors", "key a", "select OK", "key enter",
   "world expect a /rest/system/error errors null"]
 wire = ["POST /rest/system/error/clear"]
 changes = []
 
 [[stage]]
 name = "dismiss-offer"
-steps = ["world offer zeta", "wait_text New folder 60", "select [▲⊗] New folder", "key a", "select Dismiss", "key enter",
+steps = ["world offer zeta", "wait_text New folder 60", "select [▲×] New folder", "key a", "select Dismiss", "key enter",
   "world expect a /rest/cluster/pending/folders . {}"]
 wire = ["DELETE /rest/cluster/pending/folders"]
 changes = []
@@ -99,13 +99,13 @@ steps = ["world forget_b", "wait_text New device 60"]
 
 [[stage]]
 name = "dismiss-device"
-steps = ["select [▲⊗] New device", "key a", "select Dismiss", "key enter", "wait_text dismiss offer complete", "world expect a /rest/cluster/pending/devices . {}"]
+steps = ["select [▲×] New device", "key a", "select Dismiss", "key enter", "wait_text dismiss offer complete", "world expect a /rest/cluster/pending/devices . {}"]
 wire = ["DELETE /rest/cluster/pending/devices"]
 changes = []
 
 [[stage]]
 name = "ignore-device"
-steps = ["pause 4", "wait_text New device 60", "select [▲⊗] New device", "key a", "select Ignore", "key enter",
+steps = ["pause 4", "wait_text New device 60", "select [▲×] New device", "key a", "select Ignore", "key enter",
   "wait_text ignore offer complete", "world expect a /rest/cluster/pending/devices . {}"]
 wire = ["PUT /rest/config", "DELETE /rest/cluster/pending/devices"]
 changes = ["~remoteIgnoredDevices"]
@@ -119,7 +119,7 @@ changes = ["~remoteIgnoredDevices"]
 
 [[stage]]
 name = "add-offered-device"
-steps = ["wait_text New device 60", "select [▲⊗] New device", "key a", "select Add device", "key enter", "wait_text Device ID",
+steps = ["wait_text New device 60", "select [▲×] New device", "key a", "select Add device", "key enter", "wait_text Device ID",
   "key ctrl+s", "wait_text Configuration saved", "shot device-added"]
 wire = ["POST /rest/config/devices"]
 changes = ["+device {b}"]
@@ -130,7 +130,7 @@ steps = ["world option auditEnabled true", "wait_text Restart needed 60"]
 
 [[stage]]
 name = "restart-from-notice"
-steps = ["select [▲⊗] Restart needed", "key a", "select Restart", "key enter", "wait_text Restart Syncthing\\?", "key y",
+steps = ["select [▲×] Restart needed", "key a", "select Restart", "key enter", "wait_text Restart Syncthing\\?", "key y",
   "wait_text Syncthing restart completed 60", "world expect_restart", "world expect a /rest/config/restart-required requiresRestart false"]
 wire = ["POST /rest/system/restart"]
 changes = []

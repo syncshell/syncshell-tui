@@ -43,6 +43,9 @@ type nerdFontMsg struct{ found bool }
 const fontDelay = time.Second
 
 func (m Model) findFontCmd() tea.Cmd {
+	if m.memory.NerdFont == nil { // the first time there is no answer yet
+		return func() tea.Msg { return nerdFontMsg{m.findFont(m.ctx)} }
+	}
 	return tea.Tick(fontDelay, func(time.Time) tea.Msg { return nerdFontMsg{m.findFont(m.ctx)} })
 }
 
@@ -50,8 +53,8 @@ func (m Model) updateNerdFont(found bool) Model {
 	if m.iconsAuto {
 		m.icons = newIconSet(map[bool]IconProfile{true: IconNerd, false: IconUnicode}[found])
 	}
-	if m.memory.NerdFont != found {
-		m.memory.NerdFont = found
+	if known := m.memory.NerdFont; known == nil || *known != found {
+		m.memory.NerdFont = &found
 		_ = m.memory.write(m.memoryPath) // the next start only looks again
 	}
 	return m

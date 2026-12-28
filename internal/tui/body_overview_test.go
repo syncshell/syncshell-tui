@@ -77,8 +77,8 @@ func TestDisclosureMarkersAreFullSizeAndProfileAware(t *testing.T) {
 		closed  string
 		open    string
 	}{
-		{IconUnicode, "▶", "▼"},
-		{IconNerd, "▶", "▼"},
+		{IconUnicode, "►", "▼"},
+		{IconNerd, "►", "▼"},
 		{IconASCII, ">", "v"},
 	}
 	for _, test := range tests {

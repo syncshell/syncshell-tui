@@ -188,7 +188,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 	if options.Intro {
 		m.intro = &introState{}
 	}
-	if m.findFont != nil && m.memory.NerdFont {
+	if m.findFont != nil && m.memory.NerdFont != nil && *m.memory.NerdFont {
 		m.icons = newIconSet(IconNerd)
 	}
 	m.resizeFilters()

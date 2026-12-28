@@ -27,13 +27,13 @@ steps = ["world local_folder delta", "world offer delta", "wait_text NOTIFICATIO
 
 [[stage]]
 name = "share-existing-folder"
-steps = ["key 2", "select [▲⊗] Share folder", "shot share-offer", "key a", "select Share", "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
+steps = ["key 2", "select [▲×] Share folder", "shot share-offer", "key a", "select Share", "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
 wire = ["PATCH /rest/config/folders/delta"]
 changes = ["~folder delta devices"]
 
 [[stage]]
 name = "ignore-offer"
-steps = ["world offer eps", "wait_text NOTIFICATIONS \\(2\\) 90", "select [▲⊗] New folder", "key a", "select Ignore",
+steps = ["world offer eps", "wait_text NOTIFICATIONS \\(2\\) 90", "select [▲×] New folder", "key a", "select Ignore",
   "key enter", "wait_text NOTIFICATIONS \\(1\\) 20"]
 wire = ["PATCH /rest/config/devices/{b}", "DELETE /rest/cluster/pending/folders"]
 changes = ["~device {b} ignoredFolders"]

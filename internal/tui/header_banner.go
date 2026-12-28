@@ -30,7 +30,7 @@ const (
 
 // bannerShift is how many rows the banner takes from everything below it.
 func (m Model) bannerShift() int {
-	if m.width >= bannerWidth && m.height >= bannerHeight && m.icons.profile != IconASCII {
+	if m.width >= bannerWidth && m.height >= bannerHeight {
 		return len(bannerLogo) - 1
 	}
 	return 0

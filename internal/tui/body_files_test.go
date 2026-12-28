@@ -373,14 +373,14 @@ func TestDetailsOfAFolderInTheTree(t *testing.T) {
 	plain := strings.Split(ansi.Strip(view), "\n")
 	var order []string
 	for _, line := range plain {
-		for _, start := range []string{" ⌂ Local State", "   ◕ Failed Items", "   Failed: 8", "   Out of sync: 1", "   Some items could", "   Send only:", "   3 files", "   ", " ▦ QR code"} {
+		for _, start := range []string{" ⌂ Local State", "   ◕ Failed Items", "   Failed: 8", "   Out of sync: 1", "   Some items could", "   Send only:", "   3 files", "   ", " ⊞ QR code"} {
 			if strings.HasPrefix(line, start) {
 				order = append(order, start)
 			}
 		}
 	}
 	if strings.Join(slices.DeleteFunc(slices.Clone(order), func(start string) bool { return start == "   " }), "") !=
-		" ⌂ Local State   ◕ Failed Items   Failed: 8   Out of sync: 1   Some items could   Send only:   3 files ▦ QR code" {
+		" ⌂ Local State   ◕ Failed Items   Failed: 8   Out of sync: 1   Some items could   Send only:   3 files ⊞ QR code" {
 		t.Errorf("lines %q in\n%s", order, strings.Join(plain, "\n"))
 	}
 	if strings.Contains(view, m.styles.success.Render("●")) || strings.Contains(view, m.styles.success.Render("⌂")) {

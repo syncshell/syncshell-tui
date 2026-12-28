@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func TestIconsFollowWhatTheTerminalCanShow(t *testing.T) {
@@ -48,6 +49,10 @@ func TestLookingForAFontDoesNotHoldUpTheStart(t *testing.T) {
 	m := New(t.Context(), &fakeClient{}, Options{Icons: IconUnicode, IconsAuto: true, FindFont: func(context.Context) bool { asked = true; return true }})
 	if command := m.Init(); command == nil || asked {
 		t.Errorf("looked for a font before the first screen: %v", asked)
+	}
+	// The first time nothing is known, so the search does not wait either.
+	if found, ok := m.findFontCmd()().(nerdFontMsg); !ok || !found.found {
+		t.Error("the first start does not look at once")
 	}
 	path := filepath.Join(t.TempDir(), "state.json")
 	start := func() Model {
@@ -89,5 +94,19 @@ func TestIconsCanBeSwitchedWhenTheyShowAsBoxes(t *testing.T) {
 	m, _ = m.dispatchAction(actionEntry{kind: actionIcons})
 	if m.icons.profile != IconUnicode || !strings.Contains(screen(m), "-icons unicode") {
 		t.Errorf("icons %s, screen:\n%s", m.icons.profile, screen(m))
+	}
+}
+
+// Noto Sans Mono, the usual font of KDE and Arch, draws these too far right, and
+// U+2225 is an empty box in Hack, Ubuntu Mono and Liberation Mono.
+func TestPlainSymbolsSitInTheirCell(t *testing.T) {
+	t.Parallel()
+	for name, icon := range iconRegistry {
+		if strings.ContainsAny(icon.unicode, "▶▷▽◆◇△⊗⊕▦▩▣∥⇔") {
+			t.Errorf("%s is %s", name, icon.unicode)
+		}
+		if ansi.StringWidth(icon.ascii) != 1 || icon.ascii[0] > 126 {
+			t.Errorf("%s is %q in ASCII", name, icon.ascii)
+		}
 	}
 }

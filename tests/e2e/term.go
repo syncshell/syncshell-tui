@@ -128,7 +128,7 @@ func (t *term) waitText(pattern string, timeout time.Duration) error {
 	}
 }
 
-var marked = regexp.MustCompile(`(?m)^\s*[>▸▶] .*`)
+var marked = regexp.MustCompile(`(?m)^\s*[>▸►] .*`)
 
 // openMenu presses a menu's key and waits until the menu is there: a key sent
 // before would move in it unseen.
@@ -142,7 +142,7 @@ func (t *term) openMenu(key string) error {
 // selectEntry moves until the line marked "> " (menus) or "▸ "
 // (forms, lists) matches pattern.
 func (t *term) selectEntry(pattern string) error {
-	re, err := regexp.Compile(`(?m)^\s*[>▸▶] ` + pattern)
+	re, err := regexp.Compile(`(?m)^\s*[>▸►] ` + pattern)
 	if err != nil {
 		return err
 	}
