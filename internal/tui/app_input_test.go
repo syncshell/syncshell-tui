@@ -145,7 +145,7 @@ func TestTabCyclesTheViews(t *testing.T) {
 		want int
 	}{
 		{next, devicesFocus}, {next, filesFocus}, {next, foldersFocus}, {back, filesFocus}, {back, devicesFocus},
-		{keyPress('l'), devicesFocus}, {back, devicesFocus}, {keyPress('l'), devicesFocus}, {next, filesFocus}, // the details belong to a list
+		{keyPress('l'), devicesFocus}, {back, devicesFocus}, {keyPress('l'), devicesFocus}, {next, devicesFocus}, {next, filesFocus}, // the details belong to a list
 		{keyPress(']'), foldersFocus}, {keyPress('['), filesFocus},
 	} {
 		m = sendAll(m, step.key)
@@ -323,7 +323,7 @@ func TestEveryViewHasTheSameKeys(t *testing.T) {
 		if in.region != focusDetail || in.focus != view.focus || in.task != nil || !strings.Contains(screen(in), "[Details]") || strings.Contains(screen(in), view.head) {
 			t.Fatalf("%s: enter does not lead to the details:\n%s", name, screen(in))
 		}
-		for key, message := range map[string]tea.Msg{"h": keyPress('h'), "esc": tea.KeyPressMsg{Code: tea.KeyEscape}, "shift+tab": back} {
+		for key, message := range map[string]tea.Msg{"h": keyPress('h'), "esc": tea.KeyPressMsg{Code: tea.KeyEscape}, "tab": next, "shift+tab": back} {
 			if out := sendAll(in, message); out.region != focusMaster || out.focus != view.focus || out.activeTab != view.tab {
 				t.Errorf("%s: %s leads to view %d of tab %d, region %d", name, key, out.focus, out.activeTab, out.region)
 			}

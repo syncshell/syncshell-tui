@@ -77,7 +77,7 @@ func (m Model) helpView() string {
 	return strings.Join([]string{
 		m.styles.accent.Render("Keyboard help"),
 		"  1 / 2 / 3     Overview, Notifications, Conflicts",
-		"  Tab / S-Tab   next / previous view; from the details back to the list",
+		"  Tab / S-Tab   next / previous view; both lead from the details to the list",
 		"  ] / [         the same",
 		"  h / l         to the list / to its details; in forms the tabs",
 		"                in the file tree fold and unfold, out and in",

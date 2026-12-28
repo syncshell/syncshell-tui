@@ -187,10 +187,11 @@ func (m Model) textInputFocused() bool {
 }
 
 // nextView goes through the views of a tab. The details belong to one list, so
-// back leads there first. A tab with a single view has only that and its details.
+// both directions lead back there first. A tab with a single view has only that
+// and its details.
 func (m Model) nextView(delta int) Model {
 	switch {
-	case m.region == focusDetail && (delta < 0 || m.activeTab != overviewTab):
+	case m.region == focusDetail:
 		m.region = focusMaster
 	case m.activeTab != overviewTab:
 		m.region, m.detailSection = focusDetail, 0
