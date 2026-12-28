@@ -284,6 +284,8 @@ they are tested, also with real Syncthings.
 
 | Release | Date       | What changed                                       |
 | ------- | ---------- | -------------------------------------------------- |
+| 0.1.5   | 2026-12-28 | few actions beside a conflict, also with many      |
+|         |            | copies; a list asks which one                      |
 | 0.1.4   | 2026-12-28 | find sync conflicts in seconds, also with many     |
 |         |            | files; they took minutes or never came             |
 |         |            | keep one version of a sync conflict, the other one |

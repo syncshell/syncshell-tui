@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -423,7 +424,7 @@ func TestKeepingAVersionNamesWhatGoes(t *testing.T) {
 	t.Parallel()
 	m := keepModel()
 	view := ansi.Strip(m.conflictDetailView(80))
-	for _, want := range []string{"Keep the current file", "Keep copy 1", "Keep copy 2"} {
+	for _, want := range []string{"Keep the current file", "Keep a copy …"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("%q is missing in\n%s", want, view)
 		}
@@ -477,35 +478,72 @@ func TestAKeptVersionEndsItsConflict(t *testing.T) {
 	}
 }
 
-// Compare led to a page that only said to open both files elsewhere.
-func TestVersionsThatAreNoTextOpenInTheirProgram(t *testing.T) {
+// Pictures and the like cannot be compared line by line. Each version opens in
+// its program from its own row.
+func TestOnlyTextsOfferAComparison(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
 		current, copied string
-		both            bool
+		compare         bool
 	}{
-		"texts": {"one\n", "two\n", false}, "pictures": {"\x89PNG\x00\x01", "\x89PNG\x00\x02", true},
-		"one of them": {"one\n", "\x00\x01", true}, "a long text": {strings.Repeat("ü", 9000), "x" + strings.Repeat("ü", 9000), false},
+		"texts": {"one\n", "two\n", true}, "pictures": {"\x89PNG\x00\x01", "\x89PNG\x00\x02", false},
+		"one of them": {"one\n", "\x00\x01", false}, "a long text": {strings.Repeat("ü", 9000), "x" + strings.Repeat("ü", 9000), true},
 	} {
 		m := twoVersions(t, test.current, test.copied)
-		m.client = &fakeClient{config: "/config.xml"}
 		lookForNoText(m.conflicts.groups, "")
-		view := ansi.Strip(m.conflictDetailView(80))
-		if strings.Contains(view, "Open both versions") != test.both || strings.Contains(view, "Compare") == test.both {
+		if view := ansi.Strip(m.conflictDetailView(80)); strings.Contains(view, "Compare") != test.compare {
 			t.Errorf("%s:\n%s", name, view)
-		}
-		if !test.both {
-			continue
-		}
-		opened, command := m.dispatchAction(actionEntry{kind: actionOpenBoth, target: m.conflicts.groups[0].Copies[0].Path})
-		if command == nil || !strings.Contains(opened.feedback.text, "both versions of notes.txt") || opened.task != nil {
-			t.Errorf("%s: note %q, task %T", name, opened.feedback.text, opened.task)
 		}
 	}
 	m := twoVersions(t, "a", "b")
 	m.conflicts.groups[0].Copies[0].Bytes = compareLimit + 1
 	lookForNoText(m.conflicts.groups, "")
-	if view := ansi.Strip(m.conflictDetailView(80)); !strings.Contains(view, "Open both versions") {
+	if view := ansi.Strip(m.conflictDetailView(80)); strings.Contains(view, "Compare") {
 		t.Errorf("a file that is too large to compare:\n%s", view)
+	}
+}
+
+// Every copy used to bring its own lines, which made a long list of actions.
+func TestActionsStayFewWithManyCopies(t *testing.T) {
+	t.Parallel()
+	current := conflictCopy("notes.txt")
+	many := conflictdomain.Group{ID: "notes", FolderID: "docs", Root: "/data", Path: "notes.txt", Current: &current}
+	for number := range 8 {
+		many.Copies = append(many.Copies, conflictCopy(fmt.Sprintf("notes.%d.txt", number+1)))
+	}
+	labels := func(m Model) (found []string) {
+		for _, action := range m.conflictActions() {
+			if action.kind != actionOpenConflictFile {
+				found = append(found, action.label)
+			}
+		}
+		return found
+	}
+	m := conflictModel(many)
+	m.host.Restore = true
+	if got := labels(m); !slices.Equal(got, []string{"Compare with a copy …", "Keep the current file", "Keep a copy …", "Open containing folder"}) {
+		t.Errorf("texts: %q", got)
+	}
+	m.conflicts.groups[0].Copies[2].NoText = true
+	asked, _ := chooseEntry(t, m.openConflictMenu(), "Compare with a copy …")
+	if menu := asked.menu(); menu == nil || len(menu.entries) != 7 {
+		t.Errorf("a copy that is no text can be compared: %+v", menu)
+	}
+	current.NoText = true
+	if got := labels(m); !slices.Equal(got, []string{"Keep the current file", "Keep a copy …", "Open containing folder"}) {
+		t.Errorf("pictures: %q", got)
+	}
+	asked, _ = chooseEntry(t, m.openConflictMenu(), "Keep a copy …")
+	if asked.operation != "" || asked.menu() == nil || len(asked.menu().entries) != 8 {
+		t.Fatalf("no question which of 8: %+v", asked.menu())
+	}
+	asked.menu().index = 6
+	asked, command := asked.updateMenu(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if confirm := asked.confirm(); command != nil || confirm == nil || confirm.path != "notes.7.txt" || !strings.Contains(confirm.detail, "notes.7.txt becomes notes.txt.") {
+		t.Errorf("the seventh copy: %+v", asked.confirm())
+	}
+	m.conflicts.groups[0].Current = nil
+	if got := labels(m); !slices.Equal(got, []string{"Rename a copy to notes.txt …", "Open containing folder"}) {
+		t.Errorf("without the file itself: %q", got)
 	}
 }

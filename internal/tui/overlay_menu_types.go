@@ -67,7 +67,7 @@ const (
 	actionShutdown
 	actionRestoreConflict
 	actionKeepVersion
-	actionOpenBoth
+	actionChooseCopy
 
 	// Answers to the selected notice.
 	actionNoticeSettings
@@ -89,6 +89,7 @@ type actionEntry struct {
 	label  string
 	kind   actionKind
 	target string
+	then   actionKind // of actionChooseCopy: what to do with the chosen one
 }
 
 type actionMenu struct {

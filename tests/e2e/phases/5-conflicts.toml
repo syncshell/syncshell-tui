@@ -18,7 +18,7 @@ steps = ["wait_text alpha 20", "world local_folder delta", "wait_text delta 20",
 # that one becomes doc.txt.
 [[stage]]
 name = "restore-conflict"
-steps = ["select .*doc", "key a", "select Rename copy 2 to doc.txt", "shot conflict-actions", "key enter",
+steps = ["select .*doc", "key a", "select Rename a copy to doc.txt", "shot conflict-actions", "key enter", "select Copy 2", "shot conflict-copy", "key enter",
   "wait_text Restore original name", "shot restore-confirm", "key y", "wait_text (?i)restored 20", "world expect_file a doc.txt one", "shot conflict-restored"]
 # The conflict of the other folder must stay in the list.
 ui = [{ text = "2 conflicts" }, { text = "todo\\.txt +delta" }]
@@ -55,3 +55,11 @@ steps = ["world put a doc.sync-conflict-20261204-120000-ABCDEFG.txt three", "key
   "world expect_file a doc.txt two", "world expect_no_file b doc.sync-conflict-20261204-120000-ABCDEFG.txt", "world expect_file b doc.txt two", "shot kept-current"]
 disk_exists = ["{root}/home/.local/share/Trash/files/doc.sync-conflict-20261204-120000-ABCDEFG.txt"]
 disk_absent = ["{root}/fx/a/alpha/doc.sync-conflict-20261204-120000-ABCDEFG.txt"]
+
+# With a single copy no list asks which one.
+[[stage]]
+name = "restore-only-copy"
+steps = ["world put a plan.sync-conflict-20261205-120000-ABCDEFG.txt four", "key S", "wait_text plan.txt +alpha 30", "select .*plan.txt",
+  "key a", "select Rename the copy to plan.txt", "key enter", "wait_text Restore original name", "key y", "wait_text (?i)restored 20",
+  "world expect_file a plan.txt four", "world expect_file b plan.txt four"]
+disk_absent = ["{root}/fx/a/alpha/plan.sync-conflict-20261205-120000-ABCDEFG.txt"]

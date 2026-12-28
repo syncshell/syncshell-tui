@@ -277,8 +277,8 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 		return m.askConfirmation(entry.kind), nil
 	case actionRestoreConflict:
 		return m.confirmConflictRestore(entry.target)
-	case actionOpenBoth:
-		return m.openBothVersions(entry.target)
+	case actionChooseCopy:
+		return m.chooseCopy(entry), nil
 	case actionKeepVersion:
 		return m.confirmKeepVersion(entry.target)
 

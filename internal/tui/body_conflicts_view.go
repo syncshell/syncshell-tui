@@ -101,6 +101,18 @@ func (m Model) conflictMasterView(width, height int) string {
 	return strings.Join(lines, "\n")
 }
 
+// versionText is what tells one version from another.
+func (m Model) versionText(name string, file conflictdomain.File) string {
+	if !file.Available {
+		return fmt.Sprintf("%-12s not on this computer yet", name)
+	}
+	text := fmt.Sprintf("%-12s %10s  %s", name, formatBytes(file.Bytes), fileTime(file.Modified))
+	if by := m.deviceByShortID(file.By); by != "" {
+		text += "  by " + by
+	}
+	return text
+}
+
 func (m Model) conflictDetailView(width int) string {
 	lines, _ := m.conflictDetails(width)
 	return strings.Join(lines, "\n")
@@ -132,14 +144,7 @@ func (m Model) conflictDetails(width int) ([]string, []lineSpan) {
 		lines = append(lines, style.Render(line))
 	}
 	version := func(name string, file conflictdomain.File) {
-		line := fmt.Sprintf(" %-12s %10s  %s", name, formatBytes(file.Bytes), fileTime(file.Modified))
-		if by := m.deviceByShortID(file.By); by != "" {
-			line += "  by " + by
-		}
-		if !file.Available {
-			line = fmt.Sprintf(" %-12s not on this computer yet", name)
-		}
-		add(truncate(line, width-1), m.styles.text)
+		add(truncate(" "+m.versionText(name, file), width-1), m.styles.text)
 	}
 	if group.Current == nil {
 		lines = append(lines, m.styles.warning.Render(" Current file  Missing"))
@@ -155,9 +160,10 @@ func (m Model) conflictDetails(width int) ([]string, []lineSpan) {
 	}
 	lines = append(lines, "")
 	for _, action := range m.conflictActions()[len(spans):] {
-		icon := cmp.Or(map[actionKind]string{ // what leaves the TUI has the sign for that
+		icons := map[actionKind]string{ // what leaves the TUI has the sign for that
 			actionKeepVersion: "check", actionRestoreConflict: "rename", actionCompareConflict: "compare",
-		}[action.kind], "open")
+		}
+		icon := cmp.Or(icons[action.then], icons[action.kind], "open")
 		add(" "+m.icons.glyph(icon)+" "+action.label, m.styles.accent)
 	}
 	if !m.host.Restore && m.host.Reason != "" {

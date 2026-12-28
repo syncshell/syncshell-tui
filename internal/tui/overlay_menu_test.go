@@ -92,11 +92,12 @@ func TestConflictMenuRestoresTheCopyItNamedAfterAReorder(t *testing.T) {
 	t.Parallel()
 	model := conflictModel(conflictdomain.Group{ID: "notes", Root: "/data", Path: "notes.txt",
 		Copies: []conflictdomain.File{conflictCopy("notes.one.txt"), conflictCopy("notes.two.txt")}})
-	model = model.openConflictMenu()
+	model, _ = chooseEntry(t, model.openConflictMenu(), "Rename a copy to notes.txt …")
 	// A rescan lists the copies in another order while the menu is open.
 	group := &model.conflicts.groups[0]
 	group.Copies[0], group.Copies[1] = group.Copies[1], group.Copies[0]
-	model, _ = chooseEntry(t, model, "Rename copy 2 to notes.txt")
+	model.menu().index = 1
+	model, _ = model.updateMenu(tea.KeyPressMsg{Code: tea.KeyEnter})
 	confirm := model.confirm()
 	if confirm == nil || confirm.path != "notes.two.txt" ||
 		!strings.Contains(confirm.detail, "/data/notes.two.txt") {

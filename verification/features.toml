@@ -181,7 +181,7 @@ name = "restore the original name of a conflict copy"
 class = "A"
 rules = "R5 R6"
 [feature.ways]
-"menu actionRestoreConflict" = "5/restore-conflict"
+"menu actionRestoreConflict" = "5/restore-only-copy"
 
 [[feature]]
 name = "keep one version of a conflict, the others go to the trash"
@@ -295,7 +295,7 @@ rules = "R7"
 "key updateConflictKey r" = "TestRReadsTheConflictsAgain"
 "menu actionOpenConflictFolder" = "gap: needs a desktop; internal/localfiles tests what it starts"
 "menu actionOpenConflictFile" = "gap: needs a desktop; internal/localfiles tests what it starts"
-"menu actionOpenBoth" = "TestVersionsThatAreNoTextOpenInTheirProgram"
+"menu actionChooseCopy" = "5/restore-conflict TestActionsStayFewWithManyCopies"
 "menu actionCompareConflict" = "5/compare-versions"
 "click clickConflict" = "TestConflictDetailsShowAndChooseVersions"
 "key updateCompareKey esc" = "5/compare-versions"
