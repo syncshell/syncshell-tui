@@ -173,11 +173,11 @@ func oneLine(message tea.PasteMsg) tea.PasteMsg {
 }
 
 func (m Model) textInputFocused() bool {
-	if m.overviewFilter.Focused() || m.conflicts.filter.Focused() || m.files.search.Focused() {
-		return true
+	if m.task == nil {
+		return m.overviewFilter.Focused() || m.conflicts.filter.Focused() || m.files.search.Focused()
 	}
-	if m.editor() != nil && m.editor().form != nil && m.editor().form.inputFocused() {
-		return true
+	if m.editor() != nil {
+		return m.editor().form != nil && m.editor().form.inputFocused()
 	}
 	if m.versions() != nil {
 		return m.versions().filter.Focused() || m.versions().fromInput.Focused() ||
@@ -237,6 +237,14 @@ func (m Model) updateOverviewKey(key tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 	return m, nil, false
 }
 
+// leaveFields is for a click: it can leave a search field that still takes the
+// keys, although another view is on the screen.
+func (m *Model) leaveFields() {
+	m.overviewFilter.Blur()
+	m.conflicts.filter.Blur()
+	m.files.search.Blur()
+}
+
 func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 	if m.updatedAt.IsZero() {
 		return m, nil // no tabs on screen yet, and no folders to search
@@ -244,10 +252,7 @@ func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 	if tab != conflictsTab {
 		m.stopConflictSearch()
 	}
-	// A click can leave a search field that still takes the keys.
-	m.overviewFilter.Blur()
-	m.conflicts.filter.Blur()
-	m.files.search.Blur()
+	m.leaveFields()
 	if tab != m.activeTab {
 		m.region, m.detailSection = focusMaster, 0 // each tab starts at its list
 	}

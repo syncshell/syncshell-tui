@@ -7,24 +7,30 @@ const (
 	minimumWidth  = 44
 	minimumHeight = 16
 	leastPane     = 29 // the names of the views, or a state in the details
-	wideWidth     = 60 // below, one pane at a time
+	leastRows     = 6  // of the list or the details, with their heads
+	wideWidth     = 60 // below, only one above the other or one at a time
+	stackWidth    = 82 // below, a list beside its details has no room for sizes
+	stackHeight   = 26 // from here on there is room for one above the other
 )
 
 type layoutMode uint8
 
 const (
 	layoutTooSmall layoutMode = iota
-	layoutCompact
-	layoutWide
+	layoutCompact             // one pane at a time
+	layoutStacked             // the list above its details
+	layoutWide                // side by side
 )
 
 type screenLayout struct {
-	mode        layoutMode
-	width       int
-	height      int
-	bodyHeight  int
-	masterWidth int
-	detailWidth int
+	mode         layoutMode
+	width        int
+	height       int
+	bodyHeight   int
+	masterWidth  int
+	detailWidth  int
+	masterHeight int
+	detailHeight int
 }
 
 // computeLayout puts the line between the panes in the middle, in every tab.
@@ -40,8 +46,11 @@ func computeLayout(width, height int, tabs bool) screenLayout {
 		chromeHeight += 2
 	}
 	layout.bodyHeight = max(1, height-chromeHeight)
-	if width < wideWidth {
+	if width < stackWidth && height >= stackHeight || width < wideWidth {
 		layout.mode = layoutCompact
+		if height >= stackHeight {
+			layout.mode = layoutStacked
+		}
 		layout.masterWidth = width
 		layout.detailWidth = width
 		return layout
@@ -64,9 +73,15 @@ func (m Model) screenLayout(tabs bool) screenLayout {
 	if layout.mode != layoutTooSmall {
 		layout.bodyHeight = max(1, layout.bodyHeight-m.bannerShift())
 	}
-	if moved := m.moved[m.paneKind()]; tabs && moved != 0 && layout.mode == layoutWide {
+	kind := m.paneKind()
+	if moved := m.moved[kind]; tabs && moved != 0 && layout.mode == layoutWide {
 		layout.masterWidth = m.splitAt(layout.masterWidth + moved)
 		layout.detailWidth = layout.width - layout.masterWidth - 1
+	}
+	layout.masterHeight, layout.detailHeight = layout.bodyHeight, layout.bodyHeight
+	if layout.mode == layoutStacked {
+		layout.masterHeight = max(leastRows, min(layout.bodyHeight/2+m.movedRows[kind], layout.bodyHeight-1-leastRows))
+		layout.detailHeight = layout.bodyHeight - 1 - layout.masterHeight
 	}
 	return layout
 }
@@ -101,6 +116,12 @@ func (m Model) splitAt(column int) int {
 // resizePanes moves the line between the panes.
 func (m Model) resizePanes(delta int) Model {
 	layout := m.screenLayout(true)
+	if layout.mode == layoutStacked {
+		moved := m
+		moved.movedRows[m.paneKind()] = layout.masterHeight - layout.bodyHeight/2 + delta/2
+		m.movedRows[m.paneKind()] = moved.screenLayout(true).masterHeight - layout.bodyHeight/2
+		return m
+	}
 	if layout.mode != layoutWide {
 		m.feedback = footerNote{text: "This window shows one pane at a time", role: roleMuted}
 		return m

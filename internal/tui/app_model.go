@@ -101,6 +101,7 @@ type Model struct {
 	conflicts      conflictState
 	files          filesState
 	moved          [paneKinds]int // the line between the panes, in columns
+	movedRows      [paneKinds]int // the same for one above the other
 	ctrlEnter      bool           // the terminal tells ctrl+enter from enter
 	width          int
 	height         int

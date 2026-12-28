@@ -199,7 +199,7 @@ func TestPanesResize(t *testing.T) {
 	if tree := sendAll(m, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}); tree.moved[treePanes] != 0 || tree.moved[listPanes] == 0 {
 		t.Errorf("the tree moved with the lists: %v", tree.moved)
 	}
-	m.width = wideWidth - 1
+	m.width, m.height = wideWidth-1, stackHeight-1
 	if m = sendAll(m, wider); !strings.Contains(screen(m), "one pane at a time") {
 		t.Errorf("no word on why nothing moves:\n%s", screen(m))
 	}
@@ -347,7 +347,7 @@ func TestTheLineStartsInTheMiddleEverywhere(t *testing.T) {
 	t.Parallel()
 	m := slotModel()
 	m.updatedAt, m.conflicts.loaded = time.Now(), true
-	for _, width := range []int{wideWidth, 75, 80, 90, 120, 151, 200} {
+	for _, width := range []int{stackWidth, 90, 120, 151, 200} {
 		m.width, m.height = width, 40
 		for _, tab := range []int{overviewTab, notificationsTab, conflictsTab} {
 			for _, focus := range []int{filesFocus, foldersFocus, devicesFocus} {
@@ -358,6 +358,85 @@ func TestTheLineStartsInTheMiddleEverywhere(t *testing.T) {
 					t.Errorf("%d columns, tab %d, view %d: the line is at %d", width, tab, focus, layout.masterWidth)
 				}
 			}
+		}
+	}
+}
+
+// In a narrow window the list stands above its details, if both have room there.
+func TestListStandsAboveItsDetailsWhenNarrow(t *testing.T) {
+	t.Parallel()
+	for _, test := range []struct {
+		width, height int
+		want          layoutMode
+	}{
+		{stackWidth, 40, layoutWide}, {stackWidth - 1, 40, layoutStacked}, {stackWidth - 1, stackHeight, layoutStacked}, {stackWidth - 1, stackHeight - 1, layoutWide},
+		{wideWidth - 1, stackHeight, layoutStacked}, {wideWidth - 1, stackHeight - 1, layoutCompact}, {minimumWidth, 40, layoutStacked},
+	} {
+		if got := computeLayout(test.width, test.height, true).mode; got != test.want {
+			t.Errorf("%d by %d: mode %d, want %d", test.width, test.height, got, test.want)
+		}
+	}
+	m := slotModel()
+	m.updatedAt, m.conflicts.loaded, m.width = time.Now(), true, 60
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}, {ID: "music"}}
+	m.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "A"}}
+	m.keepSelections()
+	for m.height = stackHeight; m.height <= 60; m.height++ {
+		for _, tab := range []int{overviewTab, notificationsTab, conflictsTab} {
+			for _, m.region = range []focusRegion{focusMaster, focusDetail} {
+				m.activeTab = tab
+				layout := m.screenLayout(true)
+				if apart := layout.masterHeight - layout.detailHeight; apart < 0 || apart > 1 || layout.masterHeight+layout.detailHeight+1 != layout.bodyHeight {
+					t.Fatalf("%d rows: %d and %d of %d", m.height, layout.masterHeight, layout.detailHeight, layout.bodyHeight)
+				}
+				shown := screen(m)
+				assertFrameGeometry(t, m.View().Content, m.width, m.height)
+				if !strings.Contains(shown, "Details") || strings.Contains(shown, "[Details]") != (m.region == focusDetail) {
+					t.Fatalf("%d rows, tab %d: the details are not below:\n%s", m.height, tab, shown)
+				}
+			}
+		}
+	}
+	m.activeTab, m.region, m.height = overviewTab, focusMaster, 34
+	at := func(m Model, text string) int {
+		for y, line := range strings.Split(screen(m), "\n") {
+			if strings.Contains(line, text) {
+				return y
+			}
+		}
+		t.Fatalf("no %q in\n%s", text, screen(m))
+		return 0
+	}
+	click := func(m Model, y int) Model { return sendAll(m, tea.MouseClickMsg{X: 8, Y: y, Button: tea.MouseLeft}) }
+	if chosen := click(m, at(m, "■ music")); chosen.folderID != "music" || chosen.region != focusMaster {
+		t.Errorf("a click in the list: %q, region %d", chosen.folderID, chosen.region)
+	}
+	open := m.sectionOpen("folder", 1)
+	if folded := click(m, at(m, "Configuration")); folded.sectionOpen("folder", 1) == open || folded.region != focusDetail || folded.folderID != "docs" {
+		t.Errorf("a click in the details: open %t, region %d, %q", open, folded.region, folded.folderID)
+	}
+	click(m, at(m, "Configuration")) // it is shared, so back as it was
+	line := at(m, " Details") - 1
+	if same := click(m, line); same.region != focusMaster || same.folderID != "docs" {
+		t.Error("a click on the line does something")
+	}
+	m.region, m.detailSection = focusDetail, len(m.detailActions())+sectionCount
+	if !strings.Contains(screen(m), "QR code") {
+		t.Errorf("the last row of the details is not reached:\n%s", screen(m))
+	}
+	m.region = focusMaster
+	lower := sendAll(m, keyPress('>'), keyPress('>'))
+	if at(lower, " Details")-1 != line+2 || at(sendAll(lower, keyPress('<')), " Details")-1 != line+1 {
+		t.Errorf("the line went from %d to %d", line, at(lower, " Details")-1)
+	}
+	for _, key := range []rune{'<', '>'} {
+		edge := m
+		for range 60 {
+			edge = sendAll(edge, keyPress(key))
+		}
+		layout, back := edge.screenLayout(true), sendAll(edge, keyPress('<'+'>'-key)).screenLayout(true)
+		if min(layout.masterHeight, layout.detailHeight) != leastRows || back.masterHeight == layout.masterHeight {
+			t.Errorf("%c: %d and %d, then %d", key, layout.masterHeight, layout.detailHeight, back.masterHeight)
 		}
 	}
 }

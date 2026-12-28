@@ -213,3 +213,43 @@ func TestHeaderHasTheTotalAndTheUptimeInTheMiddle(t *testing.T) {
 		}
 	}
 }
+
+// The backend says the least, so it goes first and never moves anything.
+func TestBackendOnlyTakesRoomThatIsLeft(t *testing.T) {
+	t.Parallel()
+	const backend = "(BACKEND: SYNCTHING)"
+	m := bannerModel("xps")
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}}
+	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle", LocalBytes: 117 << 30}}
+	for _, m.height = range []int{bannerHeight - 1, bannerHeight} {
+		shownAt := 0
+		for m.width = minimumWidth; m.width <= 220; m.width++ {
+			header := ansi.Strip(m.headerView(m.width))
+			if !strings.Contains(header, backend) {
+				if shownAt > 0 {
+					t.Fatalf("%d rows: there at %d columns, but not at %d", m.height, shownAt, m.width)
+				}
+				continue
+			}
+			if shownAt == 0 {
+				shownAt = m.width
+			}
+			for _, other := range []string{"xps (117 GiB)", "Uptime: 2d 2h", "↓ 2.0 KiB/s  ↑ 0 B/s", "●"} {
+				if !strings.Contains(header, other) {
+					t.Fatalf("%d columns: the backend is there, %q is not:\n%s", m.width, other, header)
+				}
+			}
+			rows := strings.Split(header, "\n")
+			place := func(row, text string) int { return ansi.StringWidth(row[:strings.Index(row, text)]) }
+			if len(rows) == 2 && place(rows[0], backend) != place(rows[1], "@") {
+				t.Fatalf("not above the device:\n%s", header)
+			}
+			if at := place(rows[len(rows)-1], "Uptime"); m.width >= 160 && at != (m.width-len("Uptime: 2d 2h"))/2 {
+				t.Fatalf("%d columns: the uptime moved to %d", m.width, at)
+			}
+		}
+		if shownAt == 0 {
+			t.Errorf("%d rows: never there", m.height)
+		}
+	}
+}

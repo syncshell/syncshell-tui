@@ -193,7 +193,7 @@ func (m Model) fileDetails(width int) ([]string, []lineSpan) {
 func (m Model) deviceCode(width int) []string {
 	id := m.snapshot.System.MyID
 	code := qrLines(id)
-	height := m.screenLayout(true).bodyHeight - overviewHeadRows - 2 // the title, and what is cut above
+	height := m.screenLayout(true).detailHeight - overviewHeadRows - 2 // the title, and what is cut above
 	if len(code) > 0 && len(code) <= height && ansi.StringWidth(code[0]) < width {
 		for index := range code {
 			code[index] = " " + code[index]

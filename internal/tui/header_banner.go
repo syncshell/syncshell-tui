@@ -58,18 +58,31 @@ func (m Model) bannerView(width int) string {
 	if total := m.totalText(); total != "" && ansi.StringWidth(left+total)+ratesRoom+4 <= width {
 		left += " " + total
 	}
-	left = m.withUptime(left, ratesRoom, width)
-	return edgeCell(logo(0), state+" ", width) + "\n" + edgeCell(left, rates+" ", width)
+	left = m.withUptime(left, "", ratesRoom, width)
+	top := logo(0)
+	full := len(m.uptimeTexts()) > 0 && strings.HasSuffix(left, m.uptimeTexts()[0]) // else something more useful is short of room
+	if backend := m.backendText(); full && ansi.StringWidth(top+backend+state)+len("  ")+len("   ")+1 <= width {
+		top += "  " + backend // above the device
+	}
+	return edgeCell(top, state+" ", width) + "\n" + edgeCell(left, rates+" ", width)
 }
 
+// backendText is as in the desktop app and the plugin. It says the least here, so
+// it only takes room that nothing else needs.
+func (m Model) backendText() string { return m.styles.muted.Render("(BACKEND: SYNCTHING)") }
+
 // withUptime puts the uptime in the middle of a row, or as close to it as what
-// stands on both sides leaves room.
-func (m Model) withUptime(left string, rightRoom, width int) string {
+// stands on both sides leaves room. extra comes before it, but only into space
+// that is free anyway.
+func (m Model) withUptime(left, extra string, rightRoom, width int) string {
 	for _, uptime := range m.uptimeTexts() {
 		length := ansi.StringWidth(uptime)
 		first, last := ansi.StringWidth(left)+2, width-1-rightRoom-2-length
 		if first <= last {
 			at := min(max((width-length)/2, first), last)
+			if ansi.StringWidth(left+extra)+3 <= at {
+				left += extra
+			}
 			return left + strings.Repeat(" ", at-ansi.StringWidth(left)) + uptime
 		}
 	}

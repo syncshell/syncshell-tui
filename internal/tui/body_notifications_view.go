@@ -13,7 +13,7 @@ import (
 
 func (m Model) notificationWorkspaceView(layout screenLayout) string {
 	return m.masterDetail(layout,
-		m.notificationMasterView(layout.masterWidth, layout.bodyHeight),
+		m.notificationMasterView(layout.masterWidth, layout.masterHeight),
 		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
 }
 

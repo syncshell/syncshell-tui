@@ -72,9 +72,13 @@ func (m Model) renderScreen(layout screenLayout, hasTabs bool) string {
 	return strings.Join(rows, "\n")
 }
 
-// masterDetail shows a list beside its details, or only the focused of the two
-// where both do not fit.
+// masterDetail shows a list beside or above its details, or only the focused of
+// the two where both do not fit.
 func (m Model) masterDetail(layout screenLayout, master, detail string, rule int) string {
+	if layout.mode == layoutStacked {
+		return fillBlock(master, layout.width, layout.masterHeight) + "\n" + divider(m.styles, layout.width) + "\n" +
+			fillBlock(detail, layout.width, layout.detailHeight)
+	}
 	if layout.mode == layoutWide {
 		return joinPanes(m.styles, master, detail, layout, rule)
 	}

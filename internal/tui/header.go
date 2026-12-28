@@ -125,7 +125,7 @@ func (m Model) headerView(width int) string {
 		rightRoom += ansi.StringWidth(rates+m.ratesGap()) + 3
 		right = rates + "   " + right
 	}
-	return edgeCell(m.withUptime(left, rightRoom, width), right+" ", width)
+	return edgeCell(m.withUptime(left, "  "+m.backendText(), rightRoom, width), right+" ", width)
 }
 
 func (m Model) syncStateText() string {

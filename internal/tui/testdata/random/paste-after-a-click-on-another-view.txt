@@ -1,0 +1,6 @@
+# crash: a paste into a form that is still loading, with a filter that had the keys
+key /
+click 26 5
+key ctrl+p
+key enter
+paste

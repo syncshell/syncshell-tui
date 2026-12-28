@@ -6,6 +6,7 @@ package tui
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -198,5 +199,30 @@ func TestClickOnATabEndsTheSearch(t *testing.T) {
 		if m, _ = m.updateKey(keyPress('q')); !m.quitting {
 			t.Errorf("tab %d: q still goes into the search that is no longer on the screen", from)
 		}
+	}
+}
+
+// The field of the view before went on taking the keys: q did not quit, and a
+// paste into a form that was still loading ended the TUI.
+func TestAClickOnAnotherViewLeavesTheFilter(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.updatedAt, m.width, m.height = time.Now(), 120, 24
+	m = sendAll(m, keyPress('/'))
+	if !m.textInputFocused() {
+		t.Fatal("/ does not lead to the filter")
+	}
+	column := strings.Index(strings.Split(screen(m), "\n")[4], "Devices")
+	m = sendAll(m, tea.MouseClickMsg{X: column + 1, Y: 4, Button: tea.MouseLeft})
+	if m.focus != devicesFocus || m.textInputFocused() {
+		t.Fatalf("view %d, the filter has the keys: %t", m.focus, m.textInputFocused())
+	}
+	loading, _ := m.dispatchAction(actionEntry{kind: actionAddFolder})
+	loading.overviewFilter.Focus() // however it came to that
+	if after := sendAll(loading, tea.PasteMsg{Content: "x"}); after.editor() == nil || after.overviewFilter.Value() != "" {
+		t.Error("the paste went somewhere")
+	}
+	if quits := sendAll(m, keyPress('q')); !quits.quitting {
+		t.Error("q does not quit")
 	}
 }

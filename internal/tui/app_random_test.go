@@ -355,7 +355,7 @@ func (u *randomUse) anyStep(random *rand.Rand) step {
 }
 
 var (
-	randomSizes  = [][2]int{{60, 16}, {80, 24}, {100, 30}, {160, 45}, {50, 10}}
+	randomSizes  = [][2]int{{60, 16}, {80, 24}, {100, 30}, {160, 45}, {50, 10}, {64, 30}, {48, 40}}
 	randomEvents = []string{"ConfigSaved", "PendingFoldersChanged", "StateChanged"}
 )
 

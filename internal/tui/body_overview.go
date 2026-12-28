@@ -54,7 +54,7 @@ const overviewHeadRows = 2
 
 func (m Model) overviewView(layout screenLayout) string {
 	return m.masterDetail(layout,
-		m.overviewMasterView(layout.masterWidth, layout.bodyHeight),
+		m.overviewMasterView(layout.masterWidth, layout.masterHeight),
 		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
 }
 

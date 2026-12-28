@@ -141,7 +141,7 @@ func (m Model) detailLines() (lines []string, height int) {
 	if m.height == 0 {
 		return lines, len(lines) // no window yet
 	}
-	return lines, max(1, layout.bodyHeight-overviewHeadRows)
+	return lines, max(1, layout.detailHeight-overviewHeadRows)
 }
 
 // detailScroll is the first line that shows, so that the chosen row and what

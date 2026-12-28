@@ -33,8 +33,15 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	layout := m.screenLayout(true)
 	bodyY := message.Y - 4
 	onDetail := m.region == focusDetail // the only pane in a narrow terminal
-	if layout.mode == layoutWide {
+	switch layout.mode {
+	case layoutWide:
 		onDetail = message.X > layout.masterWidth
+	case layoutStacked:
+		if onDetail = bodyY > layout.masterHeight; onDetail {
+			bodyY -= layout.masterHeight + 1
+		} else if bodyY == layout.masterHeight {
+			return m, nil // the line between them
+		}
 	}
 	if onDetail {
 		m.region = focusDetail
@@ -51,7 +58,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	case conflictsTab:
 		return m.clickConflict(bodyY, layout), nil
 	case notificationsTab:
-		return m.clickNotice(bodyY-overviewHeadRows, layout.bodyHeight-overviewHeadRows), nil
+		return m.clickNotice(bodyY-overviewHeadRows, layout.masterHeight-overviewHeadRows), nil
 	}
 	if bodyY == 0 {
 		return m.clickOverviewSelector(message.X)
@@ -61,7 +68,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 		return m, nil
 	}
 	if m.focus == filesFocus {
-		return m.clickFile(message.X, bodyY-head, layout.bodyHeight-head), nil
+		return m.clickFile(message.X, bodyY-head, layout.masterHeight-head), nil
 	}
 	rows := m.folderMasterRows(layout.masterWidth)
 	selected := m.folderID
@@ -69,7 +76,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 		rows = m.deviceMasterRows(layout.masterWidth)
 		selected = m.deviceID
 	}
-	rows = visibleMasterRows(rows, selected, max(1, layout.bodyHeight-head))
+	rows = visibleMasterRows(rows, selected, max(1, layout.masterHeight-head))
 	index := bodyY - head
 	if index >= len(rows) || rows[index].id == "" {
 		return m, nil
@@ -118,6 +125,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 			width += 2
 		}
 		if x >= column && x < column+width {
+			m.leaveFields()
 			m.focus, m.region, m.detailSection = view, focusMaster, 0
 			m.keepSelections()
 			return m, nil
@@ -129,7 +137,7 @@ func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 
 func (m Model) clickConflict(y int, layout screenLayout) Model {
 	head, listed := m.conflictHead(layout.masterWidth)
-	groups := m.visibleConflicts(layout.bodyHeight - len(head))
+	groups := m.visibleConflicts(layout.masterHeight - len(head))
 	if at := y - len(head); listed && at >= 0 && at < len(groups) {
 		m.conflicts.selected, m.region, m.detailSection = groups[at].ID, focusMaster, 0
 	}
