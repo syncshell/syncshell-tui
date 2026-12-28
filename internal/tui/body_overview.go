@@ -236,16 +236,6 @@ func (m Model) deviceNoteWidth() int {
 	return width
 }
 
-// deviceListWidth is what names and states need side by side. It takes the
-// longest state for granted, or the list would change with every progress.
-func (m Model) deviceListWidth() int {
-	name := 0
-	for _, device := range m.snapshot.Config.Devices {
-		name = max(name, ansi.StringWidth(m.deviceRowName(device)))
-	}
-	return name + len(" Disconnected") + m.deviceNoteWidth() + 2
-}
-
 // stateNote takes "(Inactive)" off a state: it gets a column of its own, so that
 // the states before it stand in line.
 func stateNote(state resourceStatus) (resourceStatus, string) {

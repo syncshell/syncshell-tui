@@ -112,7 +112,7 @@ func TestClickChoosesANoticeAndAnswersIt(t *testing.T) {
 	if item, _ := m.selectedNotice(); item.deviceID != "NEW-DESKTOP" || m.region != focusMaster || m.task != nil {
 		t.Fatalf("a click in the list chose %q, task %T", item.title, m.task)
 	}
-	if m = click(m, 60, "› Add device"); m.editor() == nil {
+	if m = click(m, 90, "› Add device"); m.editor() == nil {
 		t.Errorf("a click on Add device opened %T", m.task)
 	}
 }

@@ -215,7 +215,7 @@ func TestConflictDetailsShowAndChooseVersions(t *testing.T) {
 	// What one clicks on is what gets chosen.
 	for y, line := range strings.Split(screen(m), "\n") {
 		if strings.Contains(line, "Compare") {
-			clicked := sendAll(m, tea.MouseClickMsg{X: 60, Y: y, Button: tea.MouseLeft})
+			clicked := sendAll(m, tea.MouseClickMsg{X: 90, Y: y, Button: tea.MouseLeft})
 			if clicked.compare() == nil {
 				t.Errorf("a click on Compare opened %T", clicked.task)
 			}

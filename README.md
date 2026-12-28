@@ -285,6 +285,8 @@ they are tested, also with real Syncthings.
 | 0.1.6   | next       | the same keys and headers in all tabs              |
 |         |            | answer notifications in their details              |
 |         |            | QR code and what the state means in **Folders**    |
+|         |            | the panes start half and half, in every tab        |
+|         |            | total size and uptime in the header                |
 | 0.1.5   | 2026-12-28 | few actions beside a conflict, also with many      |
 |         |            | copies; a list asks which one                      |
 | 0.1.4   | 2026-12-28 | find sync conflicts in seconds, also with many     |

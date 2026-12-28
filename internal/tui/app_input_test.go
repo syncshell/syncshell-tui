@@ -341,3 +341,23 @@ func TestEveryViewHasTheSameKeys(t *testing.T) {
 		}
 	}
 }
+
+// The line jumped with every change of the tab or the view.
+func TestTheLineStartsInTheMiddleEverywhere(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.updatedAt, m.conflicts.loaded = time.Now(), true
+	for _, width := range []int{120, 151, 200} {
+		m.width, m.height = width, 40
+		for _, tab := range []int{overviewTab, notificationsTab, conflictsTab} {
+			for _, focus := range []int{filesFocus, foldersFocus, devicesFocus} {
+				m.activeTab, m.focus = tab, focus
+				layout := m.screenLayout(true)
+				rows := strings.Split(ansi.Strip(m.workspaceBody(layout)), "\n")
+				if layout.masterWidth != width/2 || ansi.StringWidth(rows[5][:strings.LastIndex(rows[5], "│")]) != width/2 {
+					t.Errorf("%d columns, tab %d, view %d: the line is at %d", width, tab, focus, layout.masterWidth)
+				}
+			}
+		}
+	}
+}

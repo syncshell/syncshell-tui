@@ -26,7 +26,9 @@ type screenLayout struct {
 	detailWidth int
 }
 
-func computeLayout(width, height int, tabs, tree bool, views int) screenLayout {
+// computeLayout puts the line between the panes in the middle, in every tab. views
+// is what the row of the views needs, which must not be cut off.
+func computeLayout(width, height int, tabs bool, views int) screenLayout {
 	layout := screenLayout{width: max(1, width), height: max(1, height)}
 	if width < minimumWidth || height < minimumHeight {
 		layout.mode = layoutTooSmall
@@ -45,11 +47,7 @@ func computeLayout(width, height int, tabs, tree bool, views int) screenLayout {
 		return layout
 	}
 	layout.mode = layoutWide
-	layout.masterWidth = width / 3
-	if tree {
-		layout.masterWidth = width * 11 / 20 // names, states and sizes side by side
-	}
-	layout.masterWidth = max(layout.masterWidth, views)
+	layout.masterWidth = max(width/2, views)
 	layout.detailWidth = max(1, width-layout.masterWidth-1)
 	return layout
 }
@@ -58,17 +56,15 @@ func computeLayout(width, height int, tabs, tree bool, views int) screenLayout {
 // A size not yet known is not too small.
 func (m Model) tooSmall() bool {
 	return m.width > 0 && m.height > 0 &&
-		computeLayout(m.width, m.height, m.task == nil, false, 0).mode == layoutTooSmall
+		computeLayout(m.width, m.height, m.task == nil, 0).mode == layoutTooSmall
 }
 
 func (m Model) screenLayout(tabs bool) screenLayout {
 	views := 0
-	if tabs && m.activeTab == overviewTab {
-		views = max(m.viewsWidth(), min(m.width/2, m.deviceListWidth()))
-	} else if tabs && m.activeTab == conflictsTab {
-		views = conflictHeadWidth
+	if tabs {
+		views = m.viewsWidth() // in every tab, so that the line does not jump
 	}
-	layout := computeLayout(m.width, m.height, tabs, tabs && m.onFiles(), views)
+	layout := computeLayout(m.width, m.height, tabs, views)
 	if layout.mode != layoutTooSmall {
 		layout.bodyHeight = max(1, layout.bodyHeight-m.bannerShift())
 	}
@@ -79,8 +75,8 @@ func (m Model) screenLayout(tabs bool) screenLayout {
 	return layout
 }
 
-// The line between the panes is remembered for each kind of list, as the file
-// tree needs more room than the others.
+// The line between the panes starts in the middle. Where one moves it is
+// remembered for each kind of list.
 const (
 	treePanes = iota
 	listPanes

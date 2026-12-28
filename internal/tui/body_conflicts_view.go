@@ -22,12 +22,8 @@ func (m Model) conflictWorkspaceView(layout screenLayout) string {
 		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
 }
 
-// conflictHeadRest is what the head has beside the filter, and conflictHeadWidth
-// what the list needs to show all of it.
-const (
-	conflictHeadRest  = " View: [Filter]   999 conflicts "
-	conflictHeadWidth = len(conflictHeadRest) + len("/ name or folder")
-)
+// conflictHeadRest is what the head has beside the filter.
+const conflictHeadRest = " View: [Filter]   999 conflicts "
 
 // conflictView is the name of the only view here. Its filter always shows; the
 // hint for it gives way in a narrow list.

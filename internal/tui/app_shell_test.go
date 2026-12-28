@@ -32,8 +32,8 @@ func TestComputeLayout(t *testing.T) {
 		bodyHeight  int
 		masterWidth int
 	}{
-		{"wide", 120, 40, layoutWide, 33, 40},
-		{"wide threshold", 90, 24, layoutWide, 17, 30},
+		{"wide", 120, 40, layoutWide, 33, 60},
+		{"wide threshold", 90, 24, layoutWide, 17, 45},
 		{"compact", 80, 24, layoutCompact, 17, 80},
 		{"minimum", 60, 16, layoutCompact, 9, 60},
 		{"too narrow", 59, 24, layoutTooSmall, 24, 0},
@@ -42,7 +42,7 @@ func TestComputeLayout(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			layout := computeLayout(test.width, test.height, true, false, 0)
+			layout := computeLayout(test.width, test.height, true, 0)
 			if layout.mode != test.mode || layout.bodyHeight != test.bodyHeight ||
 				layout.masterWidth != test.masterWidth {
 				t.Fatalf("layout = %#v", layout)
