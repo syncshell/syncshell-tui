@@ -46,6 +46,10 @@ func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
 	if m.conflicts.loading {
 		return m, nil
 	}
+	if scanScope != "" && m.readOnly {
+		m.feedback = readOnlyFeedback
+		return m, nil
+	}
 	m.beginViewContext()
 	m.conflicts.loading = true
 	m.conflicts.requestID++

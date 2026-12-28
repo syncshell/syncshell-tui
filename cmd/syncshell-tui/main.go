@@ -51,7 +51,10 @@ type options struct {
 	color       string
 	theme       string
 	intro       bool
+	readOnly    bool
 	showVersion bool
+	showDefault bool
+	given       map[string]bool // the options that somebody wrote; they win over tui.toml
 }
 
 func parseOptions(args []string, errorOutput io.Writer) (options, error) {
@@ -69,6 +72,8 @@ func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	flags.StringVar(&parsed.color, "color", "auto", "color mode: auto, always, or never")
 	flags.StringVar(&parsed.theme, "theme", tui.ThemeAuto, "TUI theme: auto, dark, light, or a discovered theme name")
 	flags.BoolVar(&parsed.intro, "intro", true, "show the logo after the start")
+	flags.BoolVar(&parsed.readOnly, "read-only", false, "look, but change nothing")
+	flags.BoolVar(&parsed.showDefault, "default-config", false, "print a tui.toml with every setting and exit")
 	flags.BoolVar(&parsed.showVersion, "version", false, "print version and exit")
 	if err := flags.Parse(args); err != nil {
 		return options{}, err
@@ -76,7 +81,25 @@ func parseOptions(args []string, errorOutput io.Writer) (options, error) {
 	if flags.NArg() != 0 {
 		return options{}, errors.New("unexpected positional arguments")
 	}
+	parsed.given = map[string]bool{}
+	flags.Visit(func(one *flag.Flag) { parsed.given[one.Name] = true })
 	return parsed, nil
+}
+
+// settle fills in what tui.toml and the menu say about options nobody wrote.
+func (o *options) settle(settings tui.Settings) {
+	if !o.given["icons"] {
+		o.icons = tui.Choice("icons", settings.Icons)
+	}
+	if !o.given["theme"] {
+		o.theme = tui.Choice("theme", settings.Theme)
+	}
+	if !o.given["intro"] {
+		o.intro = settings.Intro
+	}
+	if !o.given["read-only"] {
+		o.readOnly = settings.ReadOnly
+	}
 }
 
 func run(ctx context.Context, args []string, input io.Reader, output, errorOutput io.Writer) error {
@@ -91,6 +114,13 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		fmt.Fprintln(output, shownVersion())
 		return nil
 	}
+	if parsed.showDefault {
+		fmt.Fprint(output, tui.DefaultSettings)
+		return nil
+	}
+	settings, problems := tui.ReadSettings(tui.SettingsPath())
+	parsed.settle(settings)
+	settings.ReadOnly = parsed.readOnly
 	var iconProfile tui.IconProfile
 	var findFont func(context.Context) bool
 	if parsed.icons == "auto" {
@@ -102,6 +132,10 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		return err
 	}
 	themes, err := tui.NewThemeCatalog(parsed.theme)
+	if err != nil && !parsed.given["theme"] {
+		problems = append(problems, err.Error()) // no reason not to start
+		themes, err = tui.NewThemeCatalog(tui.ThemeAuto)
+	}
 	if err != nil {
 		return err
 	}
@@ -115,9 +149,16 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		ColorLocked:           colorPolicy.locked,
 		Intro:                 parsed.intro,
 		Memory:                tui.MemoryPath(),
+		Settings:              settings,
+		Problems:              problems,
 	}
 	var model tui.Model
-	target, err := syncthing.Discover(ctx, parsed.discovery)
+	discover := func(ctx context.Context) (syncthing.Target, error) {
+		target, err := syncthing.Discover(ctx, parsed.discovery)
+		target.ReadOnly = parsed.readOnly
+		return target, err
+	}
+	target, err := discover(ctx)
 	switch {
 	case errors.Is(err, syncthing.ErrConfigNotFound):
 		// Syncthing never ran: offer to start it, then connect as usual.
@@ -131,7 +172,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 			Installed: launch.Installed(),
 			Start:     launch.Start,
 			Connect: func(ctx context.Context) (tui.Client, error) {
-				target, err := syncthing.Discover(ctx, parsed.discovery)
+				target, err := discover(ctx)
 				if err != nil {
 					return nil, err
 				}

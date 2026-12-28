@@ -74,13 +74,13 @@ func (m Model) screenLayout(tabs bool) screenLayout {
 		layout.bodyHeight = max(1, layout.bodyHeight-m.bannerShift())
 	}
 	kind := m.paneKind()
-	if moved := m.moved[kind]; tabs && moved != 0 && layout.mode == layoutWide {
-		layout.masterWidth = m.splitAt(layout.masterWidth + moved)
+	if tabs && layout.mode == layoutWide {
+		layout.masterWidth = m.splitAt(m.width*m.split/100 + m.moved[kind])
 		layout.detailWidth = layout.width - layout.masterWidth - 1
 	}
 	layout.masterHeight, layout.detailHeight = layout.bodyHeight, layout.bodyHeight
 	if layout.mode == layoutStacked {
-		layout.masterHeight = max(leastRows, min(layout.bodyHeight/2+m.movedRows[kind], layout.bodyHeight-1-leastRows))
+		layout.masterHeight = max(leastRows, min(layout.bodyHeight*m.split/100+m.movedRows[kind], layout.bodyHeight-1-leastRows))
 		layout.detailHeight = layout.bodyHeight - 1 - layout.masterHeight
 	}
 	return layout
@@ -118,8 +118,8 @@ func (m Model) resizePanes(delta int) Model {
 	layout := m.screenLayout(true)
 	if layout.mode == layoutStacked {
 		moved := m
-		moved.movedRows[m.paneKind()] = layout.masterHeight - layout.bodyHeight/2 + delta/2
-		m.movedRows[m.paneKind()] = moved.screenLayout(true).masterHeight - layout.bodyHeight/2
+		moved.movedRows[m.paneKind()] = layout.masterHeight - layout.bodyHeight*m.split/100 + delta/2
+		m.movedRows[m.paneKind()] = moved.screenLayout(true).masterHeight - layout.bodyHeight*m.split/100
 		return m
 	}
 	if layout.mode != layoutWide {

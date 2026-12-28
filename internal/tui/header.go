@@ -16,14 +16,15 @@ import (
 func (m Model) tabsView(width int) string {
 	labels := m.mainTabLabels()
 	for index, label := range labels {
+		tab := m.tabOrder[index]
 		badge := ""
-		if notices := m.notices(); index == notificationsTab && len(notices) > 0 {
+		if notices := m.notices(); tab == notificationsTab && len(notices) > 0 {
 			label = strings.TrimSuffix(label, noticeCount(notices))
 			badge = m.noticeCountBadge(notices) + " "
 		} else {
 			label += " "
 		}
-		labels[index] = m.tabLabel(" "+label, index == m.activeTab) + badge
+		labels[index] = m.tabLabel(" "+label, tab == m.activeTab) + badge
 	}
 	return fitCell(strings.Join(labels, m.styles.separator.Render("│")), width)
 }
@@ -52,7 +53,11 @@ func (m Model) mainTabLabels() []string {
 		{"[%d] ", "RESOLVE SYNC CONFLICTS", " (beta)"}, {"[%d] ", "RESOLVE SYNC CONFLICTS", ""},
 		{"[%d] ", "SYNC CONFLICTS", ""}, {"[%d] ", "CONFLICTS", ""}, {"", "CONFLICTS", ""},
 	} {
-		labels = []string{"OVERVIEW", "NOTIFICATIONS" + notices, form.conflicts + count + form.beta}
+		names := []string{"OVERVIEW", "NOTIFICATIONS" + notices, form.conflicts + count + form.beta}
+		labels = make([]string, len(names))
+		for index, tab := range m.tabOrder {
+			labels[index] = names[tab]
+		}
 		width := -1
 		for index := range labels {
 			if form.key != "" {

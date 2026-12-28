@@ -106,7 +106,7 @@ func (m Model) tabAt(x int) (int, bool) {
 	for index, label := range m.mainTabLabels() {
 		width := ansi.StringWidth(" " + label + " ")
 		if x >= column && x < column+width {
-			return index, true
+			return m.tabOrder[index], true
 		}
 		column += width + 1
 	}
@@ -116,10 +116,10 @@ func (m Model) tabAt(x int) (int, bool) {
 func (m Model) clickOverviewSelector(x int) (Model, tea.Cmd) {
 	row := m.viewsFor(m.screenLayout(true).masterWidth)
 	column := ansi.StringWidth(" " + row.label)
-	for view, name := range overviewViews {
-		width := ansi.StringWidth(name)
-		if row.counts[view] != "" {
-			width += ansi.StringWidth(" (" + row.counts[view] + ")")
+	for index, view := range m.viewOrder {
+		width := ansi.StringWidth(overviewViews[view])
+		if row.counts[index] != "" {
+			width += ansi.StringWidth(" (" + row.counts[index] + ")")
 		}
 		if m.focus == view && m.region == focusMaster {
 			width += 2

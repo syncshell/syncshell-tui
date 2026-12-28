@@ -94,14 +94,51 @@ func bringsNerdFont(terminal string) bool {
 	return major > 0 || minor >= 36
 }
 
-// nextIcons is the way out when icons show as boxes.
-func (m Model) nextIcons() Model {
+// nextIcons is the way out when icons show as boxes. Automatic comes after Nerd
+// Font: it often looks the same as one of the others.
+func (m Model) nextIcons() (Model, tea.Cmd) {
 	order := map[IconProfile]IconProfile{IconNerd: IconUnicode, IconUnicode: IconASCII, IconASCII: IconNerd}
+	if m.icons.profile == IconNerd && !m.iconsFound {
+		return m.automaticIcons()
+	}
 	m.icons = newIconSet(order[m.icons.profile])
-	m.iconsAuto = false
-	m.feedback = footerNote{text: "Icons: " + iconLabels[m.icons.profile] +
-		"; start with -icons " + string(m.icons.profile) + " to keep them", role: roleSuccess}
-	return m
+	m.iconsAuto, m.iconsFound = false, false
+	m.feedback = footerNote{text: "Icons: " + m.iconsLabel(), role: roleSuccess}
+	m.choose("icons", string(m.icons.profile), m.settings.Icons)
+	return m, nil
+}
+
+func (m Model) automaticIcons() (Model, tea.Cmd) {
+	profile, fonts := DetectIcons(os.Getenv)
+	if fonts {
+		if m.findFont == nil {
+			m.findFont = NerdFontInstalled
+		}
+		if known := m.memory.NerdFont; known != nil && *known {
+			profile = IconNerd
+		}
+	}
+	m.icons = newIconSet(profile)
+	m.iconsAuto, m.iconsFound = true, true
+	m.feedback = footerNote{text: "Icons: " + m.iconsLabel(), role: roleSuccess}
+	m.choose("icons", "auto", m.settings.Icons)
+	return m, m.lookForIcons(fonts)
+}
+
+// lookForIcons asks the terminal, and looks for a font if one would help.
+func (m Model) lookForIcons(fonts bool) tea.Cmd {
+	if !fonts {
+		return tea.RequestTerminalVersion
+	}
+	return tea.Batch(tea.RequestTerminalVersion, m.findFontCmd())
+}
+
+func (m Model) iconsLabel() string {
+	label := iconLabels[m.icons.profile]
+	if m.iconsFound {
+		label += " (automatic)"
+	}
+	return label
 }
 
 var iconLabels = map[IconProfile]string{IconNerd: "Nerd Font", IconUnicode: "Unicode", IconASCII: "ASCII"}

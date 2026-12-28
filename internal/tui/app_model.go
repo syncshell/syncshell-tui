@@ -40,7 +40,6 @@ const (
 	filesFocus = iota
 	foldersFocus
 	devicesFocus
-	detailsView // of what is selected in one of the lists, beside them
 )
 
 // Model is the single owner of application and presentation state.
@@ -102,7 +101,13 @@ type Model struct {
 	files          filesState
 	moved          [paneKinds]int // the line between the panes, in columns
 	movedRows      [paneKinds]int // the same for one above the other
-	ctrlEnter      bool           // the terminal tells ctrl+enter from enter
+	split          int            // where it starts, in percent
+	tabOrder       []int          // the tabs from left to right
+	viewOrder      []int          // the views of the overview
+	noMouse        bool
+	readOnly       bool
+	settings       Settings
+	ctrlEnter      bool // the terminal tells ctrl+enter from enter
 	width          int
 	height         int
 
@@ -112,6 +117,7 @@ type Model struct {
 	styles         styleSet
 	icons          iconSet
 	findFont       func(context.Context) bool
+	iconsFound     bool // the icons were detected, not asked for
 	iconsAuto      bool // the terminal may still say that it has Nerd Font icons
 	themes         *ThemeCatalog
 	preferredColor colorprofile.Profile
@@ -150,6 +156,8 @@ type Options struct {
 	PreferredColorProfile colorprofile.Profile
 	ColorLocked           bool
 	Intro                 bool                       // show the logo after the start
+	Settings              Settings                   // of tui.toml
+	Problems              []string                   // what is wrong in there
 	FindFont              func(context.Context) bool // looks for Nerd Font icons, or nil
 	Memory                string                     // the file for what is remembered, or none
 }
@@ -179,6 +187,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		ticking:          true, // from Init
 		icons:            newIconSet(options.Icons),
 		findFont:         options.FindFont,
+		iconsFound:       options.IconsAuto,
 		iconsAuto:        options.IconsAuto && options.Icons != IconNerd,
 		themes:           options.Themes,
 		preferredColor:   options.PreferredColorProfile,
@@ -189,6 +198,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 	if options.Intro {
 		m.intro = &introState{}
 	}
+	m.applySettings(options)
 	if m.findFont != nil && m.memory.NerdFont != nil && *m.memory.NerdFont {
 		m.icons = newIconSet(IconNerd)
 	}

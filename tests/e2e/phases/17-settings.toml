@@ -1,0 +1,29 @@
+# Phase XVII: tui.toml changes the order, has a typo, and forbids every change.
+id = 17
+title = "settings: another order, a typo, and read only"
+folder = "alpha"
+size = [120, 36]
+settings = """
+intro     = false
+tabs      = ["conflicts", "overview"]
+views     = ["folders"]
+split     = 30
+mose      = true
+read_only = true
+"""
+
+[[stage]]
+name = "own-order"
+steps = ["wait_text \\[1\\] RESOLVE.*\\[2\\] OVERVIEW.*\\[3\\] NOTIFICATIONS 20", "wait_text tui.toml: mose is unknown", "wait_text READ ONLY",
+  "wait_text No sync conflicts found 30", "key 2", "wait_text \\[Folders\\] .*Files.*Devices", "wait_text alpha.*UP TO DATE 60", "shot own-order"]
+wire = []
+
+# Every way to change something ends at the same words, and nothing is sent.
+[[stage]]
+name = "read-only"
+steps = ["key p", "wait_text Read only: nothing is changed", "key down", "key s", "wait_text (?i)read only: nothing", "key a", "select Remove folder", "key enter",
+  "wait_text Files remain on disk", "key y", "wait_text (?i)read only: nothing", "shot read-only", "key esc",
+  "key ctrl+p", "select Settings", "key enter", "wait_text Device Name", "select Device Name", "key enter", "key ctrl+u", "type first", "key enter", "key ctrl+s",
+  "wait_text (?i)read only: nothing", "shot read-only-form"]
+wire = []
+changes = []

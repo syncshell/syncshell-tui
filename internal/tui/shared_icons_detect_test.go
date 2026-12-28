@@ -92,8 +92,14 @@ func TestIconsCanBeSwitchedWhenTheyShowAsBoxes(t *testing.T) {
 	m := slotModel()
 	m.icons = newIconSet(IconNerd)
 	m, _ = m.dispatchAction(actionEntry{kind: actionIcons})
-	if m.icons.profile != IconUnicode || !strings.Contains(screen(m), "-icons unicode") {
-		t.Errorf("icons %s, screen:\n%s", m.icons.profile, screen(m))
+	if m.icons.profile != IconNerd && !m.iconsFound {
+		t.Errorf("no way back to the detected icons, but %s", m.icons.profile)
+	}
+	for range 4 { // also back to the detected ones, whatever this terminal has
+		before := m.iconsLabel()
+		if m, _ = m.dispatchAction(actionEntry{kind: actionIcons}); m.iconsLabel() == before || !strings.Contains(screen(m), "Icons: "+m.iconsLabel()) {
+			t.Errorf("%s after %s, screen:\n%s", m.iconsLabel(), before, screen(m))
+		}
 	}
 }
 

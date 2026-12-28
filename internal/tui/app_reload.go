@@ -154,6 +154,11 @@ func (m Model) updateHydration(msg hydrationMsg) (Model, tea.Cmd) {
 	var progress tea.Cmd
 	m, progress = m.readProgress()
 	commands := []tea.Cmd{progress}
+	if m.activeTab == conflictsTab && !m.conflicts.loaded { // the first tab, after tui.toml
+		var look tea.Cmd
+		m, look = m.loadConflicts("")
+		commands = append(commands, look)
+	}
 	if !m.polling {
 		m.polling = true
 		commands = append(commands,

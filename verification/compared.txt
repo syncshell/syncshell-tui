@@ -1,4 +1,4 @@
-1c882db617b6 writes slotTaken
+3c277e62f151 writes slotTaken
 f085fa92b928 writes startWrite
 d729ffcdd258 writes startBulk
 b015d216081f writes updateOperation
@@ -8,7 +8,7 @@ b453979d2b43 writes openContextMenu
 ab0a30465c19 writes openNoticeMenu
 8fc6e01ab0ea writes updateNoticeKey
 527e89f97741 writes updateMenu
-322fab9a0a76 writes updateMainKey
+5ffb72bd5699 writes updateMainKey
 97a3bc2246ab writes updateKey
 6cc498d8200a writes askConfirmation
 a2515a1d5cd8 writes updateConfirm
@@ -17,7 +17,7 @@ d999e1cd8796 writes keepVersionAction
 5b5547e39d11 writes changeConflict
 7e5f717436bc writes updateConflictRestored
 d7ebb529f3aa writes unignoreSelected
-5326a0122dd5 writes saveEditor
+81c2de646021 writes saveEditor
 8927746296ed writes persistEditor
 88f1f91b93aa writes writeEditorDocument
 91f928a7a628 writes writeConfigChanges
@@ -31,12 +31,12 @@ aa92ad755309 writes saveSteps.err
 114ac29db358 writes updateVersionsRestored
 da36a2131ef4 link startHydration
 870ac8195b99 link firstHydrationCmd
-a3c0acfd7949 link updateHydration
+48052a8b119c link updateHydration
 dfa9c3e476e3 link expireRestart
 cb82edc3c067 link refreshSoon
 49ce2c029916 link scheduleReconcile
 786a1a91d9c0 link pollEventsCmd
 da3338ec6892 link updateEvents
-fe835dc3a3b8 firststart updateFirstStartKey
+fdac1bc4798c firststart updateFirstStartKey
 5d6cee9e4eec firststart updateFirstStart
 c3c80859b22d firststart NewFirstStart

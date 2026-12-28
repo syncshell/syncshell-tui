@@ -48,7 +48,9 @@ type phase struct {
 	Size   [2]int
 	Direct bool // no proxy, so no wire checks
 	Cold   bool // no Syncthing yet: the TUI starts the first one
-	Stage  []stage
+	// Settings is a tui.toml. Such a phase says itself where the TUI starts.
+	Settings string
+	Stage    []stage
 }
 
 // hostTheme lets the theme in while the world stays isolated; liveMode adds
@@ -126,6 +128,10 @@ func run(phasePath string) (int, error) {
 		err = buildAndStart(w, binary, ph)
 	}
 	args := strings.Fields(strings.ReplaceAll(tuiArgs, "{config}", filepath.Join(w.a.home, "config.xml")))
+	if err == nil && ph.Settings != "" {
+		file := filepath.Join(w.root, "home", ".config", "syncshell", "tui.toml")
+		err = errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(ph.Settings), 0o644))
+	}
 	if ph.Cold {
 		args = []string{"--color", "always"} // finds the configuration by itself
 	}
@@ -149,7 +155,7 @@ func run(phasePath string) (int, error) {
 	}
 	defer t.close()
 	face, code := loadFace(), 0
-	if !ph.Cold { // it starts in the files, the phases start in the folders
+	if !ph.Cold && ph.Settings == "" { // it starts in the files, the phases start in the folders
 		if err := errors.Join(t.waitText(`\[Files\]`, expectTimeout), t.key("tab"), t.waitText(`\[Folders\]`, expectTimeout)); err != nil {
 			return 2, err
 		}

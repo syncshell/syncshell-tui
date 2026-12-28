@@ -76,7 +76,7 @@ func (m Model) ignored() *ignoredState   { t, _ := m.task.(*ignoredState); retur
 func (m Model) helpView() string {
 	return strings.Join([]string{
 		m.styles.accent.Render("Keyboard help"),
-		"  1 / 2 / 3     Overview, Notifications, Conflicts",
+		"  1 / 2 / 3     " + m.tabTitles(),
 		"  Tab / S-Tab   next / previous view; both lead from the details to the list",
 		"  ] / [         the same",
 		"  h / l         to the list / to its details; in forms the tabs",

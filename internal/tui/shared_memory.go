@@ -13,8 +13,9 @@ import (
 // remembered is what the TUI keeps for the next start. It is only about looks,
 // so a file that is missing or broken counts as empty.
 type remembered struct {
-	Folded   map[string]bool `json:"folded"`             // groups of the details
-	NerdFont *bool           `json:"nerdFont,omitempty"` // a font with the icons is installed; nil before the first look
+	Folded   map[string]bool       `json:"folded"`             // groups of the details
+	NerdFont *bool                 `json:"nerdFont,omitempty"` // a font with the icons is installed; nil before the first look
+	Chosen   map[string]menuChoice `json:"chosen,omitempty"`   // the theme and the icons, from the menu
 }
 
 // MemoryPath is where the TUI keeps what it remembers, or "" without a home.

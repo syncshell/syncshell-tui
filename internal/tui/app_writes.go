@@ -28,9 +28,17 @@ type operationMsg struct {
 	err        error
 }
 
+// readOnlyFeedback is for the choice in tui.toml or -read-only. The client refuses
+// as well, so nothing depends on every place asking first.
+var readOnlyFeedback = footerNote{text: "Read only: nothing is changed", role: roleWarning}
+
 // slotTaken refuses a new tracked write while another runs: only one may run,
 // and the running one's result must still be the one that frees the slot.
 func (m Model) slotTaken() (Model, bool) {
+	if m.readOnly {
+		m.feedback = readOnlyFeedback
+		return m, true
+	}
 	if m.operation == "" {
 		return m, false
 	}

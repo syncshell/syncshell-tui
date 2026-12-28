@@ -38,6 +38,7 @@ func (m Model) selectTUITheme(theme string) (Model, tea.Cmd) {
 		m.err = err
 		return m, nil
 	}
+	m.choose("theme", m.themes.Selection(), m.settings.Theme)
 	m.restyle()
 	if !m.colorLocked && m.preferredColor > colorprofile.ASCII {
 		profile := m.preferredColor

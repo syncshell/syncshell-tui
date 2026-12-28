@@ -53,6 +53,8 @@ archives:
       - THIRD-PARTY-LICENSES.txt
       - README.md
       - COMPATIBILITY.md
+      - src: internal/tui/tui.toml
+        strip_parent: true
 
 checksum:
   name_template: checksums.txt
@@ -73,6 +75,8 @@ nfpms:
         dst: /usr/share/licenses/{{ .PackageName }}/LICENSE
       - src: THIRD-PARTY-LICENSES.txt
         dst: /usr/share/licenses/{{ .PackageName }}/THIRD-PARTY-LICENSES.txt
+      - src: internal/tui/tui.toml
+        dst: /usr/share/doc/{{ .PackageName }}/tui.toml
     formats:
       - archlinux
   - id: syncshell-tui-linux-packages
@@ -120,6 +124,7 @@ aurs:
     package: |-
       install -Dm755 syncshell-tui "${pkgdir}/usr/bin/syncshell-tui"
       install -Dm644 -t "${pkgdir}/usr/share/licenses/${pkgname}" LICENSE THIRD-PARTY-LICENSES.txt
+      install -Dm644 tui.toml "${pkgdir}/usr/share/doc/${pkgname}/tui.toml"
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui-bin.git
     skip_upload: true
 
@@ -149,6 +154,7 @@ aur_sources:
       cd "${pkgname}_${pkgver}"
       install -Dm755 syncshell-tui "${pkgdir}/usr/bin/syncshell-tui"
       install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+      install -Dm644 internal/tui/tui.toml "${pkgdir}/usr/share/doc/${pkgname}/tui.toml"
     git_url: ssh://aur@aur.archlinux.org/syncshell-tui.git
     skip_upload: true
 

@@ -95,7 +95,7 @@ func (m Model) deviceTitle(room int) string {
 		gap = "  " // this house is almost two cells wide
 	}
 	return m.styles.success.Render(m.icons.glyph("this-device")) + gap +
-		m.styles.text.Bold(true).Render(truncate(m.instanceName(), max(8, room)))
+		m.styles.text.Bold(true).Render(truncate(m.instanceName(), max(8, room-ansi.StringWidth(m.readOnlyMark())))) + m.readOnlyMark()
 }
 
 // totalText is how much this computer has of all folders. It is empty until each
@@ -157,4 +157,12 @@ func shortDuration(since time.Duration) string {
 		return fmt.Sprintf("%dh %dm", hours, minutes)
 	}
 	return fmt.Sprintf("%dm", max(0, minutes))
+}
+
+// readOnlyMark stands beside the name and stays as long as it.
+func (m Model) readOnlyMark() string {
+	if !m.readOnly {
+		return ""
+	}
+	return " " + m.styles.strong(m.styles.warning).Render("READ ONLY")
 }

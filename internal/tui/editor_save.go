@@ -34,6 +34,10 @@ type editorSave struct {
 }
 
 func (m Model) saveEditor() (Model, tea.Cmd) {
+	if m.readOnly {
+		m.editor().err = syncthing.ErrReadOnly
+		return m, nil
+	}
 	save, err := m.prepareEditorSave(*m.editor())
 	if err != nil {
 		m.editor().err = err

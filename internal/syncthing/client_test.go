@@ -6,6 +6,7 @@ package syncthing
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -528,5 +529,31 @@ func TestPatchedMembersNameEveryField(t *testing.T) {
 		`{"deviceID":"C","encryptionPassword":"","introducedBy":""}]}`
 	if got := <-bodies; got != want {
 		t.Errorf("sent %s, want %s", got, want)
+	}
+}
+
+func TestReadOnlyClientSendsNoChange(t *testing.T) {
+	t.Parallel()
+	var sent []string
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		sent = append(sent, request.Method)
+		_, _ = response.Write([]byte("{}"))
+	}))
+	defer server.Close()
+	client, err := NewClient(Target{Endpoint: server.URL, apiKey: "key", ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	for name, change := range map[string]error{
+		"scan": client.Scan(t.Context(), "docs", ""), "pause": client.SetFolderPaused(t.Context(), "docs", true),
+		"delete": client.DeleteResource(t.Context(), ResourceFolder, "docs"), "restart": client.Restart(t.Context()),
+	} {
+		if !errors.Is(change, ErrReadOnly) {
+			t.Errorf("%s: %v", name, change)
+		}
+	}
+	if slices.ContainsFunc(sent, func(method string) bool { return method != http.MethodGet }) {
+		t.Errorf("sent %q", sent)
 	}
 }

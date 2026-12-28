@@ -31,7 +31,9 @@ func (m Model) View() tea.View {
 	view.AltScreen = true
 	view.WindowTitle = "Syncshell"
 	view.ReportFocus = true // to ask for the terminal's colors again
-	view.MouseMode = tea.MouseModeCellMotion
+	if !m.noMouse {
+		view.MouseMode = tea.MouseModeCellMotion
+	}
 	*m.screen = drawnScreen{view: view, current: true}
 	return view
 }

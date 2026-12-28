@@ -32,11 +32,23 @@ type viewsRow struct {
 	gap    string
 }
 
+func (m Model) viewTitles() []string {
+	titles := make([]string, len(m.viewOrder))
+	for index, view := range m.viewOrder {
+		titles[index] = overviewViews[view]
+	}
+	return titles
+}
+
 // viewsFor moves the views together before the counts go.
 func (m Model) viewsFor(width int) viewsRow {
-	counts, none := m.overviewCountLabels(), make([]string, len(overviewViews))
+	labels, none := m.overviewCountLabels(), make([]string, len(overviewViews))
+	counts := make([]string, len(overviewViews))
+	for index, view := range m.viewOrder {
+		counts[index] = labels[view]
+	}
 	for _, row := range []viewsRow{{"View: ", counts, viewGap}, {"", counts, viewGap}, {"", counts, "  "}, {"", counts, " "}, {"View: ", none, viewGap}} {
-		if ansi.StringWidth(segmentedWith(m.styles, row, overviewViews, foldersFocus))+2 <= width {
+		if ansi.StringWidth(segmentedWith(m.styles, row, m.viewTitles(), 0))+2 <= width {
 			return row
 		}
 	}
@@ -78,11 +90,11 @@ func (m Model) overviewListRows() int {
 }
 
 func (m Model) overviewMasterView(width, height int) string {
-	view := m.focus
+	view := slices.Index(m.viewOrder, m.focus)
 	if m.region == focusDetail {
-		view = detailsView
+		view = -1
 	}
-	selector := segmentedWith(m.styles, m.viewsFor(width), overviewViews, view)
+	selector := segmentedWith(m.styles, m.viewsFor(width), m.viewTitles(), view)
 	lines := []string{fitCell(" "+selector, width), divider(m.styles, width)}
 	if filter := m.overviewFilterView(); filter != "" {
 		lines = append(lines, fitCell(" "+filter, width))

@@ -42,6 +42,7 @@ type Target struct {
 	ExpectedDeviceID string
 	Local            bool
 	Automatic        bool
+	ReadOnly         bool // requests that could change something are refused
 
 	apiKey         string
 	unixSocket     string

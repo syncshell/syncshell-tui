@@ -1,0 +1,11 @@
+# Syncshell TUI. Copy this to ~/.config/syncshell/tui.toml and
+# keep the lines that you change. Command line options win.
+
+intro     = true                                       # logo at the start
+theme     = "auto"                                     # or dark, light, a name
+icons     = "auto"                                     # or nerd unicode ascii
+tabs      = ["overview", "notifications", "conflicts"] # order of [1] to [3]
+views     = ["files", "folders", "devices"]            # order, first one shows
+split     = 50                                         # list size in percent
+mouse     = true                                       # false: mark text
+read_only = false                                      # true: change nothing

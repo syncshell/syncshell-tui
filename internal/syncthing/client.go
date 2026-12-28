@@ -39,6 +39,9 @@ const (
 	tlsHandshakeTimeout   = 5 * time.Second
 )
 
+// ErrReadOnly says that nothing was sent.
+var ErrReadOnly = errors.New("read only: nothing was changed")
+
 // withDeadline applies defaultRequestTimeout unless the caller set a deadline.
 func withDeadline(request *http.Request) (*http.Request, context.CancelFunc) {
 	if _, set := request.Context().Deadline(); set {
@@ -348,6 +351,9 @@ func (c *Client) doRequest(request *http.Request, destination any) error {
 }
 
 func (c *Client) send(client *http.Client, request *http.Request, destination any) error {
+	if c.target.ReadOnly && request.Method != http.MethodGet {
+		return ErrReadOnly
+	}
 	request, cancel := withDeadline(request)
 	defer cancel()
 	response, err := client.Do(request)

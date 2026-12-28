@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -77,11 +78,11 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 		}
 		return m.openGlobalMenu(), nil
 	case "1":
-		return m.selectTab(overviewTab)
+		return m.selectTab(m.tabOrder[0])
 	case "2":
-		return m.selectTab(notificationsTab)
+		return m.selectTab(m.tabOrder[1])
 	case "3":
-		return m.selectTab(conflictsTab)
+		return m.selectTab(m.tabOrder[2])
 	case "tab", "]":
 		return m.nextView(1), nil
 	case "shift+tab", "[":
@@ -196,7 +197,8 @@ func (m Model) nextView(delta int) Model {
 	case m.activeTab != overviewTab:
 		m.region, m.detailSection = focusDetail, 0
 	default:
-		m.region, m.focus, m.detailSection = focusMaster, wrapIndex(m.focus+delta, len(overviewViews)), 0
+		at := wrapIndex(slices.Index(m.viewOrder, m.focus)+delta, len(m.viewOrder))
+		m.region, m.focus, m.detailSection = focusMaster, m.viewOrder[at], 0
 		m.keepSelections()
 	}
 	return m

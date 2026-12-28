@@ -76,6 +76,10 @@ func (m Model) updateFirstStartKey(value string) (Model, tea.Cmd) {
 	if value != "s" || (first.phase != firstStartReady && first.phase != firstStartError) {
 		return m, nil
 	}
+	if m.readOnly {
+		first.phase, first.reason = firstStartError, readOnlyFeedback.text
+		return m, nil
+	}
 	first.phase, first.reason = firstStartRunning, ""
 	first.deadline = time.Now().Add(firstStartWaitLimit)
 	options, ctx := first.options, m.ctx
