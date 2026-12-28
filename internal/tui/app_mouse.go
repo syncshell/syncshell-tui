@@ -4,6 +4,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -25,7 +27,7 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 			return m.selectTab(tab)
 		}
 	}
-	if !m.hasDetails() || message.Y < 4 {
+	if message.Y < 4 {
 		return m, nil
 	}
 	layout := m.screenLayout(true)
@@ -45,8 +47,11 @@ func (m Model) updateMouseClick(message tea.MouseClickMsg) (Model, tea.Cmd) {
 	if message.X >= layout.masterWidth {
 		return m, nil
 	}
-	if m.activeTab == conflictsTab {
+	switch m.activeTab {
+	case conflictsTab:
 		return m.clickConflict(bodyY, layout), nil
+	case notificationsTab:
+		return m.clickNotice(bodyY-overviewHeadRows, layout.bodyHeight-overviewHeadRows), nil
 	}
 	if bodyY == 0 {
 		return m.clickOverviewSelector(message.X)
@@ -126,7 +131,17 @@ func (m Model) clickConflict(y int, layout screenLayout) Model {
 	head, listed := m.conflictHead(layout.masterWidth)
 	groups := m.visibleConflicts(layout.bodyHeight - len(head))
 	if at := y - len(head); listed && at >= 0 && at < len(groups) {
-		m.conflicts.selected, m.detailSection = groups[at].ID, 0
+		m.conflicts.selected, m.region, m.detailSection = groups[at].ID, focusMaster, 0
+	}
+	return m
+}
+
+func (m Model) clickNotice(y, height int) Model {
+	notices := m.notices()
+	selected := slices.IndexFunc(notices, func(item notice) bool { return item.id == m.noticeID })
+	visible, _ := visibleSlice(notices, max(0, selected), max(1, height))
+	if y >= 0 && y < len(visible) {
+		m.noticeID, m.region, m.detailSection = visible[y].id, focusMaster, 0
 	}
 	return m
 }

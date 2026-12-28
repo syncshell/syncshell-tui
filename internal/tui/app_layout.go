@@ -65,6 +65,8 @@ func (m Model) screenLayout(tabs bool) screenLayout {
 	views := 0
 	if tabs && m.activeTab == overviewTab {
 		views = max(m.viewsWidth(), min(m.width/2, m.deviceListWidth()))
+	} else if tabs && m.activeTab == conflictsTab {
+		views = conflictHeadWidth
 	}
 	layout := computeLayout(m.width, m.height, tabs, tabs && m.onFiles(), views)
 	if layout.mode != layoutTooSmall {
@@ -127,8 +129,9 @@ func (m Model) resizePanes(delta int) Model {
 func (m *Model) resizeFilters() {
 	m.overviewFilter.SetWidth(max(12, m.width/3))
 	m.files.search.SetWidth(max(12, m.width/3))
-	// " Filter: " before it and "999 conflicts " after it.
-	m.conflicts.filter.SetWidth(max(12, m.screenLayout(true).masterWidth-24))
+	conflicts := *m
+	conflicts.activeTab = conflictsTab
+	m.conflicts.filter.SetWidth(max(12, conflicts.screenLayout(true).masterWidth-len(conflictHeadRest)-1)) // and the cursor
 	if m.versions() != nil {
 		m.versions().filter.SetWidth(max(12, m.width-10))
 	}

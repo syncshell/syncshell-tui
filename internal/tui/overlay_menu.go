@@ -37,8 +37,9 @@ func (m Model) openFolderMenu() Model {
 		return m
 	}
 	entries := []actionEntry{
-		{label: "Open in file tree", kind: actionOpenTree},
+		{label: "Open in [Files] view", kind: actionOpenTree},
 		{label: "Open in file manager", kind: actionOpenFolder},
+		{label: "Show QR code", kind: actionShowCode},
 		{label: "Edit folder", kind: actionEditFolder},
 		{label: "Add folder", kind: actionAddFolder},
 		{label: "Ignore patterns", kind: actionIgnores},

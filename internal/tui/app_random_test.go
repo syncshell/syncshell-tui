@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -257,7 +258,7 @@ func newRandomUse(t *testing.T) *randomUse {
 	}
 	// What the disk and an earlier search would tell.
 	u.m.host = localfiles.Capabilities{Restore: true, Open: true}
-	u.m.conflicts.loaded = true
+	u.m.conflicts.loaded, u.m.screen.current = true, false
 	u.m.conflicts.groups = []conflictdomain.Group{{ID: "notes", FolderID: "docs", FolderName: "Docs", Root: "/data/docs", Path: "notes.txt",
 		Copies: []conflictdomain.File{{Path: "notes.copy.txt", Name: "notes.copy.txt", Available: true}}}}
 	u.m.keepConflictSelection()
@@ -474,8 +475,8 @@ func (u *randomUse) update(message tea.Msg) {
 	if u.m.unchanged && u.m.screen.current && len(u.steps)%3 == 0 {
 		fresh := u.m
 		fresh.unchanged, fresh.screen = false, &drawnScreen{}
-		if ageless(fresh.View().Content) != ageless(u.m.View().Content) {
-			u.fail("R7: the screen is outdated after %T", message)
+		if now, shown := ageless(fresh.View().Content), ageless(u.m.View().Content); now != shown {
+			u.fail("R7: the screen is outdated after %T: %s", message, firstChange(shown, now))
 		}
 	}
 	// Drawing takes most of the time, so the search looks less often.
@@ -484,10 +485,25 @@ func (u *randomUse) update(message tea.Msg) {
 	}
 }
 
+func firstChange(before, after string) string {
+	old := strings.Split(before, "\n")
+	for index, line := range strings.Split(after, "\n") {
+		if index >= len(old) || old[index] != line {
+			return fmt.Sprintf("line %d is %q, not %q", index, strings.TrimSpace(old[min(index, len(old)-1)]), strings.TrimSpace(line))
+		}
+	}
+	return "lines are missing"
+}
+
+// uptime counts on by itself, and the rates make room for the age.
+var uptime = regexp.MustCompile(`Uptime: (\d+[dhm] ?)+\s*|[↓↑v^󰇚󰕒] [\d.]+ \w+/s\s*`)
+
 func ageless(screen string) string {
-	header, after, _ := strings.Cut(ansi.Strip(screen), "\n")
+	screen = uptime.ReplaceAllString(ansi.Strip(screen), "")
+	header, after, _ := strings.Cut(screen, "\n")
 	before, _, _ := strings.Cut(header, "as of ") // it stands on the right
-	return strings.Join(strings.Fields(before), " ") + "\n" + after
+	second, rest, _ := strings.Cut(after, "\n")   // of the large header
+	return strings.Join(strings.Fields(before), " ") + "\n" + strings.Join(strings.Fields(second), " ") + "\n" + rest
 }
 
 // openQuestion is the question that waits for an answer. The state behind the

@@ -228,7 +228,7 @@ func TestConflictAndNotificationWorkspacesUseMasterDetail(t *testing.T) {
 	notifications := model.View().Content
 	plain = ansi.Strip(notifications)
 	if !strings.Contains(plain, "NOTIFICATIONS (1)") ||
-		!strings.Contains(plain, "Notification details") ||
+		!strings.Contains(plain, "View: [Notifications] (1)") ||
 		!strings.Contains(plain, "Automatic upgrades") {
 		t.Fatalf("notification frame:\n%s", plain)
 	}

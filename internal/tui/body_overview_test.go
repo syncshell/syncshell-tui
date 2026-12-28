@@ -170,11 +170,11 @@ func TestSidewaysReachesTheDetails(t *testing.T) {
 		want string
 	}{
 		{keyPress('h'), "[Folders]"}, {keyPress('l'), "[Details]"}, {keyPress('l'), "[Details]"},
-		{keyPress('h'), "[Folders]"}, {enter, "[Files]"}, {enter, "[Details]"}, {keyPress('h'), "[Folders]"},
+		{keyPress('h'), "[Folders]"}, {enter, "[Details]"}, {keyPress('h'), "[Folders]"},
 		{tea.KeyPressMsg{Code: tea.KeyTab}, "[Devices]"}, {keyPress('l'), "[Details]"}, {keyPress('h'), "[Devices]"},
 	} {
 		m = sendAll(m, step.key)
-		shown := screen(m)
+		shown := regexp.MustCompile(`Open in \[\w+\] view`).ReplaceAllString(screen(m), "") // an action, not where one is
 		if !strings.Contains(shown, step.want) || strings.Count(shown, "[Folders]")+strings.Count(shown, "[Devices]")+
 			strings.Count(shown, "[Files]")+strings.Count(shown, "[Details]") != 1 {
 			t.Fatalf("after %s: want only %s in\n%s", step.key, step.want, shown)
@@ -357,13 +357,13 @@ func TestDetailsFollowTheChosenRow(t *testing.T) {
 	groups := map[int]string{2: "Current activity", 3: "Configuration", 4: "Folder information"}
 	for m.height = minimumHeight; m.height <= 40; m.height++ {
 		m.region = focusDetail
-		for m.detailSection = range 5 {
+		for m.detailSection = range 6 {
 			shown := screen(m)
 			assertFrameGeometry(t, m.View().Content, m.width, m.height)
 			if !strings.Contains(shown, groups[m.detailSection]) {
 				t.Fatalf("%d rows: %q is chosen, but not on the screen:\n%s", m.height, groups[m.detailSection], shown)
 			}
-			if m.detailSection == 4 && !strings.Contains(shown, "File Pull Order") {
+			if m.detailSection == 5 && !strings.Contains(shown, "File Pull Order") {
 				t.Fatalf("%d rows: the end of the last group is cut:\n%s", m.height, shown)
 			}
 			// A click on what one sees chooses just that.

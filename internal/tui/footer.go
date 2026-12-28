@@ -149,14 +149,11 @@ func (m Model) newsView(width int) string {
 func (m Model) footerColumns() []footerColumn {
 	one := func(key, label string, spare int) []footerHint { return []footerHint{{key, label, spare}} }
 	tabs, details := one("1-3", "tabs", 5), one("enter", "details", 4)
-	if action, ok := m.otherView(); ok && action.kind == actionOpenTree {
-		details = one("enter", "files", 4)
+	if m.region == focusDetail {
+		details = one("enter", "choose ", 4) // as wide, so that nothing moves
 	}
 	actions, help, quit := one("a", "actions", 0), one("?", "help", 0), one("q", "quit", 0)
 	moves := one("hjkl", "moves", 2)
-	if !m.hasDetails() {
-		moves = one("j/k", "moves", 2) // nothing to choose beside the list
-	}
 	var opens, find, resize []footerHint
 	if what := m.opensWhat(); what != "" {
 		opens = one("o", what, 0)
@@ -171,24 +168,16 @@ func (m Model) footerColumns() []footerColumn {
 	if wide {
 		resize = one("ctrl+<-/->", "resize panes", 1)
 	}
-	switch {
-	case m.activeTab == overviewTab && wide:
-		return []footerColumn{{tabs, actions}, {one("tab", "views", 3), find}, {append(moves, details...), resize}, {opens, append(help, quit...)}}
-	case m.activeTab == overviewTab:
-		return []footerColumn{{tabs, actions}, {one("tab", "views", 3), find}, {moves, help}, {details, quit}, {opens, nil}}
-	case m.activeTab == conflictsTab && wide:
-		return []footerColumn{{tabs, actions}, {moves, find}, {details, resize}, {opens, append(help, quit...)}}
-	case m.activeTab == conflictsTab:
-		return []footerColumn{{tabs, actions}, {moves, find}, {details, help}, {opens, quit}}
-	case wide:
-		return []footerColumn{{tabs, actions}, {append(moves, details...), resize}, {nil, append(help, quit...)}}
+	views := one("tab", "views", 3)
+	if wide {
+		return []footerColumn{{tabs, actions}, {views, find}, {append(moves, details...), resize}, {opens, append(help, quit...)}}
 	}
-	return []footerColumn{{tabs, actions}, {moves, help}, {details, quit}}
+	return []footerColumn{{tabs, actions}, {views, find}, {moves, help}, {details, quit}, {opens, nil}}
 }
 
 // opensWhat names what ctrl+enter and o open now.
 func (m Model) opensWhat() string {
-	if len(m.detailActions()) == 0 {
+	if outside(m.detailActions()) < 0 {
 		return ""
 	}
 	if m.activeTab == conflictsTab {

@@ -142,6 +142,7 @@ func (m Model) updateConflictKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool)
 	}
 	switch value {
 	case "/":
+		m.region = focusMaster
 		return m, m.conflicts.filter.Focus(), true
 	case "up", "k":
 		if m.region == focusMaster {

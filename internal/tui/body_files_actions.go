@@ -26,13 +26,14 @@ func (m Model) detailActions() []actionEntry {
 	case conflictsTab:
 		return m.conflictActions()
 	case notificationsTab:
-		return nil
+		item, _ := m.selectedNotice()
+		return item.actions
 	}
 	switch m.focus {
 	case foldersFocus:
 		if _, ok := m.selectedFolder(); ok {
 			return []actionEntry{
-				{label: "Open in file tree", kind: actionOpenTree}, {label: "Open in file manager", kind: actionOpenFolder},
+				{label: "Open in [Files] view", kind: actionOpenTree}, {label: "Open in file manager", kind: actionOpenFolder},
 			}
 		}
 	case filesFocus:
@@ -42,7 +43,7 @@ func (m Model) detailActions() []actionEntry {
 			return nil
 		case row.top:
 			return []actionEntry{
-				{label: "Open folder details", kind: actionFolderDetails}, {label: "Open in file manager", kind: actionOpenFile},
+				{label: "Open in [Folders] view", kind: actionFolderDetails}, {label: "Open in file manager", kind: actionOpenFile},
 			}
 		case row.entry.Dir:
 			return []actionEntry{{label: "Open in file manager", kind: actionOpenFile}}
@@ -58,28 +59,22 @@ func (m Model) detailActions() []actionEntry {
 	return nil
 }
 
-// otherView is what enter does in the list of a folder: it goes back and forth
-// between the tree and the folder. A file or a device has no second view.
-func (m Model) otherView() (actionEntry, bool) {
-	if actions := m.detailActions(); len(actions) > 0 && switchesView(actions[0]) {
-		return actions[0], true
-	}
-	return actionEntry{}, false
-}
-
+// switchesView tells the actions that go to the other view of a folder.
 func switchesView(action actionEntry) bool {
 	return action.kind == actionOpenTree || action.kind == actionFolderDetails
 }
 
 // outside is which of the actions leaves the TUI with ctrl+enter, or -1.
 func outside(actions []actionEntry) int {
-	return slices.IndexFunc(actions, func(action actionEntry) bool { return !switchesView(action) })
+	return slices.IndexFunc(actions, func(action actionEntry) bool {
+		return slices.Contains([]actionKind{actionOpenFile, actionOpenFileFolder, actionOpenFolder, actionOpenConflictFile}, action.kind)
+	})
 }
 
 func (m Model) detailActionLines() []string {
 	var lines []string
 	actions, widest := m.detailActions(), 0
-	if _, both := m.otherView(); both {
+	if len(actions) > 0 && switchesView(actions[0]) {
 		for _, action := range actions {
 			widest = max(widest, len(action.label))
 		}
@@ -144,11 +139,10 @@ func (m Model) openFolder() (Model, tea.Cmd) {
 	return m.openLocal(folder, "")
 }
 
-// showCode opens the code beside the tree: right goes deeper there and enter to
-// the folder, so no key leads to it.
+// showCode opens the code at the end of the details of a folder.
 func (m Model) showCode() Model {
-	if row, ok := m.chosenFile(); m.onFiles() && ok && row.top {
-		m.region, m.detailSection = focusDetail, len(m.detailActions())+treeCodeOpen
+	if row := m.codeRow(); row >= 0 {
+		m.region, m.detailSection = focusDetail, row+1
 	}
 	return m
 }
@@ -161,7 +155,7 @@ func (m Model) showFolder() Model {
 	if !slices.ContainsFunc(m.filteredFolders(), func(folder syncthing.Folder) bool { return folder.ID == m.folderID }) {
 		m.overviewFilter.SetValue("") // it hides the folder
 	}
-	m.focus, m.region, m.detailSection = foldersFocus, focusDetail, 0
+	m.focus, m.region, m.detailSection = foldersFocus, focusMaster, 0
 	return m
 }
 

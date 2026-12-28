@@ -98,22 +98,19 @@ func (m Model) updateMainKey(value string) (Model, tea.Cmd) {
 	case "up", "k":
 		if m.region == focusMaster {
 			m.moveSelection(-1)
-		} else if m.region == focusDetail && m.hasDetails() {
+		} else if m.region == focusDetail {
 			m = m.moveDetail(-1)
 		}
 	case "down", "j":
 		if m.region == focusMaster {
 			m.moveSelection(1)
-		} else if m.region == focusDetail && m.hasDetails() {
+		} else if m.region == focusDetail {
 			m = m.moveDetail(1)
 		}
 	case "enter":
 		if m.region == focusMaster {
-			if action, ok := m.otherView(); ok {
-				return m.dispatchAction(action)
-			}
 			m.region, m.detailSection = focusDetail, 0
-		} else if m.region == focusDetail && m.hasDetails() {
+		} else if m.region == focusDetail {
 			return m.useDetail()
 		}
 	case "ctrl+enter", "o":
@@ -189,23 +186,23 @@ func (m Model) textInputFocused() bool {
 	return false
 }
 
-// nextView goes through files, folders and devices from wherever one is.
+// nextView goes through the views of a tab. The details belong to one list, so
+// back leads there first. A tab with a single view has only that and its details.
 func (m Model) nextView(delta int) Model {
-	if m.activeTab == overviewTab {
+	switch {
+	case m.region == focusDetail && (delta < 0 || m.activeTab != overviewTab):
+		m.region = focusMaster
+	case m.activeTab != overviewTab:
+		m.region, m.detailSection = focusDetail, 0
+	default:
 		m.region, m.focus, m.detailSection = focusMaster, wrapIndex(m.focus+delta, len(overviewViews)), 0
 		m.keepSelections()
 	}
 	return m
 }
 
-// hasDetails tells whether the details of this tab have something to choose.
-func (m Model) hasDetails() bool { return m.activeTab != notificationsTab }
-
 // moveHorizontal stays inside the view: between the list and its details.
 func (m Model) moveHorizontal(delta int) Model {
-	if !m.hasDetails() {
-		return m
-	}
 	if delta < 0 {
 		m.region = focusMaster
 	} else if m.region == focusMaster {
@@ -250,6 +247,9 @@ func (m Model) selectTab(tab int) (Model, tea.Cmd) {
 	m.overviewFilter.Blur()
 	m.conflicts.filter.Blur()
 	m.files.search.Blur()
+	if tab != m.activeTab {
+		m.region, m.detailSection = focusMaster, 0 // each tab starts at its list
+	}
 	m.activeTab = tab
 	if tab == conflictsTab && (!m.conflicts.loaded || m.conflicts.partial) {
 		return m.loadConflicts("")

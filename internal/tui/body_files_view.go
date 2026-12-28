@@ -137,8 +137,7 @@ func (m Model) fileDetailView(width int) string {
 	return strings.Join(lines, "\n")
 }
 
-// The rows of a folder of Syncthing after its actions. The code has one more
-// step: it opens with enter or with another step down, and closes behind one.
+// The rows of a folder of Syncthing after its actions.
 const (
 	treeLocal = iota
 	treeCode
@@ -171,29 +170,22 @@ func (m Model) fileDetails(width int) ([]string, []lineSpan) {
 		return append(append(lines, ""), m.fileStateLines(row, " ", width)...), spans
 	}
 	lines = append(lines, "")
-	title := func(step int, icon, name string) string {
-		if at := m.treeStep(); at == step || step == treeCode && at == treeCodeOpen {
-			return m.styles.selected.Render(" " + m.icons.glyph(icon) + " " + name)
-		}
-		return " " + m.icon(icon) + " " + m.styles.info.Render(name)
+	title := " " + m.icon("local-state") + " " + m.styles.info.Render("Local State")
+	if m.treeStep() == treeLocal {
+		title = m.styles.selected.Render(" " + m.icons.glyph("local-state") + " Local State")
 	}
 	var counts []string // not known before the state is
 	if m.snapshot.FolderStatus != nil {
 		counts = []string{countFiles(row.files), formatBytes(row.entry.Size)}
 	}
-	local := append([]string{title(treeLocal, "local-state", "Local State")}, m.fileStateLines(row, "   ", width)...)
+	local := append([]string{title}, m.fileStateLines(row, "   ", width)...)
 	for _, count := range counts {
 		local = append(local, "   "+m.styles.text.Render(count))
 	}
 	spans = append(spans, lineSpan{len(lines), len(lines) + len(local)})
 	lines = append(lines, local...)
-	code := []string{title(treeCode, "qr", "QR code")}
-	spans = append(spans, lineSpan{len(lines), len(lines) + 1})
-	if m.treeStep() == treeCodeOpen {
-		code = append(code, m.deviceCode(width)...)
-		code[0] += m.styles.muted.Render("  device ID of " + m.instanceName())
-	}
-	spans = append(spans, lineSpan{len(lines), len(lines) + len(code)})
+	code := m.codeLines(width)
+	spans = append(spans, lineSpan{len(lines), len(lines) + 1}, lineSpan{len(lines), len(lines) + len(code)})
 	return append(lines, code...), spans
 }
 

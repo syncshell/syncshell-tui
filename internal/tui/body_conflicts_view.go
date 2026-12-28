@@ -18,24 +18,44 @@ import (
 )
 
 func (m Model) conflictWorkspaceView(layout screenLayout) string {
-	details := " " + bracketed(m.styles, "Details", m.region == focusDetail) + "\n" + divider(m.styles, layout.detailWidth) + "\n" +
-		m.detailWindow(layout.detailWidth)
-	return m.masterDetail(layout, m.conflictMasterView(layout.masterWidth, layout.bodyHeight), details, overviewHeadRows-1)
+	return m.masterDetail(layout, m.conflictMasterView(layout.masterWidth, layout.bodyHeight),
+		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
+}
+
+// conflictHeadRest is what the head has beside the filter, and conflictHeadWidth
+// what the list needs to show all of it.
+const (
+	conflictHeadRest  = " View: [Filter]   999 conflicts "
+	conflictHeadWidth = len(conflictHeadRest) + len("/ name or folder")
+)
+
+// conflictView is the name of the only view here. Its filter always shows; the
+// hint for it gives way in a narrow list.
+func (m Model) conflictView(room int) string {
+	selected := 0
+	if m.region == focusDetail {
+		selected = -1
+	}
+	view := segmented(m.styles, "View: ", []string{"Filter"}, nil, selected) + "  "
+	if m.conflicts.filter.Focused() || m.conflicts.filter.Value() != "" {
+		return view + m.conflicts.filter.View()
+	}
+	hint := "/ " + m.conflicts.filter.Placeholder
+	if ansi.StringWidth(view+hint) > room {
+		hint = "/"
+	}
+	return view + m.styles.muted.Render(hint)
 }
 
 // conflictHead is what stands above the list, and ends with the only line if
 // there is no list.
 func (m Model) conflictHead(width int) (lines []string, listed bool) {
-	filter := m.conflicts.filter.View()
-	if !m.conflicts.filter.Focused() && m.conflicts.filter.Value() == "" {
-		filter = m.styles.muted.Render("/ filter")
-	}
 	groups := m.filteredConflicts()
 	count := countNoun(len(groups), "conflict")
 	if m.conflicts.loading {
 		count = m.loadingSpinner.View() + count
 	}
-	lines = []string{edgeCell(" Filter: "+filter, count+" ", width), divider(m.styles, width)}
+	lines = []string{edgeCell(" "+m.conflictView(width-ansi.StringWidth(count)-4), count+" ", width), divider(m.styles, width)}
 	if m.conflicts.loading && len(groups) == 0 {
 		what := "Looking for conflict copies"
 		if files := m.fileCount(); files != "" {

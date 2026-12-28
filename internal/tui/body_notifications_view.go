@@ -7,18 +7,19 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 func (m Model) notificationWorkspaceView(layout screenLayout) string {
 	return m.masterDetail(layout,
 		m.notificationMasterView(layout.masterWidth, layout.bodyHeight),
-		m.notificationDetailView(layout.detailWidth), -1)
+		m.overviewDetailView(layout.detailWidth), overviewHeadRows-1)
 }
 
 func (m Model) notificationMasterView(width, height int) string {
 	notices := m.notices()
-	lines := []string{edgeCell(" Notifications",
-		fmt.Sprintf("%d active ", len(notices)), width)}
+	lines := []string{fitCell(" "+m.singleView("Notifications", len(notices), width), width), divider(m.styles, width)}
 	if len(notices) == 0 {
 		return strings.Join(append(lines,
 			m.styles.muted.Render(" No actionable notifications")), "\n")
@@ -29,7 +30,7 @@ func (m Model) notificationMasterView(width, height int) string {
 			selected = index
 		}
 	}
-	visible, _ := visibleSlice(notices, selected, max(1, height-1))
+	visible, _ := visibleSlice(notices, selected, max(1, height-overviewHeadRows))
 	for _, item := range visible {
 		line := edgeCell("   "+m.noticeIcon(item.severity)+" "+sanitize(item.title),
 			strings.ToUpper(string(item.severity))+" ", width)
@@ -41,17 +42,33 @@ func (m Model) notificationMasterView(width, height int) string {
 	return strings.Join(lines, "\n")
 }
 
+// singleView is the head of a tab that has only one view.
+func (m Model) singleView(name string, count, width int) string {
+	selected := 0
+	if m.region == focusDetail {
+		selected = -1
+	}
+	view := segmented(m.styles, "View: ", []string{name}, []string{fmt.Sprint(count)}, selected)
+	if ansi.StringWidth(view)+2 > width {
+		return segmented(m.styles, "", []string{name}, nil, selected)
+	}
+	return view
+}
+
 func (m Model) notificationDetailView(width int) string {
-	lines := []string{" " + m.styles.accent.Render("Notification details")}
 	selected, ok := m.selectedNotice()
 	if !ok {
-		lines = append(lines, m.styles.muted.Render(" Select a notification"))
-		return strings.Join(lines, "\n")
+		return m.styles.muted.Render(" Select a notification")
 	}
-	lines = append(lines,
-		" "+m.noticeIcon(selected.severity)+" "+
-			m.styles.accent.Render(sanitize(selected.title)),
-		"")
+	lines := []string{" " + m.noticeIcon(selected.severity) + " " + m.styles.strong(m.styles.warning).Render(sanitize(selected.title))}
+	for index, action := range selected.actions {
+		style := m.styles.accent
+		if m.region == focusDetail && m.detailSection == index {
+			style = m.styles.selected
+		}
+		lines = append(lines, style.Render(" "+m.icons.glyph("fold-closed")+" "+action.label))
+	}
+	lines = append(lines, "")
 	for _, line := range wrappedLines(sanitize(selected.detail), max(1, width-2)) {
 		lines = append(lines, " "+line)
 	}
@@ -64,21 +81,7 @@ func (m Model) notificationDetailView(width int) string {
 			}
 		}
 	}
-	if len(selected.actions) > 0 {
-		lines = append(lines, "")
-		for _, line := range wrappedLines("Actions: "+strings.Join(actionLabels(selected.actions), " · "), max(1, width-2)) {
-			lines = append(lines, m.styles.muted.Render(" "+line))
-		}
-	}
 	return strings.Join(lines, "\n")
-}
-
-func actionLabels(entries []actionEntry) []string {
-	labels := make([]string, len(entries))
-	for index, entry := range entries {
-		labels[index] = entry.label
-	}
-	return labels
 }
 
 func (m Model) noticeIcon(level severity) string {

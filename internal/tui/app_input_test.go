@@ -145,11 +145,11 @@ func TestTabCyclesTheViews(t *testing.T) {
 		want int
 	}{
 		{next, devicesFocus}, {next, filesFocus}, {next, foldersFocus}, {back, filesFocus}, {back, devicesFocus},
-		{keyPress('l'), devicesFocus}, {next, filesFocus}, // from the details to a list
+		{keyPress('l'), devicesFocus}, {back, devicesFocus}, {keyPress('l'), devicesFocus}, {next, filesFocus}, // the details belong to a list
 		{keyPress(']'), foldersFocus}, {keyPress('['), filesFocus},
 	} {
 		m = sendAll(m, step.key)
-		if m.focus != step.want || m.activeTab != overviewTab || index != 5 && m.region != focusMaster {
+		if m.focus != step.want || m.activeTab != overviewTab || index != 5 && index != 7 && m.region != focusMaster {
 			t.Fatalf("step %d: view %d of tab %d, region %d, want %d", index, m.focus, m.activeTab, m.region, step.want)
 		}
 	}
@@ -290,6 +290,54 @@ func TestQuitWaitsForAConflictRestore(t *testing.T) {
 	for _, key := range []tea.KeyPressMsg{keyPress('q'), {Code: 'c', Mod: tea.ModCtrl}} {
 		if next, _ := m.updateKey(key); next.quitting || next.ctx.Err() != nil || next.feedback.text == "" {
 			t.Errorf("%s: quitting %t, requests stopped: %v, says %q", key, next.quitting, next.ctx.Err(), next.feedback.text)
+		}
+	}
+}
+
+// Lists and details work alike in every tab and view.
+func TestEveryViewHasTheSameKeys(t *testing.T) {
+	t.Parallel()
+	enter, next, back := tea.KeyPressMsg{Code: tea.KeyEnter}, tea.KeyPressMsg{Code: tea.KeyTab}, tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
+	copied := conflictCopy("a.txt")
+	start := conflictModel(conflictdomain.Group{ID: "a", Path: "a.txt", Current: &copied, Copies: []conflictdomain.File{conflictCopy("a.copy.txt")}})
+	start.link, start.updatedAt, start.conflicts.loaded = linkOnline, time.Now(), true
+	start.width, start.height = 120, 40
+	start.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}}
+	start.snapshot.Config.Devices = []syncthing.Device{{DeviceID: "A"}}
+	start.snapshot.PendingDevices = map[string]syncthing.PendingDevice{"NEW": {Name: "new"}}
+	start.keepSelections()
+	start.keepNoticeSelection()
+	for name, view := range map[string]struct {
+		tab, focus int
+		head       string
+	}{
+		"files": {overviewTab, filesFocus, "View: [Files]"}, "folders": {overviewTab, foldersFocus, "[Folders]"}, "devices": {overviewTab, devicesFocus, "[Devices]"},
+		"notifications": {notificationsTab, foldersFocus, "View: [Notifications] (1)"}, "conflicts": {conflictsTab, foldersFocus, "View: [Filter]  / name or folder"},
+	} {
+		m := start
+		m.activeTab, m.focus, m.region = view.tab, view.focus, focusMaster
+		if !strings.Contains(screen(m), view.head) || strings.Contains(screen(m), "[Details]") {
+			t.Errorf("%s: the head is not %q:\n%s", name, view.head, screen(m))
+		}
+		in := sendAll(m, enter)
+		if in.region != focusDetail || in.focus != view.focus || in.task != nil || !strings.Contains(screen(in), "[Details]") || strings.Contains(screen(in), view.head) {
+			t.Fatalf("%s: enter does not lead to the details:\n%s", name, screen(in))
+		}
+		for key, message := range map[string]tea.Msg{"h": keyPress('h'), "esc": tea.KeyPressMsg{Code: tea.KeyEscape}, "shift+tab": back} {
+			if out := sendAll(in, message); out.region != focusMaster || out.focus != view.focus || out.activeTab != view.tab {
+				t.Errorf("%s: %s leads to view %d of tab %d, region %d", name, key, out.focus, out.activeTab, out.region)
+			}
+		}
+		if single := view.tab != overviewTab; single && (sendAll(m, next).region != focusDetail || sendAll(m, next, next).region != focusMaster) {
+			t.Errorf("%s: tab does not go between the list and the details", name)
+		}
+		for _, model := range []Model{m, in} {
+			footer := ansi.Strip(model.footerView(120))
+			for _, hint := range []string{"[1-3] tabs", "[tab] views", "[hjkl] moves", "[enter] ", "[a]ctions", "[?] help", "[q]uit"} {
+				if !strings.Contains(footer, hint) || strings.Index(footer, hint) != strings.Index(ansi.Strip(start.footerView(120)), hint) && hint != "[?] help" && hint != "[q]uit" {
+					t.Errorf("%s: %q is missing or somewhere else: %q", name, hint, footer)
+				}
+			}
 		}
 	}
 }

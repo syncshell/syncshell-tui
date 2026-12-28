@@ -278,8 +278,12 @@ func (m Model) selectedNotice() (notice, bool) {
 }
 
 func (m *Model) moveNotice(delta int) {
+	before := m.noticeID
 	m.noticeID = moveSelected(m.notices(), m.noticeID, delta,
 		func(item notice) string { return item.id })
+	if m.noticeID != before && m.activeTab == notificationsTab {
+		m.region, m.detailSection = focusMaster, 0 // enter must not answer another one
+	}
 }
 
 func (m Model) updateNoticeKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool) {
@@ -297,15 +301,6 @@ func (m Model) updateNoticeKey(message tea.KeyPressMsg) (Model, tea.Cmd, bool) {
 			m.moveNotice(1)
 			return m, nil, true
 		}
-	case "enter":
-		// Where the details do not fit beside the list, Enter shows them
-		// first, as on the Overview: the list names no device or folder.
-		if m.region == focusMaster && m.screenLayout(true).mode != layoutWide {
-			m.region = focusDetail
-			return m, nil, true
-		}
-		m = m.openNoticeMenu()
-		return m, nil, true
 	}
 	return m, nil, false
 }

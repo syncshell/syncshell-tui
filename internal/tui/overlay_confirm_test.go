@@ -18,12 +18,12 @@ import (
 // presses y.
 func restartFromNotice(t *testing.T, m Model) Model {
 	t.Helper()
-	m.activeTab = notificationsTab
+	m.activeTab, m.region = notificationsTab, focusMaster
 	m.noticeID = "restart"
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
 	m = sendAll(m, enter)
-	if m.menu() == nil {
-		t.Fatalf("notice menu did not open: task %#v", m.task)
+	if m.region != focusDetail || m.task != nil {
+		t.Fatalf("enter did not go to the details: region %d, task %#v", m.region, m.task)
 	}
 	m = sendAll(m, enter)
 	if m.confirm() == nil {

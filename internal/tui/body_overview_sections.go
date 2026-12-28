@@ -72,17 +72,55 @@ func (m Model) appendDetailSection(
 // fit is one more step down.
 func (m Model) detailCount() int {
 	count := len(m.detailActions())
-	if m.onFiles() {
-		if row, ok := m.chosenFile(); ok && row.top {
-			return count + treeSteps
-		}
+	if row, ok := m.chosenFile(); m.onFiles() && ok && row.top {
+		return count + treeSteps
+	}
+	if m.onFiles() || m.activeTab == notificationsTab {
 		lines, height := m.detailLines()
 		return max(1, count) + max(0, len(lines)-height)
 	}
 	if m.detailKey() != "" {
 		count += sectionCount
 	}
+	if m.codeRow() >= 0 {
+		count += 2 // the code, closed and open
+	}
 	return count
+}
+
+// codeRow is the closed row of the QR code in the details of a folder, or -1.
+// The code has one more step: it opens with enter or with another step down, and
+// closes behind one.
+func (m Model) codeRow() int {
+	if m.activeTab != overviewTab {
+		return -1
+	}
+	if row, ok := m.chosenFile(); m.focus == filesFocus && ok && row.top {
+		return len(m.detailActions()) + treeCode
+	}
+	if m.detailKey() == "folder" {
+		return len(m.detailActions()) + sectionCount
+	}
+	return -1
+}
+
+func (m Model) codeOpen() bool {
+	row := m.codeRow()
+	return m.region == focusDetail && row >= 0 && m.detailSection == row+1
+}
+
+// codeLines are the row of the QR code, and the code while it is open.
+func (m Model) codeLines(width int) []string {
+	title := m.icons.glyph("qr") + " QR code"
+	if row := m.codeRow(); m.region != focusDetail || m.detailSection != row && !m.codeOpen() {
+		return []string{" " + m.icon("qr") + " " + m.styles.info.Render("QR code")}
+	}
+	lines := []string{m.styles.selected.Render(" " + title)}
+	if m.codeOpen() {
+		lines[0] += m.styles.muted.Render("  device ID of " + m.instanceName())
+		lines = append(lines, m.deviceCode(width)...)
+	}
+	return lines
 }
 
 // detailLines are all lines of the details, and how many of them fit.
@@ -92,6 +130,8 @@ func (m Model) detailLines() (lines []string, height int) {
 	switch {
 	case m.activeTab == conflictsTab:
 		view = m.conflictDetailView
+	case m.activeTab == notificationsTab:
+		view = m.notificationDetailView
 	case m.focus == devicesFocus:
 		view = m.deviceDetailView
 	case m.focus == filesFocus:
@@ -111,7 +151,7 @@ func (m Model) detailScroll(count, height, width int) int {
 	if last <= 0 || m.region != focusDetail {
 		return 0
 	}
-	if m.onFiles() && m.treeStep() < 0 {
+	if m.onFiles() && m.treeStep() < 0 || m.activeTab == notificationsTab {
 		return max(0, min(last, m.detailSection-max(1, len(m.detailActions()))+1))
 	}
 	spans := m.detailSpans(width)
@@ -155,9 +195,9 @@ func (m Model) detailWindow(width int) string {
 // past its closed row, and around the end the code stays closed.
 func (m Model) moveDetail(delta int) Model {
 	count := m.detailCount()
-	at := m.treeStep()
+	open := m.codeOpen()
 	m.detailSection = wrapIndex(m.detailSection+delta, count)
-	if delta < 0 && (at == treeCodeOpen || m.treeStep() == treeCodeOpen) {
+	if delta < 0 && (open || m.codeOpen()) {
 		m.detailSection--
 	}
 	return m
@@ -169,13 +209,12 @@ func (m Model) useDetail() (Model, tea.Cmd) {
 	if m.detailSection < len(actions) {
 		return m.dispatchAction(actions[m.detailSection])
 	}
-	switch m.treeStep() {
-	case treeCode:
+	switch row := m.codeRow(); {
+	case row >= 0 && m.detailSection == row:
 		m.detailSection++
-	case treeCodeOpen:
+	case m.codeOpen():
 		m.detailSection--
-	}
-	if m.activeTab == overviewTab && !m.onFiles() && m.detailSection < m.detailCount() {
+	case m.activeTab == overviewTab && !m.onFiles() && m.detailSection < len(actions)+sectionCount && m.detailKey() != "":
 		m.toggleSection()
 	}
 	return m, nil
@@ -221,6 +260,9 @@ func (m Model) detailSpans(width int) []lineSpan {
 		}
 		spans = append(spans, span)
 		line = span.to
+	}
+	if m.codeRow() >= 0 {
+		spans = append(spans, lineSpan{line, line + 1}, lineSpan{line, line + len(m.codeLines(width))})
 	}
 	return spans
 }

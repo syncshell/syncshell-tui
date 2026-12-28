@@ -4,6 +4,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -35,22 +36,33 @@ func TestFolderOfferNamesTheKnownDevice(t *testing.T) {
 	}
 }
 
-// At 80x24 Enter on a notice opened its menu, and no screen named the
-// device or folder that Ignore or Dismiss would act on.
-func TestNarrowNoticeEnterShowsDetails(t *testing.T) {
+// Enter on a notice shows whom Ignore or Dismiss would act on, before anything
+// can be answered.
+func TestEnterOnANoticeShowsItsAnswersFirst(t *testing.T) {
 	t.Parallel()
-	m := slotModel()
-	m.width, m.height = 80, 24
-	m.activeTab, m.region = notificationsTab, focusMaster
-	m.snapshot.PendingDevices = map[string]syncthing.PendingDevice{"NEW-DESKTOP": {Name: "new-desktop"}}
-	m.keepNoticeSelection()
-	m, _, _ = m.updateNoticeKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if m.region != focusDetail || m.task != nil {
-		t.Fatalf("region %v, task %T", m.region, m.task)
-	}
-	m, _, _ = m.updateNoticeKey(tea.KeyPressMsg{Code: tea.KeyEnter})
-	if _, ok := m.task.(*actionMenu); !ok {
-		t.Fatalf("Enter in the details opened %T", m.task)
+	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
+	for _, width := range []int{80, 120} {
+		m := slotModel()
+		m.width, m.height = width, 24
+		m.activeTab, m.region = notificationsTab, focusMaster
+		m.snapshot.PendingDevices = map[string]syncthing.PendingDevice{"NEW-DESKTOP": {Name: "new-desktop"}, "OTHER": {Name: "other"}}
+		m.noticeID = m.notices()[slices.IndexFunc(m.notices(), func(item notice) bool { return item.deviceID == "OTHER" })].id
+		if m = sendAll(m, enter); m.region != focusDetail || m.task != nil || !strings.Contains(screen(m), "› Add device") {
+			t.Fatalf("%d columns: region %v, task %T\n%s", width, m.region, m.task, screen(m))
+		}
+		if answered := sendAll(m, enter); answered.editor() == nil {
+			t.Errorf("%d columns: Enter on Add device opened %T", width, answered.task)
+		}
+		// The notice goes away, and another one takes its place under the cursor.
+		item, _ := m.selectedNotice()
+		delete(m.snapshot.PendingDevices, item.deviceID)
+		if m.keepNoticeSelection(); m.region != focusMaster {
+			t.Errorf("%d columns: enter would answer another notice", width)
+		}
+		// o leaves the TUI elsewhere. Here is nothing to open, and no answer to give.
+		if left, command := m.openSelected(); command != nil || left.task != nil {
+			t.Errorf("%d columns: o answered a notice", width)
+		}
 	}
 }
 
@@ -77,5 +89,30 @@ func TestNoticeDetailsShowTheWholeText(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// A click in the list only chooses. An answer is given beside it.
+func TestClickChoosesANoticeAndAnswersIt(t *testing.T) {
+	t.Parallel()
+	m := slotModel()
+	m.width, m.height, m.activeTab = 120, 24, notificationsTab
+	m.snapshot.PendingDevices = map[string]syncthing.PendingDevice{"NEW-DESKTOP": {Name: "new-desktop"}}
+	m.keepNoticeSelection()
+	click := func(m Model, x int, text string) Model {
+		for y, line := range strings.Split(screen(m), "\n") {
+			if strings.Contains(line, text) {
+				return sendAll(m, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+			}
+		}
+		t.Fatalf("no %q in\n%s", text, screen(m))
+		return m
+	}
+	m = click(m, 5, "New device")
+	if item, _ := m.selectedNotice(); item.deviceID != "NEW-DESKTOP" || m.region != focusMaster || m.task != nil {
+		t.Fatalf("a click in the list chose %q, task %T", item.title, m.task)
+	}
+	if m = click(m, 60, "› Add device"); m.editor() == nil {
+		t.Errorf("a click on Add device opened %T", m.task)
 	}
 }

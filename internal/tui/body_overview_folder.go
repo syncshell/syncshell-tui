@@ -28,7 +28,7 @@ func (m Model) folderDetailView(width int) string {
 	lines = m.appendDetailSection(lines, key, 0, "Current activity", rows[0])
 	lines = m.appendDetailSection(lines, key, 1, "Configuration", rows[1])
 	lines = m.appendDetailSection(lines, key, 2, "Folder information", rows[2])
-	return strings.Join(lines, "\n")
+	return strings.Join(append(lines, m.codeLines(width)...), "\n")
 }
 
 func (m Model) folderSections(folder syncthing.Folder, width int) [sectionCount][]string {
@@ -45,6 +45,13 @@ func (m Model) folderActivityRows(
 	width int,
 ) []string {
 	lines := []string{m.folderStateRow(status, folder, width)}
+	if help := m.topRow(folder).entry.Help; help != "" { // what the state means, as beside the tree
+		for paragraph := range strings.SplitSeq(help, "\n") {
+			for _, line := range wrappedLines(sanitize(paragraph), max(10, width-6)) {
+				lines = append(lines, "     "+m.styles.text.Render(line))
+			}
+		}
+	}
 	if folderStateDetails(folder, status) {
 		lines = append(lines,
 			m.fieldRow("  "+m.icon("globe"), "Global State",

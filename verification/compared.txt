@@ -6,9 +6,9 @@ b015d216081f writes updateOperation
 c169006c9343 writes pauseSelected
 b453979d2b43 writes openContextMenu
 ab0a30465c19 writes openNoticeMenu
-8617f2981806 writes updateNoticeKey
+8fc6e01ab0ea writes updateNoticeKey
 527e89f97741 writes updateMenu
-ea87ece72925 writes updateMainKey
+322fab9a0a76 writes updateMainKey
 97a3bc2246ab writes updateKey
 6cc498d8200a writes askConfirmation
 a2515a1d5cd8 writes updateConfirm
