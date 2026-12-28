@@ -5,6 +5,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
@@ -68,7 +69,7 @@ func (m Model) trafficText() string {
 	}
 	text := m.uptimeText()
 	if rates := m.ratesText(); rates != "" {
-		text += "   " + rates
+		text += "   " + m.ratesGap() + rates
 	}
 	return text
 }
@@ -80,6 +81,13 @@ func (m Model) uptimeText() string {
 // uptime does not compare the clocks of two computers.
 func (m Model) uptime() time.Duration {
 	return time.Duration(m.snapshot.System.Uptime)*time.Second + time.Since(m.updatedAt)
+}
+
+// ratesGap is what the rates leave of their room. It goes beside the uptime,
+// which then stays where it is.
+func (m Model) ratesGap() string {
+	const room = 2*(len("v ")+rateWidth) + len("  ")
+	return strings.Repeat(" ", max(0, room-ansi.StringWidth(m.ratesText())))
 }
 
 func (m Model) ratesText() string {

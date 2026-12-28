@@ -110,8 +110,8 @@ func (m Model) headerView(width int) string {
 		left = logo + "  " + left
 	}
 	if m.trafficText() != "" {
-		if rates := m.ratesText(); take(rates, 3) {
-			left += "   " + rates
+		if rates := m.ratesText(); rates != "" && take(rates+m.ratesGap(), 3) {
+			left += "   " + rates + m.ratesGap()
 		}
 		if up := m.uptimeText(); take(up, 3) {
 			left += "   " + up

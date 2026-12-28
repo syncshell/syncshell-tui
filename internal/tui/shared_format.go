@@ -25,8 +25,9 @@ func formatBytes(value int64) string {
 	return fmt.Sprintf("%.1f %ciB", float64(value)/float64(divisor), "KMGTPE"[exponent])
 }
 
-// formatRate always takes the same room, up to "99.9 KiB/s", so that nothing
-// beside a rate moves when it changes.
+const rateWidth = len("99.9 KiB/s")
+
+// formatRate has at most three digits, so rateWidth is enough for every rate.
 func formatRate(value int64) string {
 	number, unit := float64(value), 0
 	for ; number >= 999.5; unit++ {
@@ -36,7 +37,7 @@ func formatRate(value int64) string {
 	if unit == 0 || number >= 99.95 {
 		text = fmt.Sprintf("%.0f", number)
 	}
-	return fmt.Sprintf("%10s", text+" "+[]string{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}[unit]+"/s")
+	return text + " " + []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}[unit] + "/s"
 }
 
 func formatTimestamp(value time.Time) string {

@@ -37,7 +37,7 @@ func TestBannerHasLogoDeviceAndState(t *testing.T) {
 	if want := " " + bannerLogo[1][0] + bannerLogo[1][1] + "  @☗ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0][0]+bannerLogo[0][1]) {
 		t.Errorf("left side:\n%s", strings.Join(rows, "\n"))
 	}
-	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h   ↓  2.0 KiB/s  ↑      0 B/s") || !strings.Contains(rows[0], "●") {
+	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h         ↓ 2.0 KiB/s  ↑ 0 B/s") || !strings.Contains(rows[0], "●") {
 		t.Errorf("right side:\n%s", strings.Join(rows, "\n"))
 	}
 	if strings.Contains(strings.Join(rows, ""), "PAUSED") {
@@ -143,19 +143,32 @@ func TestRatesAreCurrent(t *testing.T) {
 	})
 }
 
-func TestRatesAlwaysTakeTheSameRoom(t *testing.T) {
+func TestTheUptimeStaysWhereItIs(t *testing.T) {
 	t.Parallel()
 	for value, want := range map[int64]string{
-		0: "     0 B/s", 999: "   999 B/s", 1000: " 1.0 KiB/s", 23040: "22.5 KiB/s", 102348: "99.9 KiB/s", 102400: " 100 KiB/s",
-		1022976: " 999 KiB/s", 1023500: " 1.0 MiB/s", 235929600: " 225 MiB/s", 3 << 30: " 3.0 GiB/s", 1<<63 - 1: " 8.0 EiB/s",
+		0: "0 B/s", 999: "999 B/s", 1000: "1.0 KiB/s", 23040: "22.5 KiB/s", 102348: "99.9 KiB/s", 102400: "100 KiB/s",
+		1022976: "999 KiB/s", 1023500: "1.0 MiB/s", 235929600: "225 MiB/s", 3 << 30: "3.0 GiB/s", 1<<63 - 1: "8.0 EiB/s",
 	} {
 		if got := formatRate(value); got != want {
 			t.Errorf("%d is %q, want %q", value, got, want)
 		}
 	}
-	for value := int64(1); value > 0; value += value/7 + 1 {
-		if got := formatRate(value); len(got) != 10 {
-			t.Fatalf("%d is %q", value, got)
+	m := bannerModel("xps")
+	for _, height := range []int{bannerHeight, bannerHeight - 1} { // two rows and one
+		m.width, m.height = 120, height
+		at := -1
+		for value := int64(1); value > 0; value += value/3 + 1 {
+			m.rates = syncthing.TransferRates{Download: value, Upload: value / 900}
+			view := ansi.Strip(m.headerView(m.width))
+			lines := strings.Split(view, "\n")
+			line := lines[len(lines)-1]
+			now := ansi.StringWidth(line[:strings.Index(line, "Uptime")])
+			if at < 0 {
+				at = now
+			}
+			if now != at || !strings.Contains(line, "↓ "+formatRate(value)+"  ↑ "+formatRate(value/900)) {
+				t.Fatalf("the uptime moved from %d to %d, or the rates have gaps:\n%s", at, now, view)
+			}
 		}
 	}
 }
