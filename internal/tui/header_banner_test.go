@@ -34,10 +34,10 @@ func TestBannerHasLogoDeviceAndState(t *testing.T) {
 	if len(rows) != len(bannerLogo) {
 		t.Fatalf("%d rows", len(rows))
 	}
-	if want := " " + bannerLogo[1][0] + bannerLogo[1][1] + "  @⌂ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0][0]+bannerLogo[0][1]) {
+	if want := " " + bannerLogo[1][0] + bannerLogo[1][1] + "  @☗ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0][0]+bannerLogo[0][1]) {
 		t.Errorf("left side:\n%s", strings.Join(rows, "\n"))
 	}
-	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h   ↓ 2.0 KiB/s  ↑ 0 B/s") || !strings.Contains(rows[0], "●") {
+	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h   ↓  2.0 KiB/s  ↑      0 B/s") || !strings.Contains(rows[0], "●") {
 		t.Errorf("right side:\n%s", strings.Join(rows, "\n"))
 	}
 	if strings.Contains(strings.Join(rows, ""), "PAUSED") {
@@ -141,4 +141,21 @@ func TestRatesAreCurrent(t *testing.T) {
 			t.Error("goes on after the end of the link")
 		}
 	})
+}
+
+func TestRatesAlwaysTakeTheSameRoom(t *testing.T) {
+	t.Parallel()
+	for value, want := range map[int64]string{
+		0: "     0 B/s", 999: "   999 B/s", 1000: " 1.0 KiB/s", 23040: "22.5 KiB/s", 102348: "99.9 KiB/s", 102400: " 100 KiB/s",
+		1022976: " 999 KiB/s", 1023500: " 1.0 MiB/s", 235929600: " 225 MiB/s", 3 << 30: " 3.0 GiB/s", 1<<63 - 1: " 8.0 EiB/s",
+	} {
+		if got := formatRate(value); got != want {
+			t.Errorf("%d is %q, want %q", value, got, want)
+		}
+	}
+	for value := int64(1); value > 0; value += value/7 + 1 {
+		if got := formatRate(value); len(got) != 10 {
+			t.Fatalf("%d is %q", value, got)
+		}
+	}
 }

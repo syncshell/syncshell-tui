@@ -68,6 +68,7 @@ var iconRegistry = map[string]iconGlyphs{
 	"signal":            {"▂▄▆", "󰤨", "|"},
 	"status-small":      {"●", "●", "o"},
 	"tag":               {"#", "󰓹", "#"},
+	"this-device":       {"☗", "\uf015", "~"}, // a house as tall as the @ before it
 	"triangle-alert":    {"▲", "󰀦", "!"},
 	"upload":            {"↑", "󰕒", "^"},
 }

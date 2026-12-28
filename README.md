@@ -290,6 +290,7 @@ they are tested, also with real Syncthings.
 |         |            | goes to the trash                                  |
 |         |            | enter stays in the TUI, ctrl+enter leaves it       |
 |         |            | the logo in two colors                             |
+|         |            | rates in the header that do not move the rest      |
 |         |            | plain symbols that fit the fonts of older systems  |
 | 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |
 |         |            | panes that can be resized, unfolded details        |

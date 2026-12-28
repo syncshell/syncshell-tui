@@ -53,7 +53,11 @@ func (m Model) bannerView(width int) string {
 }
 
 func (m Model) deviceTitle(room int) string {
-	return m.styles.success.Render(m.icons.glyph("house")) + " " + // as in the list of devices
+	gap := " "
+	if m.icons.profile == IconNerd {
+		gap = "  " // this house is almost two cells wide
+	}
+	return m.styles.success.Render(m.icons.glyph("this-device")) + gap +
 		m.styles.text.Bold(true).Render(truncate(m.instanceName(), max(8, room)))
 }
 
@@ -83,7 +87,7 @@ func (m Model) ratesText() string {
 		return ""
 	}
 	one := func(icon string, style lipgloss.Style, rate int64) string {
-		return style.Render(m.icons.glyph(icon)) + " " + m.styles.text.Render(formatBytes(rate)+"/s")
+		return style.Render(m.icons.glyph(icon)) + " " + m.styles.text.Render(formatRate(rate))
 	}
 	return one("download", m.styles.success, m.rates.Download) + "  " + one("upload", m.styles.magenta, m.rates.Upload)
 }
