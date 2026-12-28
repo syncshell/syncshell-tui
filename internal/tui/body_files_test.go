@@ -355,6 +355,11 @@ func TestDotOfAFolderSaysWhetherItIsInSync(t *testing.T) {
 		"up to date":         {syncthing.FolderStatus{State: "idle"}, false, "", filetree.Success},
 		"failed":             {syncthing.FolderStatus{State: "idle", Errors: 1}, false, "Failed Items", filetree.Danger},
 		"paused":             {syncthing.FolderStatus{State: "idle"}, true, "Paused", filetree.Muted},
+		"paused and failed":  {syncthing.FolderStatus{State: "idle", Errors: 1}, true, "Paused", filetree.Muted},
+		"syncing and failed": {syncthing.FolderStatus{State: "syncing", Errors: 1, NeedTotalItems: 9}, false, "Syncing", filetree.Danger},
+		"only waits":         {syncthing.FolderStatus{State: "idle", Errors: 2, Waiting: 2, NeedTotalItems: 2}, false, "Waiting for a Device", filetree.Warning},
+		"waits and syncs":    {syncthing.FolderStatus{State: "syncing", Errors: 2, Waiting: 2, NeedTotalItems: 2}, false, "Syncing", filetree.Warning},
+		"waits and failed":   {syncthing.FolderStatus{State: "idle", Errors: 3, Waiting: 2, NeedTotalItems: 3}, false, "Failed Items", filetree.Danger},
 	} {
 		m, _ := filesModel()
 		m.snapshot.Config.Folders[0].Paused = test.paused

@@ -197,6 +197,8 @@ func (m Model) syncState() resourceStatus {
 		return resourceStatus{"No other devices", roleMuted}
 	case remote > 0 && connected == 0:
 		return resourceStatus{"No device connected", roleWarning}
+	case counts["device-waiting"] > 0:
+		return resourceStatus{"Waiting for a device", roleWarning}
 	case counts["outofsync"] > 0:
 		return resourceStatus{fmt.Sprintf("Out of sync (%d)", items), roleWarning}
 	case counts["localunencrypted"] > 0:

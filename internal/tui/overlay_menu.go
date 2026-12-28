@@ -57,7 +57,7 @@ func (m Model) openFolderMenu() Model {
 	}
 	if (folder.Type == "receiveonly" || folder.Type == "receiveencrypted") &&
 		status.ReceiveOnlyTotalItems > 0 &&
-		slices.Contains([]string{"outofsync", "faileditems", "localadditions", "localunencrypted"}, state) {
+		slices.Contains([]string{"outofsync", "faileditems", "device-waiting", "localadditions", "localunencrypted"}, state) {
 		entries = append(entries, actionEntry{label: "Revert local changes", kind: actionRevert})
 	}
 	entries = append(entries, actionEntry{label: "Remove folder", kind: actionRemoveFolder})

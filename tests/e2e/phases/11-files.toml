@@ -26,6 +26,14 @@ changes = []
 name = "queue-end"
 steps = ["world option maxRecvKbps 0", "wait_text UP TO DATE 120"]
 
+# B is gone in the middle of a download. That is nothing to repair.
+[[stage]]
+name = "waiting-for-a-device"
+steps = ["world option maxRecvKbps 30", "pause 2", "world files b 40 200", "world scan b", "wait_text SYNCING 60", "pause 3", "world reach_b false",
+  "wait_text WAITING FOR A DEVICE 90", "shot waiting", "key a", "select Failed items", "key enter", "wait_text part-000.*(no connected device|connection closed) 20",
+  "shot waiting-files", "key esc", "world option maxRecvKbps 0", "world reach_b true", "wait_text UP TO DATE 120"]
+wire = []
+
 [[stage]]
 name = "local-changes"
 steps = ["world folder type \"receiveonly\"", "world expect a /rest/config/folders/alpha type \"receiveonly\"", "pause 3", "world write a only-here.txt", "wait_text LOCAL ADDITIONS 60",

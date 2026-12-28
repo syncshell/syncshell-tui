@@ -216,9 +216,13 @@ func (e *Entry) say(state string, role Role) { e.State, e.Role, e.Help = state, 
 // what is not on this device. What is further down counts for its directory.
 // A file can be in several lists: failed wins, then out of sync, then changed.
 func (x Exceptions) mark(rows map[string]*Entry, directory string, folder Folder) {
-	failed := make(map[string]bool, len(x.Failed))
+	failed, waiting := make(map[string]bool, len(x.Failed)), map[string]bool{}
 	for _, one := range x.Failed {
-		failed[one.Path] = true
+		if syncthing.WaitsForDevice(one.Error) {
+			waiting[one.Path] = true
+		} else {
+			failed[one.Path] = true
+		}
 	}
 	needed := make(map[string]bool, len(x.Need))
 	below := map[string]*trouble{}
@@ -259,6 +263,9 @@ func (x Exceptions) mark(rows map[string]*Entry, directory string, folder Folder
 		} else if at < x.Loading+x.Queued {
 			one.State = "Queued"
 			one.Help += "\nIt is queued to be downloaded next."
+		} else if waiting[file.Name] {
+			one.State = "Waiting for a Device"
+			one.Help += "\nNo connected device has it."
 		} else if folder.Type == "sendonly" {
 			one.Help += "\n" + notTaken
 		}
@@ -286,6 +293,9 @@ func (x Exceptions) mark(rows map[string]*Entry, directory string, folder Folder
 		one.changed(file, folder.Root != "")
 	}
 	for _, file := range x.Failed {
+		if !failed[file.Path] {
+			continue // it only waits, and is in the list of needed ones
+		}
 		one, inside := row(file.Path)
 		if inside != nil {
 			inside.failed++

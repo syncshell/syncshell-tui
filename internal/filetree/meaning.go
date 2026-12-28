@@ -16,24 +16,25 @@ import (
 func Meaning(state string) string { return meanings[state] }
 
 var meanings = map[string]string{
-	"Loading":           "The state of this folder has not been read yet.",
-	"Unknown":           "Syncthing has said nothing about this folder yet.",
-	"Unshared":          "Not shared with another device yet.",
-	"Paused":            "On hold. Its files are not compared.",
-	"Stopped":           "Stopped by an error. Its files are not compared.",
-	"Up to Date":        "This computer has the latest version.",
-	"Starting":          "Syncthing is starting the folder.",
-	"Waiting to Scan":   "Waiting for other folders before scanning.",
-	"Scanning":          "Looking for changes on this computer.",
-	"Waiting to Sync":   "Waiting for other folders before syncing.",
-	"Preparing to Sync": "Gathering the changes to synchronize.",
-	"Syncing":           "Downloading changes from other devices.",
-	"Waiting to Clean":  "Waiting to remove old versions of files.",
-	"Cleaning Versions": "Removing old versions of files.",
-	"Out of Sync":       "Not everything here is the latest version.",
-	"Failed Items":      "Some items could not be synchronized.",
-	"Local Additions":   "Receive only: changes made here are not sent.",
-	"Unexpected Items":  "Only encrypted data belongs here.",
+	"Loading":              "The state of this folder has not been read yet.",
+	"Unknown":              "Syncthing has said nothing about this folder yet.",
+	"Unshared":             "Not shared with another device yet.",
+	"Paused":               "On hold. Its files are not compared.",
+	"Stopped":              "Stopped by an error. Its files are not compared.",
+	"Up to Date":           "This computer has the latest version.",
+	"Starting":             "Syncthing is starting the folder.",
+	"Waiting to Scan":      "Waiting for other folders before scanning.",
+	"Scanning":             "Looking for changes on this computer.",
+	"Waiting to Sync":      "Waiting for other folders before syncing.",
+	"Preparing to Sync":    "Gathering the changes to synchronize.",
+	"Syncing":              "Downloading changes from other devices.",
+	"Waiting to Clean":     "Waiting to remove old versions of files.",
+	"Cleaning Versions":    "Removing old versions of files.",
+	"Out of Sync":          "Not everything here is the latest version.",
+	"Failed Items":         "Some items could not be synchronized.",
+	"Waiting for a Device": "No connected device has the missing files.\nIt goes on when one does.",
+	"Local Additions":      "Receive only: changes made here are not sent.",
+	"Unexpected Items":     "Only encrypted data belongs here.",
 
 	"Ignored":           "Left out by the ignore patterns, not synchronized.",
 	"Conflict Copy":     "Changed on two devices, and this copy lost.\nIt is synced like any other file.",
@@ -47,7 +48,7 @@ var meanings = map[string]string{
 
 const notTaken = "Send only: changes from others are not applied."
 
-var counted = regexp.MustCompile(`^(Failed|Out of sync|Changed only here|Unexpected): \d`)
+var counted = regexp.MustCompile(`^(Failed|Waiting for a device|Out of sync|Changed only here|Unexpected): \d`)
 
 // Counted tells whether a line of an explanation is about numbers. Those come
 // first and are headings.
@@ -60,8 +61,11 @@ func FolderHelp(state, folderType string, status syncthing.FolderStatus, size fu
 	}
 	var lines []string
 	add := func(line string) { lines = append(lines, line) }
-	if failed := max(status.Errors, status.PullErrors); failed > 0 {
+	if failed := status.Failed(); failed > 0 {
 		add("Failed: " + items(failed))
+	}
+	if status.Waiting > 0 {
+		add("Waiting for a device: " + items(status.Waiting))
 	}
 	if status.NeedTotalItems > 0 {
 		add("Out of sync: " + items(status.NeedTotalItems) + ", " + size(status.NeedBytes))
@@ -97,15 +101,15 @@ func FolderHere(status syncthing.FolderStatus) Here {
 // FolderSync is the color of a folder's mark. It means the same as for the files
 // in it: a folder that is being scanned was in sync at the last scan, just like
 // they were. That it is scanned is for the word beside it. Before the first scan
-// nobody knows.
-func FolderSync(state string, here Here, scanned bool) Role {
+// nobody knows. Failed items stay red while others are downloaded.
+func FolderSync(state string, status syncthing.FolderStatus, scanned bool) Role {
 	compared, _ := Compared(state)
 	switch {
-	case state == "Stopped" || state == "Failed Items":
+	case state == "Stopped" || compared && status.Failed() > 0:
 		return Danger
 	case !compared || !scanned:
 		return Muted
-	case here == Another:
+	case FolderHere(status) == Another || status.Waiting > 0:
 		return Warning
 	}
 	return Success

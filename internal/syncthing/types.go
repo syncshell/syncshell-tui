@@ -105,7 +105,11 @@ type FolderStatus struct {
 	ReceiveOnlyTotalItems   int    `json:"receiveOnlyTotalItems"`
 	ReceiveOnlyChangedBytes int64  `json:"receiveOnlyChangedBytes"`
 	WatchError              string `json:"watchError"`
+	Waiting                 int    `json:"-"` // of Errors, see CountWaiting
 }
+
+// Failed counts the items that somebody has to look at.
+func (s FolderStatus) Failed() int { return max(0, max(s.Errors, s.PullErrors)-s.Waiting) }
 
 // Connections is the daemon's current peer connection state.
 type Connections struct {

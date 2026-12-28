@@ -206,3 +206,26 @@ func TestChangeDuringAReloadIsReadSoon(t *testing.T) {
 		}
 	})
 }
+
+// A summary has only the number of errors. That a switched off computer is the
+// reason stands in their texts, which are read before the folder is shown.
+func TestSummaryTellsWaitingFromFailed(t *testing.T) {
+	t.Parallel()
+	const gone = "syncing: no connected device has the required version of this file"
+	summary := syncthing.Event{ID: 5, Type: "FolderSummary", Data: json.RawMessage(
+		`{"folder":"docs","summary":{"state":"idle","errors":2,"pullErrors":2,"needTotalItems":2}}`)}
+	for want, texts := range map[string][2]string{
+		"Waiting for a Device": {gone, "syncing: finishing: pull: connection closed"},
+		"Failed Items":         {gone, "permission denied"},
+	} {
+		client := &fakeClient{failed: []syncthing.FileItem{{Path: "a", Error: texts[0]}, {Path: "b", Error: texts[1]}}}
+		m := clientModel(client)
+		m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}}
+		m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {State: "idle"}}
+		events := []syncthing.Event{summary}
+		m, _ = m.updateEvents(eventsMsg{generation: m.generation, cursor: 5, events: events, waiting: countWaiting(m.ctx, client, events)})
+		if got := m.folderStatus(m.snapshot.Config.Folders[0]).label; got != want {
+			t.Errorf("%q: %q, want %q", texts, got, want)
+		}
+	}
+}

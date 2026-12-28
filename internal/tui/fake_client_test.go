@@ -36,6 +36,7 @@ type fakeClient struct {
 	ignores        []string                           // of every folder
 	tree           map[string][]syncthing.BrowseEntry // directory -> entries, of every folder
 	needed         []syncthing.FileItem
+	failed         []syncthing.FileItem
 	files          map[string]syncthing.FileInfo
 	asked          []string // paths of FileInfo
 	config         string   // set if the files are on this disk
@@ -300,6 +301,9 @@ func (f *fakeClient) FolderItems(ctx context.Context, kind syncthing.ItemKind, _
 	page := syncthing.ItemPage{Files: []syncthing.FileItem{{Name: "changed.txt"}}}
 	if kind == syncthing.ItemsNeeded {
 		page = syncthing.ItemPage{Queued: []syncthing.FileItem{{Name: "queued.txt"}}, Rest: f.needed}
+	}
+	if kind == syncthing.ItemsFailed {
+		page.Errors = f.failed
 	}
 	return page, f.request(ctx)
 }

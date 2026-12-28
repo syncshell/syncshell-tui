@@ -208,6 +208,9 @@ func (m Model) itemsTotal(state *itemsState, folderID string) int {
 func (m Model) itemStatus(kind syncthing.ItemKind, folderID string, item syncthing.FileItem) resourceStatus {
 	switch kind {
 	case syncthing.ItemsFailed:
+		if syncthing.WaitsForDevice(item.Error) {
+			return resourceStatus{role: roleWarning}
+		}
 		return resourceStatus{role: roleDanger}
 	case syncthing.ItemsLocalChanges:
 		encrypted := slices.ContainsFunc(m.snapshot.Config.Folders, func(folder syncthing.Folder) bool {

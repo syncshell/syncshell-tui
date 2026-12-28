@@ -32,6 +32,7 @@ type eventsMsg struct {
 	events     []syncthing.Event
 	cursor     int64
 	gap        bool
+	waiting    map[string]int // folder errors that only wait for a device
 	err        error
 }
 
@@ -55,9 +56,36 @@ func pollEventsCmd(
 		}
 		return eventsMsg{
 			generation: generation, events: events, cursor: cursor,
-			gap: len(events) == eventLimit,
+			gap: len(events) == eventLimit, waiting: countWaiting(ctx, client, events),
 		}
 	}
+}
+
+// countWaiting reads what the summaries leave out, before they are shown: else
+// a folder that only waits for a device would be red for a moment.
+func countWaiting(ctx context.Context, client Client, events []syncthing.Event) map[string]int {
+	latest := map[string]syncthing.FolderStatus{}
+	for _, event := range events {
+		if data, ok := folderSummary(event); ok {
+			latest[data.Folder] = data.Summary
+		}
+	}
+	waiting := map[string]int{}
+	for id, status := range latest {
+		if count := syncthing.CountWaiting(ctx, client, id, status); count > 0 {
+			waiting[id] = count
+		}
+	}
+	return waiting
+}
+
+type folderSummaryData struct {
+	Folder  string                 `json:"folder"`
+	Summary syncthing.FolderStatus `json:"summary"`
+}
+
+func folderSummary(event syncthing.Event) (data folderSummaryData, ok bool) {
+	return data, event.Type == "FolderSummary" && json.Unmarshal(event.Data, &data) == nil
 }
 
 func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
@@ -76,6 +104,12 @@ func (m Model) updateEvents(msg eventsMsg) (Model, tea.Cmd) {
 	}
 	m.snapshot.Cursor = cursor
 	reload := m.applyEvents(msg.events)
+	for id, count := range msg.waiting {
+		if status, known := m.snapshot.FolderStatus[id]; known {
+			status.Waiting = count
+			m.snapshot.FolderStatus[id] = status
+		}
+	}
 	m.polling = true
 	poll := pollEventsCmd(m.ctx, m.client, m.generation, cursor)
 	var refresh tea.Cmd
@@ -113,11 +147,8 @@ func (m *Model) applyEvents(events []syncthing.Event) (reload bool) {
 				m.downloadProgress = progress
 			}
 		case "FolderSummary":
-			var data struct {
-				Folder  string                 `json:"folder"`
-				Summary syncthing.FolderStatus `json:"summary"`
-			}
-			if json.Unmarshal(event.Data, &data) != nil || m.snapshot.FolderStatus == nil {
+			data, ok := folderSummary(event)
+			if !ok || m.snapshot.FolderStatus == nil {
 				reload = true
 				continue
 			}

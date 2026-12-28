@@ -77,9 +77,11 @@ func (m Model) folderActivityRows(
 		lines = append(lines, m.fieldRow(m.icon("circle-alert"), "Error",
 			m.styles.danger.Render(sanitize(status.Error)), width))
 	}
-	if status.PullErrors > 0 || status.Errors > 0 {
-		lines = append(lines, m.fieldRow(m.icon("circle-alert"), "Failed Items",
-			formatCount(max(status.PullErrors, status.Errors)), width))
+	if failed := status.Failed(); failed > 0 {
+		lines = append(lines, m.fieldRow(m.icon("circle-alert"), "Failed Items", formatCount(failed), width))
+	}
+	if status.Waiting > 0 {
+		lines = append(lines, m.fieldRow(m.icon("clock"), "Waiting for a Device", formatCount(status.Waiting), width))
 	}
 	if status.ReceiveOnlyTotalItems > 0 {
 		lines = append(lines, m.fieldRow(m.icon("arrow-down-up"),

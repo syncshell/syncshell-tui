@@ -88,6 +88,8 @@ func (m Model) programStatus() programStatus {
 		return programStatus{"working", "Scanning " + countNoun(folders("scanning", "scan-waiting", "cleaning", "clean-waiting"), "folder")}
 	case total > 0 && counts["paused"] == total:
 		return programStatus{"idle", "All folders paused"}
+	case counts["device-waiting"] > 0:
+		return programStatus{"idle", countNoun(counts["device-waiting"], "folder") + " waiting for a device"}
 	case counts["outofsync"] > 0:
 		return programStatus{"idle", countNoun(counts["outofsync"], "folder") + " out of sync"}
 	}

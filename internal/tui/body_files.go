@@ -94,7 +94,7 @@ func (m Model) onFiles() bool { return m.activeTab == overviewTab && m.focus == 
 // folderTotals changes whenever other files may be in a folder.
 func (m Model) folderTotals(folder syncthing.Folder) string {
 	status := m.snapshot.FolderStatus[folder.ID]
-	return fmt.Sprint(m.folderStatus(folder).label, status.NeedTotalItems, status.Errors, status.PullErrors,
+	return fmt.Sprint(m.folderStatus(folder).label, status.NeedTotalItems, status.Errors, status.PullErrors, status.Waiting,
 		status.ReceiveOnlyTotalItems, status.LocalFiles, status.LocalDirectories, status.LocalBytes, folder.Path, folder.Type, m.unscanned(folder.ID))
 }
 
@@ -356,7 +356,7 @@ func (s *fileSource) exceptions(ctx context.Context, client Client, folderID, st
 	s.mu.Unlock()
 	known.mu.Lock()
 	defer known.mu.Unlock()
-	totals := fmt.Sprint(state, status.NeedTotalItems > 0, status.ReceiveOnlyTotalItems > 0, status.Errors+status.PullErrors)
+	totals := fmt.Sprint(state, status.NeedTotalItems > 0, status.ReceiveOnlyTotalItems > 0, status.Errors+status.PullErrors, status.Waiting)
 	if known.state == totals && time.Since(known.read) < exceptionsAge {
 		return known.found, nil
 	}
@@ -532,7 +532,7 @@ func (m Model) topRow(folder syncthing.Folder) fileRow {
 	key := fileKey{folder: folder.ID}
 	here := filetree.FolderHere(status)
 	entry := filetree.Entry{Name: folderName(folder), Dir: true, Size: status.LocalBytes, Here: here,
-		Sync: filetree.FolderSync(state, here, !m.unscanned(folder.ID)), Help: filetree.FolderHelp(state, folder.Type, status, formatBytes)}
+		Sync: filetree.FolderSync(state, status, !m.unscanned(folder.ID)), Help: filetree.FolderHelp(state, folder.Type, status, formatBytes)}
 	if shown.role != roleSuccess {
 		entry.State, entry.Role = state, treeRole(shown.role)
 	}

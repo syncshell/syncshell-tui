@@ -52,3 +52,31 @@ func TestLocalChangesWithoutADisk(t *testing.T) {
 		}
 	}
 }
+
+// A file that no connected device can send is no failure, and its directory
+// does not count it as one.
+func TestWaitingForADeviceIsNoFailure(t *testing.T) {
+	t.Parallel()
+	const gone = "syncing: no connected device has the required version of this file"
+	found := Exceptions{
+		Need: []syncthing.FileItem{{Name: "a.txt"}, {Name: "b.txt"}, {Name: "far/c.txt"}, {Name: "bad/d.txt"}, {Name: "bad/e.txt"}},
+		Failed: []syncthing.FileItem{{Path: "a.txt", Error: gone}, {Path: "b.txt", Error: "permission denied"},
+			{Path: "far/c.txt", Error: gone}, {Path: "bad/d.txt", Error: gone}, {Path: "bad/e.txt", Error: "permission denied"}},
+	}
+	want := map[string]struct {
+		state string
+		role  Role
+	}{
+		"a.txt": {"Waiting for a Device", Warning}, "b.txt": {"Failed: permission denied", Danger},
+		"far": {"1 item out of sync", Warning}, "bad": {"1 item failed", Danger},
+	}
+	entries := List(Folder{Type: "sendreceive", State: "Failed Items"}, "", nil, found).Entries
+	if len(entries) != len(want) {
+		t.Errorf("%d rows, want %d", len(entries), len(want))
+	}
+	for _, entry := range entries {
+		if entry.State != want[entry.Name].state || entry.Sync != want[entry.Name].role {
+			t.Errorf("%s: %q in %d, want %+v", entry.Name, entry.State, entry.Sync, want[entry.Name])
+		}
+	}
+}

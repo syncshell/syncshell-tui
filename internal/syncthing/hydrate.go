@@ -117,6 +117,7 @@ func (c *Client) HydrateFolders(ctx context.Context, snapshot *Snapshot) {
 				"folder "+folder.ID+" status: "+err.Error())
 			continue
 		}
+		status.Waiting = CountWaiting(ctx, c, folder.ID, status)
 		snapshot.FolderStatus[folder.ID] = status
 	}
 }

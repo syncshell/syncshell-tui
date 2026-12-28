@@ -53,7 +53,7 @@ func folderStatus(folder syncthing.Folder, status syncthing.FolderStatus) resour
 		role = roleSuccess
 	case "paused", "outofsync", "localadditions", "localunencrypted",
 		"syncing", "sync-preparing", "sync-waiting",
-		"scanning", "scan-waiting", "cleaning", "clean-waiting", "starting":
+		"scanning", "scan-waiting", "cleaning", "clean-waiting", "starting", "device-waiting":
 		role = roleWarning
 	case "stopped", "faileditems":
 		role = roleDanger
@@ -101,6 +101,8 @@ func folderState(folder syncthing.Folder, status syncthing.FolderStatus) string 
 		return fmt.Sprintf("Out of Sync (%d)", status.NeedTotalItems)
 	case "faileditems":
 		return "Failed Items"
+	case "device-waiting":
+		return "Waiting for a Device"
 	case "localadditions":
 		return "Local Additions"
 	case "localunencrypted":
@@ -133,8 +135,14 @@ func folderStateCode(folder syncthing.Folder, status syncthing.FolderStatus) str
 	if status.State == "" {
 		return "unknown"
 	}
-	if status.Errors > 0 || status.PullErrors > 0 {
+	if status.State == "syncing" {
+		return status.State // one unreadable file must not hide a whole download
+	}
+	if status.Failed() > 0 {
 		return "faileditems"
+	}
+	if status.Waiting > 0 {
+		return "device-waiting"
 	}
 	if status.State != "idle" {
 		return status.State

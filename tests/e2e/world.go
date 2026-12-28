@@ -373,6 +373,7 @@ func reap(home string) {
 //	option NAME JSON   A gets that option
 //	ldap FIELD JSON    A gets that LDAP setting
 //	folder FIELD JSON  A's folder gets that field, such as type "sendonly"
+//	reach_b true|false A is connected to B or not
 //	refuse METHOD PATH the next write of the TUI that starts like this fails
 //
 // and the checks of expect.
@@ -437,6 +438,8 @@ func (w *world) do(folder, action string) error {
 			"type": "simple", "params": map[string]string{"keep": "5"}}}, nil)
 	case "error":
 		return w.api(w.a, "POST", "/rest/system/error", arg, nil)
+	case "reach_b":
+		return w.api(w.a, "PATCH", "/rest/config/devices/"+w.b.deviceID, map[string]any{"paused": arg != "true"}, nil)
 	case "forget_b":
 		return w.api(w.a, "DELETE", "/rest/config/devices/"+w.b.deviceID, nil, nil)
 	case "local_folder":
