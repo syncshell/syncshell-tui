@@ -496,7 +496,7 @@ func firstChange(before, after string) string {
 }
 
 // uptime counts on by itself, and the rates make room for the age.
-var uptime = regexp.MustCompile(`Uptime: (\d+[dhm] ?)+\s*|[↓↑v^󰇚󰕒] [\d.]+ \w+/s\s*`)
+var uptime = regexp.MustCompile(`Up(?:time)?: (\d+[dhm] ?)+\s*|[↓↑v^󰇚󰕒] [\d.]+ \w+/s\s*`)
 
 func ageless(screen string) string {
 	screen = uptime.ReplaceAllString(ansi.Strip(screen), "")
