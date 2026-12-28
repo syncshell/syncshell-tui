@@ -476,3 +476,36 @@ func TestAKeptVersionEndsItsConflict(t *testing.T) {
 		t.Errorf("after a failure: %v, %d conflicts, reads again %t", failed.err, len(failed.conflicts.groups), failed.conflicts.loading)
 	}
 }
+
+// Compare led to a page that only said to open both files elsewhere.
+func TestVersionsThatAreNoTextOpenInTheirProgram(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		current, copied string
+		both            bool
+	}{
+		"texts": {"one\n", "two\n", false}, "pictures": {"\x89PNG\x00\x01", "\x89PNG\x00\x02", true},
+		"one of them": {"one\n", "\x00\x01", true}, "a long text": {strings.Repeat("ü", 9000), "x" + strings.Repeat("ü", 9000), false},
+	} {
+		m := twoVersions(t, test.current, test.copied)
+		m.client = &fakeClient{config: "/config.xml"}
+		lookForNoText(m.conflicts.groups, "")
+		view := ansi.Strip(m.conflictDetailView(80))
+		if strings.Contains(view, "Open both versions") != test.both || strings.Contains(view, "Compare") == test.both {
+			t.Errorf("%s:\n%s", name, view)
+		}
+		if !test.both {
+			continue
+		}
+		opened, command := m.dispatchAction(actionEntry{kind: actionOpenBoth, target: m.conflicts.groups[0].Copies[0].Path})
+		if command == nil || !strings.Contains(opened.feedback.text, "both versions of notes.txt") || opened.task != nil {
+			t.Errorf("%s: note %q, task %T", name, opened.feedback.text, opened.task)
+		}
+	}
+	m := twoVersions(t, "a", "b")
+	m.conflicts.groups[0].Copies[0].Bytes = compareLimit + 1
+	lookForNoText(m.conflicts.groups, "")
+	if view := ansi.Strip(m.conflictDetailView(80)); !strings.Contains(view, "Open both versions") {
+		t.Errorf("a file that is too large to compare:\n%s", view)
+	}
+}

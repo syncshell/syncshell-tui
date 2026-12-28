@@ -107,6 +107,36 @@ func compareTexts(root, home, left, right string) ([]textdiff.Row, string, error
 	return rows, note, nil
 }
 
+// markNoText looks at the start of the versions of each conflict, so that only
+// texts offer a comparison. What cannot be read stays as it is.
+func markNoText(ctx context.Context, client Client, home string, groups []conflictdomain.Group) {
+	limited, cancel := context.WithTimeout(ctx, hostVerifyTimeout)
+	defer cancel()
+	if len(groups) > 0 && localfiles.CanRead(limited, client) == nil {
+		lookForNoText(groups, home)
+	}
+}
+
+// lookForNoText is markNoText for files that may be read.
+func lookForNoText(groups []conflictdomain.Group, home string) {
+	look := func(root string, file *conflictdomain.File) {
+		if !file.Available {
+			return
+		}
+		start, err := localfiles.ReadStart(root, home, file.Path, 8192)
+		file.NoText = file.Bytes > compareLimit || err == nil && !textdiff.StartsAsText(start)
+	}
+	for _, group := range groups {
+		if group.Current == nil {
+			continue // nothing to compare with
+		}
+		look(group.Root, group.Current)
+		for index := range group.Copies {
+			look(group.Root, &group.Copies[index])
+		}
+	}
+}
+
 func (m Model) updateCompare(msg compareMsg) (Model, tea.Cmd) {
 	state := m.compare()
 	if state == nil || msg.generation != m.generation || msg.requestID != state.requestID {

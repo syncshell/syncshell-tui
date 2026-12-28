@@ -186,12 +186,15 @@ func (m Model) openFile(directory bool) (Model, tea.Cmd) {
 	return m.openLocal(folder, target)
 }
 
-// openLocal opens a file or a directory of a folder in the program for it.
-func (m Model) openLocal(folder syncthing.Folder, target string) (Model, tea.Cmd) {
+// openLocal opens files or a directory of a folder in the program for them.
+func (m Model) openLocal(folder syncthing.Folder, target string, more ...string) (Model, tea.Cmd) {
 	client, ctx, generation := m.client, m.ctx, m.generation
 	home, name := m.snapshot.System.Tilde, path.Base(target)
 	if target == "" {
 		name = folderName(folder)
+	}
+	if len(more) > 0 {
+		name = "both versions of " + name
 	}
 	m.feedback = footerNote{text: "Opening " + sanitize(name), role: roleMuted}
 	return m, func() tea.Msg {
@@ -201,7 +204,12 @@ func (m Model) openLocal(folder syncthing.Folder, target string) (Model, tea.Cmd
 		if !capabilities.Open {
 			return fileOpenedMsg{generation, name, errors.New(capabilities.Reason)}
 		}
-		return fileOpenedMsg{generation, name, localfiles.Open(openCtx, folder.Path, home, target)}
+		for _, one := range append([]string{target}, more...) {
+			if err := localfiles.Open(openCtx, folder.Path, home, one); err != nil {
+				return fileOpenedMsg{generation, name, err}
+			}
+		}
+		return fileOpenedMsg{generation, name, nil}
 	}
 }
 

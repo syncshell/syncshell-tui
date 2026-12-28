@@ -67,6 +67,7 @@ const (
 	actionShutdown
 	actionRestoreConflict
 	actionKeepVersion
+	actionOpenBoth
 
 	// Answers to the selected notice.
 	actionNoticeSettings

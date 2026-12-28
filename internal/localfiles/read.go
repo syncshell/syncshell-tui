@@ -28,6 +28,15 @@ func CanRead(ctx context.Context, instance Instance) error {
 
 // Read returns the content of a file in a folder.
 func Read(root, home, relative string, limit int64) ([]byte, error) {
+	content, err := ReadStart(root, home, relative, limit+1)
+	if int64(len(content)) > limit {
+		return nil, ErrTooLarge
+	}
+	return content, err
+}
+
+// ReadStart returns the first bytes of a file in a folder.
+func ReadStart(root, home, relative string, count int64) ([]byte, error) {
 	root, err := localFolderPath(root, home)
 	if err != nil {
 		return nil, err
@@ -51,12 +60,9 @@ func Read(root, home, relative string, limit int64) ([]byte, error) {
 	if opened, err := file.Stat(); err != nil || !os.SameFile(about, opened) {
 		return nil, errors.New("this file was just replaced; try again")
 	}
-	content, err := io.ReadAll(io.LimitReader(file, limit+1))
+	content, err := io.ReadAll(io.LimitReader(file, count))
 	if err != nil {
 		return nil, fmt.Errorf("this file cannot be read: %w", err)
-	}
-	if int64(len(content)) > limit {
-		return nil, ErrTooLarge
 	}
 	return content, nil
 }

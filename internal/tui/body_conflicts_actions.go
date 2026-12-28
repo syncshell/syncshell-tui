@@ -61,6 +61,12 @@ func (m Model) conflictActions() []actionEntry {
 		versions = append(versions, actionEntry{label: "Open" + cmp.Or(which, " copy"), kind: actionOpenConflictFile, target: file.Path})
 		switch {
 		case !file.Available:
+		case group.Current != nil && group.Current.Available && (group.Current.NoText || file.NoText):
+			beside := "both versions"
+			if len(group.Copies) > 1 {
+				beside = "the current file and " + copied
+			}
+			actions = append(actions, actionEntry{label: "Open " + beside, kind: actionOpenBoth, target: file.Path})
 		case group.Current != nil && group.Current.Available:
 			actions = append(actions, actionEntry{label: "Compare" + which, kind: actionCompareConflict, target: file.Path})
 		case group.Current == nil && m.host.Restore:
@@ -100,6 +106,16 @@ func (m Model) openConflict(target string) (Model, tea.Cmd) {
 		return m, nil
 	}
 	return m.openLocal(syncthing.Folder{ID: group.FolderID, Label: group.FolderName, Path: group.Root}, target)
+}
+
+// openBothVersions is the way to compare pictures and the like: each version in
+// its program.
+func (m Model) openBothVersions(copyPath string) (Model, tea.Cmd) {
+	group, ok := m.selectedConflict()
+	if !ok || group.Current == nil {
+		return m, nil
+	}
+	return m.openLocal(syncthing.Folder{ID: group.FolderID, Label: group.FolderName, Path: group.Root}, group.Path, copyPath)
 }
 
 // conflictCopy finds a copy by its group and path; a refresh may have moved

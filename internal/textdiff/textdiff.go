@@ -36,6 +36,20 @@ func IsText(content []byte) bool {
 	return utf8.Valid(content) && !strings.ContainsRune(string(content), 0)
 }
 
+// StartsAsText is IsText for the first bytes of a file, which may end in the
+// middle of a letter.
+func StartsAsText(start []byte) bool {
+	for cut := 1; cut < utf8.UTFMax && cut <= len(start); cut++ {
+		if last := start[len(start)-cut:]; utf8.RuneStart(last[0]) {
+			if !utf8.FullRune(last) {
+				start = start[:len(start)-cut]
+			}
+			break
+		}
+	}
+	return IsText(start)
+}
+
 // Compare lines up two texts. The kind of line ending does not count as a
 // difference of each line; Endings tells about it.
 func Compare(left, right string) []Row {

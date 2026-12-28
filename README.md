@@ -40,7 +40,7 @@ need it.
 
 - **Every file with its state:** browse and search all folders, see what is
   missing, newer elsewhere or failed, and why
-- **Conflicts:** open both versions or compare them side by side
+- **Conflicts:** compare both versions side by side or open them, and keep one
 - **Everything configurable:** folders, devices, sharing, ignore patterns,
   versioning, encrypted folders, advanced settings
 - **Live:** state, connected devices, rates and uptime at a glance
@@ -94,8 +94,8 @@ to start it.
 - press `p` to pause or resume it; when nothing syncs at all, the header says so
 - press `Ctrl-P` for the rest: add folders and devices, settings, pause or
   rescan all, logs, restart
-- press `2` for notifications and `3` for sync conflicts, where you open both
-  versions, compare them side by side and keep one of them
+- press `2` for notifications and `3` for sync conflicts, where you compare
+  both versions side by side, or open them in their program, and keep one
 
 ## Install
 
@@ -288,10 +288,12 @@ they are tested, also with real Syncthings.
 |         |            | files; they took minutes or never came             |
 |         |            | keep one version of a sync conflict, the other one |
 |         |            | goes to the trash                                  |
+|         |            | versions that are no text open in their program    |
 |         |            | enter stays in the TUI, ctrl+enter leaves it       |
 |         |            | the logo in two colors                             |
 |         |            | rates in the header that do not move the rest      |
 |         |            | plain symbols that fit the fonts of older systems  |
+|         |            | no garbled screen after a resize during the start  |
 | 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |
 |         |            | panes that can be resized, unfolded details        |
 |         |            | open and compare both versions of a conflict       |

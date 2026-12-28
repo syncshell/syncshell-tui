@@ -38,6 +38,7 @@ type File struct {
 	Modified  time.Time
 	By        string // the first letters of the device that changed it last
 	Available bool
+	NoText    bool // known not to be a text that can be compared line by line
 }
 
 // Group collects conflict copies for one original relative path.

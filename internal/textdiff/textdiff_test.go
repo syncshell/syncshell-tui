@@ -112,3 +112,15 @@ func TestVeryDifferentTextsEndSoon(t *testing.T) {
 		t.Errorf("it took %v", took)
 	}
 }
+
+func TestStartOfAFileCanEndInALetter(t *testing.T) {
+	t.Parallel()
+	for start, want := range map[string]bool{
+		"": true, "plan": true, "Gr\xc3": true, "Gr\xc3\xbc": true, "5 \xe2\x82": true, "\xc3": true,
+		"\x00": false, "\x00\x01": false, "\xff": false, "a\x00b": false, "\x89PNG": false, "\xbc\xbc": false,
+	} {
+		if got := StartsAsText([]byte(start)); got != want {
+			t.Errorf("%q: %t, want %t", start, got, want)
+		}
+	}
+}
