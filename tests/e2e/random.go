@@ -137,7 +137,8 @@ func randomKeys(random *rand.Rand, screen string) []string {
 		likely = "y n"
 	case asks(screen):
 		likely = "y y n esc"
-	case strings.Contains(screen, "GUI │") || strings.Contains(screen, "│ GUI"):
+	case strings.Contains(screen, "GUI │") || strings.Contains(screen, "│ GUI") ||
+		strings.Contains(screen, "Advanced Configuration"): // which shows only the tabs beside the open one
 		likely = "j k h l enter enter x esc esc"
 	case strings.Contains(screen, "[ctrl-s] save"):
 		likely = "j j k h l enter enter esc x 1 backspace ctrl+s ctrl+s"
