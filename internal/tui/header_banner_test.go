@@ -37,7 +37,7 @@ func TestBannerHasLogoDeviceAndState(t *testing.T) {
 	if want := " " + bannerLogo[1][0] + bannerLogo[1][1] + "  @☗ xps "; !strings.HasPrefix(rows[1], want) || !strings.HasPrefix(rows[0], " "+bannerLogo[0][0]+bannerLogo[0][1]) {
 		t.Errorf("left side:\n%s", strings.Join(rows, "\n"))
 	}
-	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "Uptime: 2d 2h         ↓ 2.0 KiB/s  ↑ 0 B/s") || !strings.Contains(rows[0], "●") {
+	if !strings.HasSuffix(strings.TrimRight(rows[1], " "), "   ↓ 2.0 KiB/s  ↑ 0 B/s") || !strings.Contains(rows[0], "●") {
 		t.Errorf("right side:\n%s", strings.Join(rows, "\n"))
 	}
 	if strings.Contains(strings.Join(rows, ""), "PAUSED") {
@@ -170,5 +170,36 @@ func TestTheUptimeStaysWhereItIs(t *testing.T) {
 				t.Fatalf("the uptime moved from %d to %d, or the rates have gaps:\n%s", at, now, view)
 			}
 		}
+	}
+}
+
+func TestHeaderHasTheTotalAndTheUptimeInTheMiddle(t *testing.T) {
+	t.Parallel()
+	m := bannerModel("xps")
+	m.snapshot.Config.Folders = []syncthing.Folder{{ID: "docs"}, {ID: "music"}, {ID: "old", Paused: true}}
+	m.snapshot.FolderStatus = map[string]syncthing.FolderStatus{"docs": {LocalBytes: 100 << 30}}
+	last := func(width, height int) string {
+		m.width, m.height = width, height
+		lines := strings.Split(ansi.Strip(m.headerView(width)), "\n")
+		return lines[len(lines)-1]
+	}
+	if line := last(200, 40); strings.Contains(line, "GiB)") {
+		t.Errorf("a part of the total: %q", line)
+	}
+	m.snapshot.FolderStatus["music"] = syncthing.FolderStatus{LocalBytes: 17 << 30}
+	line := last(200, 40)
+	before, after, _ := strings.Cut(line, "Uptime: 2d 2h")
+	if !strings.Contains(before, "☗ xps (117 GiB) ") || ansi.StringWidth(before) != (200-len("Uptime: 2d 2h"))/2 || !strings.Contains(after, "↓ 2.0 KiB/s") {
+		t.Errorf("not in the middle: %q", line)
+	}
+	for width := wideWidth; width <= 220; width++ {
+		line := last(width, 40)
+		total, uptime, rates := strings.Index(line, "(117 GiB)"), strings.Index(line, "Uptime: 2d 2h"), strings.Index(line, "↓ 2.0 KiB/s  ↑ 0 B/s")
+		if !strings.Contains(line, "xps") || rates < 0 || uptime < 0 && width >= 100 || total < 0 && width >= 105 || uptime >= 0 && (uptime < total || uptime > rates) {
+			t.Fatalf("%d columns: %q", width, line)
+		}
+	}
+	if line := last(140, bannerHeight-1); !strings.Contains(line, "☗ xps (117 GiB)   ↓") {
+		t.Errorf("in one row: %q", line)
 	}
 }

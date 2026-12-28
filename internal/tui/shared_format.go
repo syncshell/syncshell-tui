@@ -28,7 +28,10 @@ func formatBytes(value int64) string {
 const rateWidth = len("99.9 KiB/s")
 
 // formatRate has at most three digits, so rateWidth is enough for every rate.
-func formatRate(value int64) string {
+func formatRate(value int64) string { return formatShortly(value) + "/s" }
+
+// formatShortly has at most three digits, for places that everybody looks at.
+func formatShortly(value int64) string {
 	number, unit := float64(value), 0
 	for ; number >= 999.5; unit++ {
 		number /= 1024
@@ -37,7 +40,7 @@ func formatRate(value int64) string {
 	if unit == 0 || number >= 99.95 {
 		text = fmt.Sprintf("%.0f", number)
 	}
-	return text + " " + []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}[unit] + "/s"
+	return text + " " + []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB"}[unit]
 }
 
 func formatTimestamp(value time.Time) string {

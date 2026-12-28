@@ -94,7 +94,8 @@ func (m Model) headerView(width int) string {
 		return m.bannerView(width)
 	}
 	// From the least important to the most: what does not fit goes first.
-	right, left := m.syncStateText(), m.deviceTitle(width/3)
+	right, device := m.syncStateText(), m.deviceTitle(width/3)
+	left := device
 	room := width - ansi.StringWidth(left+right) - 4
 	take := func(text string, gap int) bool {
 		if text == "" || ansi.StringWidth(text)+gap > room {
@@ -109,13 +110,16 @@ func (m Model) headerView(width int) string {
 	if logo := m.logoText([2]string{"SYNC", "SHELL"}); take(logo, 2) {
 		left = logo + "  " + left
 	}
-	if m.trafficText() != "" {
+	if m.trafficKnown() {
 		if rates := m.ratesText(); rates != "" && take(rates+m.ratesGap(), 3) {
 			left += "   " + rates + m.ratesGap()
 		}
 		if up := m.uptimeText(); take(up, 3) {
 			left += "   " + up
 		}
+	}
+	if total := m.totalText(); take(total, 1) {
+		left = strings.Replace(left, device, device+" "+total, 1)
 	}
 	return edgeCell(" "+left, right+" ", width)
 }

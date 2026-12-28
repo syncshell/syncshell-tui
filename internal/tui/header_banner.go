@@ -40,17 +40,32 @@ func (m Model) bannerShift() int {
 // rows is the height of the window without the additional rows of the banner.
 func (m Model) rows() int { return m.height - m.bannerShift() }
 
-// bannerView has the logo and the device on the left, and on the right the state
-// and below it what goes on.
+// bannerView has the logo and the device on the left, the state and the rates on
+// the right, and the uptime between them.
 func (m Model) bannerView(width int) string {
-	right := []string{m.syncStateText(), m.trafficText()}
+	state := m.syncStateText()
 	if extra := m.syncStateExtra(); extra != "" {
-		right[0] += "  " + extra
+		state += "  " + extra
 	}
 	logo := func(row int) string { return " " + m.logoText(bannerLogo[row]) }
-	room := width - ansi.StringWidth(logo(1)+right[1]) - 8
-	device := m.styles.muted.Render("  @") + m.deviceTitle(room)
-	return edgeCell(logo(0), right[0]+" ", width) + "\n" + edgeCell(logo(1)+device, right[1]+" ", width)
+	const gap = 3
+	uptime, rates, ratesRoom := "", "", 0
+	if m.trafficKnown() {
+		uptime, rates = m.uptimeText(), m.ratesText()
+		ratesRoom = ansi.StringWidth(rates + m.ratesGap())
+	}
+	taken := ansi.StringWidth(logo(1)) + ansi.StringWidth(uptime) + ratesRoom + 2*gap + 1
+	device := m.styles.muted.Render("  @") + m.deviceTitle(width-taken-len("  @H  "))
+	left := logo(1) + device
+	if total := m.totalText(); total != "" && ansi.StringWidth(device)+1+ansi.StringWidth(total)+taken <= width {
+		left += " " + total
+	}
+	// In the middle, or as close to it as the device leaves room.
+	at := max((width-ansi.StringWidth(uptime))/2, ansi.StringWidth(left)+gap)
+	if uptime != "" && at+ansi.StringWidth(uptime)+gap+ratesRoom+1 <= width {
+		left += strings.Repeat(" ", at-ansi.StringWidth(left)) + uptime
+	}
+	return edgeCell(logo(0), state+" ", width) + "\n" + edgeCell(left, rates+" ", width)
 }
 
 func (m Model) deviceTitle(room int) string {
@@ -62,16 +77,23 @@ func (m Model) deviceTitle(room int) string {
 		m.styles.text.Bold(true).Render(truncate(m.instanceName(), max(8, room)))
 }
 
-// trafficText is empty while nobody knows.
-func (m Model) trafficText() string {
-	if m.link != linkOnline || m.snapshot.System.StartTime.IsZero() {
+// totalText is how much this computer has of all folders. It is empty until each
+// one that is not paused has been read: a part would look like all of it.
+func (m Model) totalText() string {
+	for _, folder := range m.snapshot.Config.Folders {
+		if _, read := m.snapshot.FolderStatus[folder.ID]; !read && !folder.Paused {
+			return ""
+		}
+	}
+	_, bytes := m.localTotal()
+	if bytes == 0 {
 		return ""
 	}
-	text := m.uptimeText()
-	if rates := m.ratesText(); rates != "" {
-		text += "   " + m.ratesGap() + rates
-	}
-	return text
+	return m.styles.info.Render("(" + formatShortly(bytes) + ")")
+}
+
+func (m Model) trafficKnown() bool {
+	return m.link == linkOnline && !m.snapshot.System.StartTime.IsZero()
 }
 
 func (m Model) uptimeText() string {
@@ -83,8 +105,8 @@ func (m Model) uptime() time.Duration {
 	return time.Duration(m.snapshot.System.Uptime)*time.Second + time.Since(m.updatedAt)
 }
 
-// ratesGap is what the rates leave of their room. It goes beside the uptime,
-// which then stays where it is.
+// ratesGap is what the rates leave of their room, so that nothing beside them
+// moves.
 func (m Model) ratesGap() string {
 	const room = 2*(len("v ")+rateWidth) + len("  ")
 	return strings.Repeat(" ", max(0, room-ansi.StringWidth(m.ratesText())))
