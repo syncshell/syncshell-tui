@@ -4,7 +4,7 @@
   <a href="https://github.com/syncshell/syncshell-tui/actions/workflows/ci.yml">
     <img
       alt="CI"
-      src="https://img.shields.io/github/actions/workflow/status/syncshell/syncshell-tui/ci.yml?branch=main&amp;style=flat-square&amp;logo=github&amp;logoColor=white&amp;label=CI&amp;labelColor=2e3440"
+      src="https://img.shields.io/github/actions/workflow/status/syncshell/syncshell-tui/ci.yml?branch=dev&amp;style=flat-square&amp;logo=github&amp;logoColor=white&amp;label=CI&amp;labelColor=2e3440"
     ></a>
   <a href="https://github.com/syncshell/syncshell-tui/releases">
     <img

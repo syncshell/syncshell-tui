@@ -1,9 +1,12 @@
 name: ci
 
+# main only gets commits that dev has checked, so it does not check them again.
 on:
   push:
+    branches-ignore: [main]
   pull_request:
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,8 +16,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # GitHub often has no Mac with Apple silicon free.
-        os: [ubuntu-latest, macos-15-intel, windows-latest]
+        # GitHub often has no Mac free, and the run fails after 15 minutes. So
+        # only a release waits for one, and a run started by hand.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch'
+          && '["ubuntu-latest", "windows-latest", "macos-15-intel"]'
+          || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
