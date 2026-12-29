@@ -121,8 +121,8 @@ func (m Model) openSelected() (Model, tea.Cmd) {
 		return m, nil
 	}
 	if at := m.detailSection; m.activeTab == conflictsTab && m.region == focusDetail && at < len(actions) &&
-		actions[at].kind == actionOpenConflictFile {
-		return m.dispatchAction(actions[at]) // the version that is chosen
+		(actions[at].kind == actionOpenConflictFile || actions[at].then == actionOpenConflictFile) {
+		return m.dispatchAction(actions[at]) // the version that is chosen, or asks which
 	}
 	return m.dispatchAction(actions[first])
 }

@@ -151,10 +151,6 @@ func (m Model) taskFooterView(width int) string {
 		}
 	case *confirmState:
 		hints = []footerHint{{"y", "confirm", 0}, {"n/esc", "cancel", 0}, {"q", "quit", 1}}
-	case *compareState:
-		hints = []footerHint{
-			{"n/N", "next / previous change", 0}, {"j/k", "scroll", 0}, {"h/l", "sideways", 2}, {"esc", "close", 0}, {"q", "quit", 1},
-		}
 	case *viewerState:
 		hints = []footerHint{
 			{"j/k", "scroll", 0}, {"r", "refresh", 0}, {"esc", "close", 0}, {"q", "quit", 1},

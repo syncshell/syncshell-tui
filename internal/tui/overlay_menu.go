@@ -263,8 +263,6 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 	case actionOpenConflictFolder:
 		group, _ := m.selectedConflict()
 		return m.openConflict(conflictdomain.Parent(group.Path))
-	case actionCompareConflict:
-		return m.openCompare(entry.target)
 
 	case actionPauseFolders, actionResumeFolders:
 		return m.pauseAllFolders(entry.kind == actionPauseFolders)

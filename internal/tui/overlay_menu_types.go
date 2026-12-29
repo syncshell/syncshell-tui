@@ -49,7 +49,6 @@ const (
 	actionIgnoredEntries
 	actionOpenConflictFile
 	actionOpenConflictFolder
-	actionCompareConflict
 
 	// Immediate writes.
 	actionPauseFolders

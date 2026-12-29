@@ -40,20 +40,16 @@ func verifyHostCmd(ctx context.Context, client localfiles.Instance, generation i
 	}
 }
 
-// conflictActions are the versions of the selected conflict, which open in their
-// program, and then what can be done with them. That stays short however many
-// copies there are: with more than one, a list asks which.
+// conflictActions are the same for every kind of file. They stay few however
+// many copies there are: with more than one, a list asks which.
 func (m Model) conflictActions() []actionEntry {
 	group, ok := m.selectedConflict()
 	if !ok {
 		return nil
 	}
 	var actions []actionEntry
-	if group.Current != nil {
-		actions = append(actions, actionEntry{label: "Open current file", kind: actionOpenConflictFile, target: group.Path})
-	}
-	for index, file := range group.Copies {
-		actions = append(actions, actionEntry{label: "Open " + copyName(group, index), kind: actionOpenConflictFile, target: file.Path})
+	if group.Current != nil && group.Current.Available {
+		actions = append(actions, actionEntry{label: "Open the current file", kind: actionOpenConflictFile, target: group.Path})
 	}
 	offer := func(one, several actionEntry) {
 		copies := m.copiesFor(one.kind, group)
@@ -68,8 +64,8 @@ func (m Model) conflictActions() []actionEntry {
 		}
 	}
 	name := pathpkg.Base(group.Path)
-	offer(actionEntry{label: "Compare", kind: actionCompareConflict},
-		actionEntry{label: "Compare with a copy …", kind: actionChooseCopy})
+	offer(actionEntry{label: "Open the copy", kind: actionOpenConflictFile},
+		actionEntry{label: "Open a copy …", kind: actionChooseCopy})
 	offer(actionEntry{label: "Rename the copy to " + name, kind: actionRestoreConflict},
 		actionEntry{label: "Rename a copy to " + name + " …", kind: actionChooseCopy})
 	if m.canKeepVersion(group) {
@@ -80,21 +76,14 @@ func (m Model) conflictActions() []actionEntry {
 	return append(actions, actionEntry{label: "Open containing folder", kind: actionOpenConflictFolder})
 }
 
-func copyName(group conflictdomain.Group, index int) string {
-	if len(group.Copies) == 1 {
-		return "copy"
-	}
-	return fmt.Sprintf("copy %d", index+1)
-}
-
 // copiesFor are the copies that an action can be done with.
 func (m Model) copiesFor(kind actionKind, group conflictdomain.Group) []int {
 	var fit []int
 	for index, file := range group.Copies {
 		if map[actionKind]bool{
-			actionCompareConflict: file.Available && !file.NoText && group.Current != nil && group.Current.Available && !group.Current.NoText,
-			actionRestoreConflict: file.Available && group.Current == nil && m.host.Restore,
-			actionKeepVersion:     m.canKeepVersion(group),
+			actionOpenConflictFile: file.Available,
+			actionRestoreConflict:  file.Available && group.Current == nil && m.host.Restore,
+			actionKeepVersion:      m.canKeepVersion(group),
 		}[kind] {
 			fit = append(fit, index)
 		}
@@ -111,7 +100,7 @@ func (m Model) chooseCopy(action actionEntry) Model {
 	menu := &actionMenu{title: strings.TrimSuffix(action.label, " …"), subject: "conflict:" + group.ID}
 	for _, index := range m.copiesFor(action.then, group) {
 		file := group.Copies[index]
-		menu.entries = append(menu.entries, actionEntry{label: m.versionText(fmt.Sprintf("Copy %d", index+1), file), kind: action.then, target: file.Path})
+		menu.entries = append(menu.entries, actionEntry{label: m.versionText(fmt.Sprintf("Copy %d", index+1), file, 19), kind: action.then, target: file.Path})
 	}
 	if len(menu.entries) > 0 {
 		m.task = menu

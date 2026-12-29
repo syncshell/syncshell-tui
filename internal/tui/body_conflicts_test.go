@@ -194,18 +194,18 @@ func TestConflictDetailsShowAndChooseVersions(t *testing.T) {
 	t.Parallel()
 	m := twoVersions(t, "one\n", "two\n")
 	shown := screen(m)
-	for _, want := range []string{"[Details]", "Changed on two devices", "by laptop", "by desktop", "Compare", "Open containing folder"} {
+	for _, want := range []string{"[Details]", "Changed on two devices", "by laptop", "by desktop", "Open the current file", "Open the copy", "Open containing folder"} {
 		if strings.Contains(shown, want) != (want != "[Details]") {
 			t.Errorf("%q in\n%s", want, shown)
 		}
 	}
 	m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEnter})
 	var kinds []actionKind
-	for range 7 {
+	for range 6 {
 		kinds = append(kinds, m.detailActions()[m.detailSection].kind)
 		m = sendAll(m, keyPress('j'))
 	}
-	if want := []actionKind{actionOpenConflictFile, actionOpenConflictFile, actionCompareConflict,
+	if want := []actionKind{actionOpenConflictFile, actionOpenConflictFile,
 		actionKeepVersion, actionKeepVersion, actionOpenConflictFolder, actionOpenConflictFile}; !slices.Equal(kinds, want) {
 		t.Errorf("down goes through %v, want %v", kinds, want)
 	}
@@ -214,10 +214,9 @@ func TestConflictDetailsShowAndChooseVersions(t *testing.T) {
 	}
 	// What one clicks on is what gets chosen.
 	for y, line := range strings.Split(screen(m), "\n") {
-		if strings.Contains(line, "Compare") {
-			clicked := sendAll(m, tea.MouseClickMsg{X: 90, Y: y, Button: tea.MouseLeft})
-			if clicked.compare() == nil {
-				t.Errorf("a click on Compare opened %T", clicked.task)
+		if strings.Contains(line, "Keep the copy") {
+			if clicked := sendAll(m, tea.MouseClickMsg{X: 90, Y: y, Button: tea.MouseLeft}); clicked.confirm() == nil {
+				t.Errorf("a click on Keep the copy opened %T", clicked.task)
 			}
 		}
 	}
@@ -238,55 +237,29 @@ func TestConflictDetailsShowAndChooseVersions(t *testing.T) {
 	t.Error("todo.txt is not in the list")
 }
 
-func TestCompareShowsBothVersions(t *testing.T) {
+// A picture and a text look the same, and a long path is never cut off.
+func TestConflictShowsThePathsOfEveryKindOfFile(t *testing.T) {
 	t.Parallel()
-	long := strings.Repeat("same\n", 100)
-	for name, test := range map[string]struct {
-		current, copied string
-		want, never     []string
-	}{
-		"text":      {long + "mine\n\ttab\n", long + "theirs\n\ttab\nmore\n", []string{"101 mine", "| ", "101 theirs", "> ", "more", "2 changes"}, []string{"  1 same"}},
-		"equal":     {"a\n", "a\n", []string{"Both have the same content."}, nil},
-		"endings":   {"a\r\n", "a\n", []string{"No line differs", "end differently"}, nil},
-		"binary":    {"a\x00", "b", []string{"These are not text files.", "Open both"}, nil},
-		"too large": {strings.Repeat("x", compareLimit+1), "b", []string{"are not compared here"}, nil},
-		"controls":  {"a\x1b[31mred\n", "b\n", []string{"a [31mred"}, nil},
-	} {
-		m := twoVersions(t, test.current, test.copied)
+	var labels [][]string
+	for _, content := range []string{"one\n", "\x89PNG\x00\x01"} {
+		m := twoVersions(t, content, content+"more")
 		group := m.conflicts.groups[0]
-		rows, note, err := compareTexts(group.Root, "", group.Path, group.Copies[0].Path)
-		if err != nil {
-			t.Fatal(name, err)
-		}
-		m, _ = m.openCompare(group.Copies[0].Path)
-		m, _ = m.updateCompare(compareMsg{m.generation, m.compare().requestID, rows, note, nil})
-		for _, width := range []int{60, 80, 121} {
-			for _, m.height = range []int{16, 30} {
-				m.width, m.screen.current = width, false
-				assertFrameGeometry(t, m.View().Content, width, m.height)
-			}
-		}
-		shown := screen(m)
-		if name == "text" {
-			if first := sendAll(m, keyPress('g')); first.compare().top != 0 || sendAll(first, keyPress('n')).compare().top == 0 {
-				t.Error("n does not go to the change")
-			}
-			for _, back := range []rune{'N', 'p'} {
-				m.height = 12 + minimumHeight
-				first, second := sendAll(m, keyPress('g'), keyPress('n')), sendAll(m, keyPress('G'), keyPress(back))
-				if first.compare().top != second.compare().top {
-					t.Errorf("%c goes to line %d, n to %d", back, second.compare().top, first.compare().top)
+		for _, width := range []int{29, 40, 80} {
+			view := strings.Join(strings.Fields(ansi.Strip(m.conflictDetailView(width))), "")
+			for _, path := range []string{group.Path, group.Copies[0].Path} {
+				if !strings.Contains(view, path) {
+					t.Errorf("%d columns: no %s in\n%s", width, path, m.conflictDetailView(width))
 				}
 			}
 		}
-		for _, want := range test.want {
-			if !strings.Contains(shown, want) {
-				t.Errorf("%s: no %q in\n%s", name, want, shown)
-			}
+		var found []string
+		for _, action := range m.conflictActions() {
+			found = append(found, action.label)
 		}
-		if m = sendAll(m, tea.KeyPressMsg{Code: tea.KeyEscape}); m.task != nil || m.activeTab != conflictsTab {
-			t.Errorf("%s: esc leaves %T", name, m.task)
-		}
+		labels = append(labels, found)
+	}
+	if !slices.Equal(labels[0], labels[1]) {
+		t.Errorf("a text offers %q, a picture %q", labels[0], labels[1])
 	}
 }
 
@@ -478,31 +451,6 @@ func TestAKeptVersionEndsItsConflict(t *testing.T) {
 	}
 }
 
-// Pictures and the like cannot be compared line by line. Each version opens in
-// its program from its own row.
-func TestOnlyTextsOfferAComparison(t *testing.T) {
-	t.Parallel()
-	for name, test := range map[string]struct {
-		current, copied string
-		compare         bool
-	}{
-		"texts": {"one\n", "two\n", true}, "pictures": {"\x89PNG\x00\x01", "\x89PNG\x00\x02", false},
-		"one of them": {"one\n", "\x00\x01", false}, "a long text": {strings.Repeat("ü", 9000), "x" + strings.Repeat("ü", 9000), true},
-	} {
-		m := twoVersions(t, test.current, test.copied)
-		lookForNoText(m.conflicts.groups, "")
-		if view := ansi.Strip(m.conflictDetailView(80)); strings.Contains(view, "Compare") != test.compare {
-			t.Errorf("%s:\n%s", name, view)
-		}
-	}
-	m := twoVersions(t, "a", "b")
-	m.conflicts.groups[0].Copies[0].Bytes = compareLimit + 1
-	lookForNoText(m.conflicts.groups, "")
-	if view := ansi.Strip(m.conflictDetailView(80)); strings.Contains(view, "Compare") {
-		t.Errorf("a file that is too large to compare:\n%s", view)
-	}
-}
-
 // Every copy used to bring its own lines, which made a long list of actions.
 func TestActionsStayFewWithManyCopies(t *testing.T) {
 	t.Parallel()
@@ -513,27 +461,19 @@ func TestActionsStayFewWithManyCopies(t *testing.T) {
 	}
 	labels := func(m Model) (found []string) {
 		for _, action := range m.conflictActions() {
-			if action.kind != actionOpenConflictFile {
-				found = append(found, action.label)
-			}
+			found = append(found, action.label)
 		}
 		return found
 	}
 	m := conflictModel(many)
 	m.host.Restore = true
-	if got := labels(m); !slices.Equal(got, []string{"Compare with a copy …", "Keep the current file", "Keep a copy …", "Open containing folder"}) {
-		t.Errorf("texts: %q", got)
+	if got := labels(m); !slices.Equal(got, []string{"Open the current file", "Open a copy …", "Keep the current file", "Keep a copy …", "Open containing folder"}) {
+		t.Errorf("actions: %q", got)
 	}
-	m.conflicts.groups[0].Copies[2].NoText = true
-	asked, _ := chooseEntry(t, m.openConflictMenu(), "Compare with a copy …")
-	if menu := asked.menu(); menu == nil || len(menu.entries) != 7 {
-		t.Errorf("a copy that is no text can be compared: %+v", menu)
+	if asked, _ := chooseEntry(t, m.openConflictMenu(), "Open a copy …"); asked.menu() == nil || len(asked.menu().entries) != 8 {
+		t.Errorf("no question which copy to open: %+v", asked.menu())
 	}
-	current.NoText = true
-	if got := labels(m); !slices.Equal(got, []string{"Keep the current file", "Keep a copy …", "Open containing folder"}) {
-		t.Errorf("pictures: %q", got)
-	}
-	asked, _ = chooseEntry(t, m.openConflictMenu(), "Keep a copy …")
+	asked, _ := chooseEntry(t, m.openConflictMenu(), "Keep a copy …")
 	if asked.operation != "" || asked.menu() == nil || len(asked.menu().entries) != 8 {
 		t.Fatalf("no question which of 8: %+v", asked.menu())
 	}
@@ -543,7 +483,29 @@ func TestActionsStayFewWithManyCopies(t *testing.T) {
 		t.Errorf("the seventh copy: %+v", asked.confirm())
 	}
 	m.conflicts.groups[0].Current = nil
-	if got := labels(m); !slices.Equal(got, []string{"Rename a copy to notes.txt …", "Open containing folder"}) {
+	if got := labels(m); !slices.Equal(got, []string{"Open a copy …", "Rename a copy to notes.txt …", "Open containing folder"}) {
 		t.Errorf("without the file itself: %q", got)
+	}
+}
+
+// One version with the time and one with only the day looked like a difference.
+func TestVersionsAreShortenedAlike(t *testing.T) {
+	t.Parallel()
+	m := twoVersions(t, "one\n", "two\n")
+	at := fileTime(m.conflicts.groups[0].Copies[0].Modified)
+	lengths := map[int]bool{}
+	for width := 48; width <= 70; width++ {
+		view, found := ansi.Strip(m.conflictDetailView(width)), 0
+		for _, length := range []int{19, 16, 10} {
+			if strings.Contains(view, at[:length]+" by laptop") && strings.Contains(view, at[:length]+" by desktop") {
+				found, lengths[length] = length, true
+			}
+		}
+		if found == 0 {
+			t.Errorf("%d columns: cut off, or not alike:\n%s", width, view)
+		}
+	}
+	if len(lengths) != 3 {
+		t.Errorf("only the lengths %v were seen", lengths)
 	}
 }

@@ -78,7 +78,6 @@ func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
 			return conflictsMsg{generation: m.generation, requestID: requestID, err: err}
 		}
 		result := conflictdomain.List(ctx, m.client, folders, known)
-		markNoText(ctx, m.client, home, result.Groups)
 		first := conflictsMsg{generation: m.generation, requestID: requestID, result: result}
 		first.rest = func() tea.Msg {
 			ctx, cancel := context.WithTimeout(viewCtx, longOperation)
@@ -89,7 +88,6 @@ func (m Model) loadConflicts(scanScope string) (Model, tea.Cmd) {
 			changed := slices.DeleteFunc(slices.Clone(folders), func(folder syncthing.Folder) bool { return coming[folder.ID] == nil })
 			if len(changed) > 0 {
 				added := conflictdomain.List(ctx, m.client, changed, coming)
-				markNoText(ctx, m.client, home, added.Groups)
 				more.result = result.Replace(changed, added)
 			}
 			return more

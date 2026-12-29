@@ -34,7 +34,6 @@ var iconRegistry = map[string]iconGlyphs{
 	"circle-alert":      {"×", "󰀨", "!"},
 	"clock":             {"◷", "󰥔", "T"},
 	"cloud-download":    {"↓", "󰅢", "v"},
-	"compare":           {"⇄", "󰹳", "="},
 	"copy":              {"+", "󰆏", "c"},
 	"disclosure-closed": {"►", "▶", ">"},
 	"disclosure-open":   {"▼", "▼", "v"},
