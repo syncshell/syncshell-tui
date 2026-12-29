@@ -130,13 +130,16 @@ func (t *term) waitText(pattern string, timeout time.Duration) error {
 
 var marked = regexp.MustCompile(`(?m)^\s*[>▸►] .*`)
 
+// menuKeys is the footer of a menu; the details have no esc.
+var menuKeys = regexp.MustCompile(`\[esc\] ?back.*\[enter\] ?choose`)
+
 // openMenu presses a menu's key and waits until the menu is there: a key sent
 // before would move in it unseen.
 func (t *term) openMenu(key string) error {
 	if err := t.key(key); err != nil {
 		return err
 	}
-	return t.waitText("Enter choose", 10*time.Second)
+	return t.waitText(menuKeys.String(), 10*time.Second)
 }
 
 // selectEntry moves until the line marked "> " (menus) or "▸ "

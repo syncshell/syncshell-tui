@@ -142,7 +142,7 @@ func randomKeys(random *rand.Rand, screen string) []string {
 		likely = "j k h l enter enter x esc esc"
 	case strings.Contains(screen, "[ctrl-s] save"):
 		likely = "j j k h l enter enter esc x 1 backspace ctrl+s ctrl+s"
-	case strings.Contains(screen, "Enter choose"):
+	case menuKeys.MatchString(screen):
 		return append(slices.Repeat([]string{"j"}, random.IntN(20)), "enter")
 	case strings.Contains(screen, "Restore versions"):
 		likely = "j k l space enter enter N O X esc"

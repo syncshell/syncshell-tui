@@ -39,7 +39,7 @@ func (s *slowMenu) run() {
 			for i, entry := range entries {
 				text += map[bool]string{true: "> ", false: "  "}[i == index] + entry + "\r\n"
 			}
-			text += "Enter choose  Esc close"
+			text += "[esc] back  [enter] choose"
 		}
 		fmt.Fprint(s.out, text)
 	}
