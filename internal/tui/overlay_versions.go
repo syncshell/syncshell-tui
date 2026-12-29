@@ -469,7 +469,7 @@ func (m Model) versionsView() string {
 	for _, path := range sortedKeys(state.failures) {
 		lines = append(lines, m.styles.danger.Render(sanitize(path+": "+state.failures[path])))
 	}
-	status := "j/k file  h/l version  / path  f from  t to  N newest  O oldest  X none  Enter restore  Esc close"
+	status := "h/l version  / path  f from  t to  N newest  O oldest  X none"
 	if state.restoring {
 		status = "Restoring selected versions..."
 	}

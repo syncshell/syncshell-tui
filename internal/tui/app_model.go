@@ -144,12 +144,15 @@ type Model struct {
 
 	intro *introState
 
+	version string // of Syncshell TUI
+
 	// first is set while Syncthing never ran; client is nil until it is found.
 	first *firstStartState
 }
 
 // Options controls terminal presentation choices.
 type Options struct {
+	Version               string
 	Icons                 IconProfile
 	IconsAuto             bool // Icons was detected, not asked for
 	Themes                *ThemeCatalog
@@ -190,6 +193,7 @@ func New(parent context.Context, selected Client, options Options) Model {
 		iconsFound:       options.IconsAuto,
 		iconsAuto:        options.IconsAuto && options.Icons != IconNerd,
 		themes:           options.Themes,
+		version:          options.Version,
 		preferredColor:   options.PreferredColorProfile,
 		colorLocked:      options.ColorLocked,
 		downloadProgress: make(map[string]map[string]transferProgress),

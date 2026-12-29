@@ -148,6 +148,7 @@ func run(ctx context.Context, args []string, input io.Reader, output, errorOutpu
 		PreferredColorProfile: colorPolicy.profile,
 		ColorLocked:           colorPolicy.locked,
 		Intro:                 parsed.intro,
+		Version:               shownVersion(),
 		Memory:                tui.MemoryPath(),
 		Settings:              settings,
 		Problems:              problems,

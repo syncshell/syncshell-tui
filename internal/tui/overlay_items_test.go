@@ -77,7 +77,7 @@ func TestItemsSayWhatIsWithThem(t *testing.T) {
 		}
 		m.task = &itemsState{kind: test.kind, folderIDs: []string{"docs"}, page: 1, perPage: 5,
 			selected: 1, items: page.Items(test.kind)}
-		if want := "  a  " + m.roleStyle(test.role).Render(test.word) + test.rest; !strings.Contains(m.itemsView(), want+"\n") {
+		if want := "  a  " + m.roleStyle(test.role).Render(test.word) + test.rest; !strings.Contains(m.itemsView()+"\n", want+"\n") {
 			t.Errorf("%s %s: no %q in\n%q", test.kind, test.page, want, m.itemsView())
 		}
 	}

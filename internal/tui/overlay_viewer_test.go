@@ -11,12 +11,12 @@ import (
 
 func TestAboutAndIdentificationSurfaces(t *testing.T) {
 	t.Parallel()
-	model := New(context.Background(), &fakeClient{}, Options{})
+	model := New(context.Background(), &fakeClient{}, Options{Version: "0.1.6"})
 	model.loading = false
 	model.snapshot.Version.Version = "v2.1.0"
 	model, command := model.openViewer(viewerAbout, "")
 	message := command().(viewerMsg)
-	if !strings.Contains(message.content, "Syncshell TUI") ||
+	if !strings.Contains(message.content, "Syncshell TUI 0.1.6") ||
 		!strings.Contains(message.content, "v2.1.0") {
 		t.Fatalf("about content = %q", message.content)
 	}

@@ -56,7 +56,7 @@ func (m Model) openViewer(kind viewerKind, target string) (Model, tea.Cmd) {
 	viewer := &viewerState{
 		kind:      kind,
 		title:     viewerTitles[kind],
-		viewport:  viewport.New(viewport.WithWidth(max(20, m.width-2)), viewport.WithHeight(max(5, m.rows()-10))),
+		viewport:  viewport.New(viewport.WithWidth(max(20, m.width-2)), viewport.WithHeight(max(5, m.rows()-8))),
 		loading:   true,
 		requestID: m.nextRequestID(),
 		target:    target,
@@ -97,9 +97,11 @@ func (m Model) viewerContent(ctx context.Context, state viewerState) (string, er
 		return m.logContent(ctx)
 	case viewerAbout:
 		pages := []string{
-			"Syncshell TUI\n\nBest in class open source interfaces to Syncthing\n\n" +
-				"Syncthing " + sanitize(m.snapshot.Version.Version) + "\n" +
-				"https://syncthing.net/\nhttps://github.com/syncshell/syncshell-tui",
+			strings.TrimSpace("Syncshell TUI "+m.version) + "\n" +
+				"Best in class open source interfaces to Syncthing\n" +
+				"https://github.com/syncshell/syncshell-tui\n\n" +
+				"Connected to Syncthing " + sanitize(m.snapshot.Version.Version) + "\n" +
+				"https://syncthing.net/",
 			"License\n\nSyncshell TUI is MIT licensed.\n\n" +
 				"Syncthing is distributed under MPL-2.0.",
 		}
@@ -176,7 +178,7 @@ func (m *Model) resizeViewer() {
 		return
 	}
 	m.viewer().viewport.SetWidth(max(20, m.width-2))
-	m.viewer().viewport.SetHeight(max(5, m.rows()-10))
+	m.viewer().viewport.SetHeight(max(5, m.rows()-8))
 }
 
 func (m Model) viewerView() string {
@@ -193,11 +195,6 @@ func (m Model) viewerView() string {
 	} else {
 		lines = append(lines, m.viewer().viewport.View())
 	}
-	help := "j/k scroll  PgUp/PgDn page  r refresh  Esc close"
-	if m.viewer().kind == viewerAbout {
-		help = "h/l tabs  j/k scroll  Esc close"
-	}
-	lines = append(lines, "", m.styles.muted.Render(help))
 	return strings.Join(lines, "\n")
 }
 

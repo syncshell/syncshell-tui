@@ -158,6 +158,5 @@ func (m Model) ignoredView() string {
 			lines = append(lines, m.styles.muted.Render("  ..."))
 		}
 	}
-	return strings.Join(append(lines, "", m.styles.muted.Render(
-		"j/k select  u or Enter stop ignoring  r refresh  Esc close")), "\n")
+	return strings.Join(lines, "\n")
 }

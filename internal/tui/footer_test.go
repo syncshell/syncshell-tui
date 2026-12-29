@@ -13,6 +13,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 func TestFooterHighlightsBracketedKeys(t *testing.T) {
@@ -54,6 +56,17 @@ func TestFooterKeepsItsHeight(t *testing.T) {
 		"form": {"[enter]edit", "[ctrl-s]save", "[e]password"},
 		"menu": {"[esc]back", "[enter]choose"},
 	}
+	for name, surface := range map[string]task{
+		"about": &viewerState{kind: viewerAbout}, "logs": &viewerState{kind: viewerLogs},
+		"items":   &itemsState{kind: syncthing.ItemsNeeded, folderIDs: []string{"a", "b"}},
+		"ignored": &ignoredState{}, "versions": &versionsState{},
+	} {
+		view := model
+		view.task = surface
+		footers[name] = view.taskFooterView
+		keep[name] = []string{"[esc]close"}
+	}
+	keep["about"] = append(keep["about"], "[h/l]tabs")
 	for tab, name := range map[int]string{
 		overviewTab: "overview", conflictsTab: "conflicts", notificationsTab: "notifications",
 	} {
@@ -73,7 +86,7 @@ func TestFooterKeepsItsHeight(t *testing.T) {
 		for width := minimumWidth; width <= 200; width++ {
 			line := ansi.Strip(footer(width))
 			rows := strings.Split(line, "\n")
-			if len(rows) != footerRows(name != "form" && name != "menu") {
+			if len(rows) != footerRows(keep[name][0] == "[a]ctions") {
 				t.Fatalf("%s at %d columns: %q", name, width, line)
 			}
 			for _, row := range rows {

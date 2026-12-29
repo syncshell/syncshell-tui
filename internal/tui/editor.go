@@ -393,8 +393,7 @@ func (m Model) editorView() string {
 		return strings.Join(lines, "\n")
 	}
 	if m.editor().form == nil {
-		lines = append(lines, "No editable form is available.", "",
-			m.styles.muted.Render("Esc close"))
+		lines = append(lines, "No editable form is available.")
 		return strings.Join(lines, "\n")
 	}
 	form, note := m.editor().form.view(m.styles, max(24, m.width-2), m.formHeight()), ""

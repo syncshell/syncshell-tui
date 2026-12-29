@@ -296,7 +296,7 @@ func (m Model) dispatchAction(entry actionEntry) (Model, tea.Cmd) {
 
 func (m Model) menuView() string {
 	lines := []string{m.styles.selected.Render(sanitize(m.menu().title)), ""}
-	visible := max(3, m.rows()-14)
+	visible := max(3, m.rows()-12)
 	start := max(0, m.menu().index-visible/2)
 	end := min(len(m.menu().entries), start+visible)
 	start = max(0, end-visible)
@@ -316,6 +316,5 @@ func (m Model) menuView() string {
 	if end < len(m.menu().entries) {
 		lines = append(lines, m.styles.muted.Render("  ..."))
 	}
-	lines = append(lines, "", m.styles.muted.Render("Enter choose  Esc close"))
 	return strings.Join(lines, "\n")
 }

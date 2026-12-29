@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/syncshell/syncshell-tui/internal/syncthing"
 )
 
 // footerHint is one key in the footer. When the line gets too long, the hints
@@ -153,8 +155,26 @@ func (m Model) taskFooterView(width int) string {
 		hints = []footerHint{{"y", "confirm", 0}, {"n/esc", "cancel", 0}, {"q", "quit", 1}}
 	case *viewerState:
 		hints = []footerHint{
-			{"j/k", "scroll", 0}, {"r", "refresh", 0}, {"esc", "close", 0}, {"q", "quit", 1},
+			{"j/k", "scroll", 0}, {"pgup/pgdn", "page", 3}, {"r", "refresh", 2}, {"esc", "close", 0}, {"q", "quit", 1},
 		}
+		if task.kind == viewerAbout {
+			hints = []footerHint{{"h/l", "tabs", 0}, {"j/k", "scroll", 0}, {"esc", "close", 0}, {"q", "quit", 1}}
+		}
+	case *itemsState:
+		hints = []footerHint{{"j/k", "select", 1}, {"h/l", "page", 0}}
+		if task.kind == syncthing.ItemsNeeded {
+			hints = append(hints, footerHint{"p", "prioritize", 0})
+		}
+		if len(task.folderIDs) > 1 {
+			hints = append(hints, footerHint{"[/]", "folder", 2})
+		}
+		hints = append(hints, footerHint{"r", "refresh", 3}, footerHint{"esc", "close", 0}, footerHint{"q", "quit", 4})
+	case *ignoredState:
+		hints = []footerHint{
+			{"j/k", "select", 1}, {"u/enter", "stop ignoring", 0}, {"r", "refresh", 2}, {"esc", "close", 0}, {"q", "quit", 3},
+		}
+	case *versionsState:
+		hints = []footerHint{{"esc", "close", 0}, {"j/k", "file", 0}, {"enter", "restore", 0}, {"q", "quit", 1}}
 	}
 	return renderFooterHints(m.styles, width, hints...)
 }

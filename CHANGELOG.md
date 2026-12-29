@@ -18,6 +18,8 @@ Notable changes to Syncshell TUI are documented here.
 - optional settings file, `syncshell-tui -default-config` prints one
 - `-read-only` to look without changing anything
 - the theme and icons chosen with `Ctrl-P` stay for the next start
+- windows show their keys only in the footer, no longer twice
+- **About** shows the version of Syncshell TUI
 - no crash on a paste into a form that still loads
 
 ## 0.1.5 - 2026-12-28

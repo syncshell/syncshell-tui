@@ -293,12 +293,5 @@ func (m Model) itemsView() string {
 			lines = append(lines, name+m.roleStyle(status.role).Render(word)+rest)
 		}
 	}
-	help := "j/k select  h/l page  r refresh  Esc close"
-	if state.kind == syncthing.ItemsNeeded {
-		help = "j/k select  p prioritize queued  h/l page  r refresh  Esc close"
-	}
-	if len(state.folderIDs) > 1 {
-		help += "  [/] folder"
-	}
-	return strings.Join(append(lines, "", m.styles.muted.Render(help)), "\n")
+	return strings.Join(lines, "\n")
 }
