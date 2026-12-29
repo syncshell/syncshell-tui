@@ -5,6 +5,7 @@ package syncthing
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -37,5 +38,16 @@ func TestCountWaiting(t *testing.T) {
 	}
 	if got := CountWaiting(t.Context(), errorList{err: errors.New("gone")}, "docs", FolderStatus{Errors: 1}); got != 0 {
 		t.Errorf("%d wait, though nothing could be read", got)
+	}
+}
+
+// Ubuntu 24.04 brings Syncthing 1.27, and its numbers kept the log from opening.
+func TestLogLevelsOfOldVersions(t *testing.T) {
+	t.Parallel()
+	for sent, want := range map[string]LogLevel{`"INFO"`: "INFO", `2`: "INFO", `3`: "WARN", `7`: "7"} {
+		var entry LogEntry
+		if err := json.Unmarshal([]byte(`{"level":`+sent+`,"message":"ready"}`), &entry); err != nil || entry.Level != want || entry.Message != "ready" {
+			t.Errorf("%s: %+v, %v, want %s", sent, entry, err, want)
+		}
 	}
 }

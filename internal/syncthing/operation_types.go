@@ -3,7 +3,11 @@
 
 package syncthing
 
-import "time"
+import (
+	"encoding/json"
+	"strconv"
+	"time"
+)
 
 // ResourceKind identifies a configurable Syncthing resource.
 type ResourceKind string
@@ -150,8 +154,23 @@ type LogResponse struct {
 // LogEntry is one daemon log line.
 type LogEntry struct {
 	When    time.Time `json:"when"`
-	Level   string    `json:"level"`
+	Level   LogLevel  `json:"level"`
 	Message string    `json:"message"`
+}
+
+// LogLevel is a word such as INFO. Syncthing 1.x sends a number instead.
+type LogLevel string
+
+func (l *LogLevel) UnmarshalJSON(data []byte) error {
+	var number int
+	if json.Unmarshal(data, &number) != nil {
+		return json.Unmarshal(data, (*string)(l))
+	}
+	*l = LogLevel(strconv.Itoa(number))
+	if names := []LogLevel{"DEBUG", "VERBOSE", "INFO", "WARN"}; number >= 0 && number < len(names) {
+		*l = names[number]
+	}
+	return nil
 }
 
 // RestartStatus reports whether saved configuration needs a restart.
