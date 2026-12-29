@@ -28,12 +28,10 @@
     ></a>
 </p>
 
-Syncshell TUI is a TUI for [Syncthing](https://github.com/syncthing/syncthing).
-It shows folders and devices live, tells the state of every file, resolves sync
-conflicts, answers notifications and edits the configuration without a browser.
-It is one small Go binary talking to Syncthing on your computer or on a remote
-machine. It belongs to the [Syncshell](https://github.com/syncshell/syncshell)
-family, but works standalone.
+A terminal interface for [Syncthing](https://github.com/syncthing/syncthing).
+See the state of every file, resolve sync conflicts and change any setting
+without a browser. Syncthing can run on your computer or on a remote one. Part
+of [Syncshell](https://github.com/syncshell/syncshell), but works without it.
 
 ![Folders with their state on the left, details of the selected folder on the right](assets/overview.png)
 
@@ -48,25 +46,46 @@ family, but works standalone.
     </td>
     <td width="50%" valign="top">
       <h4>Conflict review (beta)</h4>
-      <a href="assets/compare.png">
-        <img src="assets/compare.png" width="100%"
-          alt="The current file and its conflict copy side by side">
+      <a href="assets/conflicts.png">
+        <img src="assets/conflicts.png" width="100%"
+          alt="A file and its conflict copy, and what to do with them">
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h4>Devices</h4>
+      <a href="assets/devices.png">
+        <img src="assets/devices.png" width="100%"
+          alt="Devices with their state, and why the chosen one is not connected">
+      </a>
+    </td>
+    <td width="50%" valign="top">
+      <h4>Notifications</h4>
+      <a href="assets/notifications.png">
+        <img src="assets/notifications.png" width="100%"
+          alt="Notifications, and a new device that can be added or ignored">
       </a>
     </td>
   </tr>
 </table>
 
+## Demo video
+
+The file tree, a sync conflict, devices, notifications and themes.
+
+https://github.com/user-attachments/assets/c16470c5-ad0b-4efa-83a6-2efde9675d4b
+
 ## What you get
 
 - **Every file and its state:** browse and search all folders, see what is
   missing, newer or failed
-- **Conflicts:** compare both versions side by side or open them, and keep one
+- **Conflicts:** see both versions with their paths, open them and keep one
 - **Everything configurable:** all web UI settings (sharing, ignores,
   versioning, encryption)
 - **Live status:** state, connected devices, upload/download rates and uptime
 - **Careful:** asks before removing or overwriting anything
-- **At home in your terminal:** your colors and themes, Nerd Font icons, mouse
-  and vim keys
+- **Your terminal:** its colors and themes, Nerd Font icons, mouse and vim keys
 - **Easy to start:** finds Syncthing by itself, works over SSH, shows your
   device ID as a QR code
 
@@ -96,25 +115,32 @@ to start it.
 
 ## Install
 
-**Arch and Omarchy**: with mise, which Omarchy brings along. The AUR packages
-`syncshell-tui` and `syncshell-tui-bin` are in preparation.
+With [mise](https://mise.jdx.dev) (included with Omarchy, works on Arch, Linux
+and macOS; AUR packages `syncshell-tui` and `syncshell-tui-bin` are in
+preparation):
 
 ```bash
 mise use -g github:syncshell/syncshell-tui
 ```
 
-**Debian and Ubuntu**:
+<details>
+<summary><strong>Debian and Ubuntu (apt)</strong></summary>
 
 ```bash
 sudo mkdir -p /etc/apt/keyrings
 curl -fsSL https://syncshell.github.io/packages/syncshell.asc |
   sudo tee /etc/apt/keyrings/syncshell.asc > /dev/null
-echo "deb [signed-by=/etc/apt/keyrings/syncshell.asc] https://syncshell.github.io/packages/deb stable main" |
+printf '%s %s\n' \
+  "deb [signed-by=/etc/apt/keyrings/syncshell.asc]" \
+  "https://syncshell.github.io/packages/deb stable main" |
   sudo tee /etc/apt/sources.list.d/syncshell.list
 sudo apt update && sudo apt install syncshell-tui
 ```
 
-**Fedora**:
+</details>
+
+<details>
+<summary><strong>Fedora (dnf)</strong></summary>
 
 ```bash
 curl -fsSL https://syncshell.github.io/packages/rpm/syncshell.repo |
@@ -122,25 +148,35 @@ curl -fsSL https://syncshell.github.io/packages/rpm/syncshell.repo |
 sudo dnf install syncshell-tui
 ```
 
-**macOS and Linux** with Homebrew, built from source:
+</details>
+
+<details>
+<summary><strong>macOS and Linux (Homebrew, built from source)</strong></summary>
 
 ```bash
 brew install syncshell/tap/syncshell-tui
 ```
 
-**Windows** with Scoop:
+</details>
+
+<details>
+<summary><strong>Windows (Scoop)</strong></summary>
 
 ```powershell
 scoop bucket add syncshell https://github.com/syncshell/scoop-bucket
 scoop install syncshell-tui
 ```
 
-**Anywhere** with mise or Go 1.26 and newer:
+</details>
+
+<details>
+<summary><strong>From source (Go 1.26 and newer)</strong></summary>
 
 ```bash
-mise use -g github:syncshell/syncshell-tui
 go install github.com/syncshell/syncshell-tui/cmd/syncshell-tui@latest
 ```
+
+</details>
 
 Or take a file from the
 [releases](https://github.com/syncshell/syncshell-tui/releases).
@@ -149,7 +185,43 @@ The TUI needs a terminal of at least 44 columns by 16 rows. All systems have the
 same features, except that resolving conflicts and opening their folder work on
 Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
 
-## Keybindings
+## Features
+
+### File tree
+
+The **Files** view shows every file with its state: what is on this device, as a
+full, partly filled or empty dot, and in green, yellow or red whether that is
+the latest version. A directory shows the worst of what is in it, so the way
+down leads to the file. The details compare the version on this device with the
+latest one, and say who can send it.
+
+The states are as of Syncthing's last scan. If Syncthing runs on another
+computer, the tree shows what it knows of the files, and cannot open them.
+
+### Conflict resolution (beta)
+
+The **Conflicts** tab finds the sync conflicts in your folders. See both
+versions with path, size and date, open them in their program, and keep the one
+you want. The others go to the trash.
+
+This is in beta and works only on Linux for now.
+
+### Safe with your data
+
+- Removing, overriding, reverting and restoring versions ask first and name what
+  will change
+- Saving a form sends only changed fields and never overwrites edits made
+  elsewhere
+- Restoring a conflict file never overwrites an existing file
+- Keeping one version of a conflict asks first and moves the others to the trash
+- Removing a folder removes it from Syncthing; your files stay
+
+[verification/](verification/README.md) describes the rules behind this and how
+they are tested, also with real Syncthings.
+
+## Usage
+
+### Keybindings
 
 Press `?` for this list. The mouse works, too.
 
@@ -178,18 +250,7 @@ Press `?` for this list. The mouse works, too.
 | `Esc`        | go back                                            |
 | `q`          | quit                                               |
 
-## File tree
-
-The **Files** view shows every file with its state: what is on this device, as a
-full, partly filled or empty dot, and in green, yellow or red whether that is
-the latest version. A directory shows the worst of what is in it, so the way
-down leads to the file. The details compare the version on this device with the
-latest one, and say who can send it.
-
-The states are as of Syncthing's last scan. If Syncthing runs on another
-computer, the tree shows what it knows of the files, and cannot open them.
-
-## Options
+### Options
 
 | Option                             | Use                                    |
 | ---------------------------------- | -------------------------------------- |
@@ -201,6 +262,8 @@ computer, the tree shows what it knows of the files, and cannot open them.
 | `-icons NAME`                      | `auto`, `nerd`, `unicode` or `ascii`   |
 | `-color MODE`                      | `auto`, `always` or `never`            |
 | `-intro=false`                     | start without the logo                 |
+| `-read-only`                       | look, but change nothing               |
+| `-default-config`                  | print a settings file to start from    |
 
 By default the TUI uses the colors of your terminal and follows them when they
 change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it
@@ -220,100 +283,60 @@ syncshell-tui -endpoint https://host.example:8384 \
 
 ## Compared with other TUIs
 
-As of 27 December 2026, checked in the code of each program:
+As of 28 December 2026, checked in the code of each program:
 [syncthingtui](https://github.com/Evidlo/syncthingtui) 1.0.3,
 [stui](https://github.com/corcoran/stui) 0.16.3 and
-[synctui](https://github.com/hertelukas/synctui) at `579b43d`. Something is
-wrong or has changed? Please open an issue.
+[synctui](https://github.com/hertelukas/synctui) at `579b43d`. If
+something is wrong or outdated, please open an issue.
 
-|                              | Syncshell  | syncthingtui | stui    | synctui    |
-| ---------------------------- | ---------- | ------------ | ------- | ---------- |
-| Language                     | Go         | Go           | Rust    | Rust       |
-| Framework                    | Bubble Tea | Bubble Tea   | Ratatui | Ratatui    |
-| License                      | MIT        | GPL-3.0      | MIT     | Apache/MIT |
-| **Every day**                |            |              |         |            |
-| Folders and devices, live    | ✅         | ✅           | 🟡 1    | 🟡 2       |
-| Pause, resume and rescan     | ✅         | ✅           | 🟡 1    | ❌         |
-| Out of sync files            | ✅         | ❌           | ✅      | ❌         |
-| Failed files with the reason | ✅         | ❌           | ❌      | ❌         |
-| Mouse                        | ✅         | ❌           | ❌      | ❌         |
-| **Files**                    |            |              |         |            |
-| Browse and search all files  | ✅         | ❌           | ✅      | ❌         |
-| Preview files and images     | ❌         | ❌           | ✅      | ❌         |
-| Choose the sort order        | ❌         | ❌           | ✅      | ❌         |
-| Restore old versions         | ✅         | ❌           | ✅      | ❌         |
-| Resolve sync conflicts       | ✅         | ❌           | ❌      | ❌         |
-| **Set up**                   |            |              |         |            |
-| Finds Syncthing by itself    | ✅         | ✅           | ❌      | ❌         |
-| Add folders and devices      | ✅         | ✅           | ❌      | 🟡 3       |
-| All settings of both         | ✅         | 🟡           | 🟡      | 🟡         |
-| Syncthing's own settings     | ✅         | ✅           | ❌      | ❌         |
-| Encrypted folders            | ✅         | ❌           | ❌      | ❌         |
-| Device ID as a QR code       | ✅         | ✅           | ❌      | ✅         |
-| **Performance**              |            |              |         |            |
-| Start, 3 folders             |            |              |         |            |
-| Start, 100 folders           |            |              |         |            |
-| Start, 1 million files       |            |              |         |            |
-| Memory                       |            |              |         |            |
-| CPU while nothing happens    |            |              |         |            |
-| CPU of Syncthing meanwhile   |            |              |         |            |
-| Requests per minute          |            |              |         |            |
-| Program size                 |            |              |         |            |
+|                                      | Syncshell  | syncthingtui | stui    | synctui    |
+| ------------------------------------ | ---------- | ------------ | ------- | ---------- |
+| Language                             | Go         | Go           | Rust    | Rust       |
+| Framework                            | Bubble Tea | Bubble Tea   | Ratatui | Ratatui    |
+| License                              | MIT        | GPL-3.0      | MIT     | Apache/MIT |
+| **Every day**                        |            |              |         |            |
+| Folders and devices, live            | ✅         | ✅           | 🟡 1    | 🟡 2       |
+| Pause, resume and rescan             | ✅         | ✅           | 🟡 1    | ❌         |
+| Out of sync files                    | ✅         | ❌           | ✅      | ❌         |
+| Failed files with the reason         | ✅         | ❌           | ❌      | ❌         |
+| Mouse                                | ✅         | ❌           | ❌      | ❌         |
+| **Files and conflicts**              |            |              |         |            |
+| Browse and search all files          | ✅         | ❌           | ✅      | ❌         |
+| Resolve sync conflicts (beta)        | ✅         | ❌           | ❌      | ❌         |
+| Restore old versions                 | ✅         | ❌           | ✅      | ❌         |
+| Preview files and images             | ❌         | ❌           | ✅      | ❌         |
+| Choose the sort order                | ❌         | ❌           | ✅      | ❌         |
+| **Set up and configuration**         |            |              |         |            |
+| Finds Syncthing by itself            | ✅         | ✅           | ❌      | ❌         |
+| Add folders and devices              | ✅         | ✅           | ❌      | 🟡 3       |
+| All folder and device settings       | ✅         | 🟡           | 🟡      | 🟡         |
+| Syncthing's own settings             | ✅         | ✅           | ❌      | ❌         |
+| Encrypted folders                    | ✅         | ❌           | ❌      | ❌         |
+| Device ID as a QR code               | ✅         | ✅           | ❌      | ✅         |
+| **Safety and verification**          |            |              |         |            |
+| Saves only changed fields            | ✅         | ❌           | ❌      | —          |
+| Confirms destructive actions         | ✅         | 🟡 4         | ✅      | —          |
+| Verifies TLS certificates            | ✅         | ❌           | ✅      | ✅         |
+| Formal state-machine models (TLA+)   | ✅         | ❌           | ❌      | ❌         |
+| End-to-end tests with real Syncthing | ✅         | ❌           | ❌      | ❌         |
 
 - 1: folders only, no devices.
 - 2: every folder starts as "Up to Date" until something changes.
 - 3: folders, and devices that ask to connect.
-- **Performance:** a clean measurement of all four follows.
-
-## Safe with your data
-
-- Removing, overriding, reverting and restoring versions ask first, and name
-  exactly what will change.
-- Saving a form sends only the fields that you changed. It never overwrites what
-  somebody else changed in the meantime.
-- Restoring a conflict file never replaces an existing file. Keeping one version
-  of a conflict asks first and moves the others to the trash of this computer.
-- Removing a folder removes it from Syncthing. Your files stay.
-
-[verification/](verification/README.md) describes the rules behind this and how
-they are tested, also with real Syncthings.
+- 4: confirms restart and shutdown, but removes folders and devices without
+  asking.
 
 ## Roadmap and prior releases
 
-| Release | Date       | What changed                                       |
-| ------- | ---------- | -------------------------------------------------- |
-| 0.1.6   | next       | the same keys and headers in all tabs              |
-|         |            | answer notifications in their details              |
-|         |            | QR code and what the state means in **Folders**    |
-|         |            | the panes start half and half, in every tab        |
-|         |            | total size and uptime in the header                |
-|         |            | list and details side by side down to 60 columns   |
-| 0.1.5   | 2026-12-28 | few actions beside a conflict, also with many      |
-|         |            | copies; a list asks which one                      |
-| 0.1.4   | 2026-12-28 | find sync conflicts in seconds, also with many     |
-|         |            | files; they took minutes or never came             |
-|         |            | keep one version of a sync conflict, the other one |
-|         |            | goes to the trash                                  |
-|         |            | versions that are no text open in their program    |
-|         |            | enter stays in the TUI, ctrl+enter leaves it       |
-|         |            | the logo in two colors                             |
-|         |            | rates in the header that do not move the rest      |
-|         |            | plain symbols that fit the fonts of older systems  |
-|         |            | no garbled screen after a resize during the start  |
-| 0.1.3   | 2026-12-27 | tab for the views, a footer in two rows            |
-|         |            | panes that can be resized, unfolded details        |
-|         |            | open and compare both versions of a conflict       |
-|         |            | uptime and live rates, the device ID as a QR code  |
-|         |            | much less work for Syncthing with many files       |
-| 0.1.2   | 2026-12-27 | a file tree with the state of every file           |
-|         |            | say in the corner how syncing stands               |
-|         |            | use Nerd Font icons where they are available       |
-|         |            | tell the version after go install                  |
-| 0.1.1   | 2026-12-27 | install with apt, dnf, Homebrew, Scoop and mise    |
-|         |            | use the words of Syncthing's Web UI                |
-|         |            | show on every tab what is paused                   |
-|         |            | save only changed fields, many bug fixes           |
-| 0.1.0   | 2026-11-25 | first release                                      |
+Planned improvements:
+
+- **Large folders:** faster start, less memory and less load on Syncthing
+- **Older terminals:** few colors, and fonts without Nerd Font icons
+- **Keys:** the same ones in `tmux`, over SSH, on macOS and on Windows
+- **Clipboard:** select text and copy it over SSH (OSC 52)
+- **Syncshell server:** control your Syncshell server (alpha)
+
+See [CHANGELOG.md](CHANGELOG.md) for all releases.
 
 ## Development
 
