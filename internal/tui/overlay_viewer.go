@@ -97,7 +97,7 @@ func (m Model) viewerContent(ctx context.Context, state viewerState) (string, er
 		return m.logContent(ctx)
 	case viewerAbout:
 		pages := []string{
-			"Syncshell TUI\n\nOne Syncthing, every interface.\n\n" +
+			"Syncshell TUI\n\nBest in class open source interfaces to Syncthing\n\n" +
 				"Syncthing " + sanitize(m.snapshot.Version.Version) + "\n" +
 				"https://syncthing.net/\nhttps://github.com/syncshell/syncshell-tui",
 			"License\n\nSyncshell TUI is MIT licensed.\n\n" +
