@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# publish-linux.sh VERSION: puts the .deb and .rpm files of dist/ into the signed
-# apt and dnf repository on GitHub Pages. Needs PACKAGES_KEY to push and
-# GPG_KEY_PATH to sign, and apt-ftparchive and createrepo_c.
+# publish-linux.sh VERSION [PROGRAM]: puts the .deb and .rpm files of dist/ into
+# the signed apt and dnf repository of all Syncshell programs on GitHub Pages.
+# Needs PACKAGES_KEY to push and GPG_KEY_PATH to sign, and apt-ftparchive and
+# createrepo_c.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version=${1:?usage: publish-linux.sh VERSION}
+version=${1:?usage: publish-linux.sh VERSION [PROGRAM]} program=${2:-syncshell-tui}
 [ -n "${PACKAGES_KEY:-}" ] && [ -n "${GPG_KEY_PATH:-}" ] || { echo "apt, dnf: skipped, no key"; exit 0; }
 dist=$PWD/dist
 url=https://syncshell.github.io/packages
@@ -17,11 +18,21 @@ gpg --batch --quiet --import "$GPG_KEY_PATH"
 git clone -q "${PACKAGES_REPOSITORY:-git@github.com:syncshell/packages.git}" "$work/site"
 cd "$work/site"
 mkdir -p deb/pool rpm
-cp "$dist"/*.deb deb/pool/
-cp "$dist"/*.rpm rpm/
-# The last three versions stay, so that a mirror or a downgrade still works.
-for old in $(find deb/pool -name '*.deb' -printf '%f\n' | sed -E 's/^[^_]*_([^_]*)_.*/\1/' | sort -Vu | head -n -3); do
-  rm -f deb/pool/syncshell-tui_"$old"_*.deb rpm/syncshell-tui_"$old"_*.rpm
+before=$(git rev-parse HEAD)
+shopt -s nullglob
+files=("$dist/${program}_${version}"_*.deb "$dist/${program}_${version}"_*.rpm)
+[ ${#files[@]} -gt 0 ] || { echo "apt, dnf: no package of $program $version in dist/" >&2; exit 1; }
+for file in "${files[@]}"; do
+  case $file in *.deb) cp "$file" deb/pool/ ;; *) cp "$file" rpm/ ;; esac
+done
+# apt-ftparchive finds the architecture in the name, and Debian calls it armhf.
+for file in deb/pool/*_armv7.deb; do mv "$file" "${file%_armv7.deb}_armhf.deb"; done
+# The last three versions of each program stay, so that a mirror or a downgrade
+# still works.
+for name in $(find deb/pool -name '*.deb' -printf '%f\n' | cut -d_ -f1 | sort -u); do
+  for old in $(find deb/pool -name "${name}_*.deb" -printf '%f\n' | cut -d_ -f2 | sort -Vu | head -n -3); do
+    rm -f deb/pool/"${name}_${old}"_*.deb rpm/"${name}_${old}"_*.rpm
+  done
 done
 
 cd deb
@@ -57,6 +68,7 @@ touch .nojekyll
 # One commit only: old packages would stay in the history for ever.
 git checkout -q --orphan next
 git add -A
-git -c user.name=IlyaZar -c user.email=36898027+ilyaZar@users.noreply.github.com commit -q -m "syncshell-tui $version"
-git push -q --force origin next:main
-echo "apt, dnf: $version"
+git -c user.name=IlyaZar -c user.email=36898027+ilyaZar@users.noreply.github.com commit -q -m "$program $version"
+# Not over what another program has published in the meantime.
+git push -q --force-with-lease="main:$before" origin next:main
+echo "apt, dnf: $program $version"

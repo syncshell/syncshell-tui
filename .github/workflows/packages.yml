@@ -1,0 +1,55 @@
+name: packages
+
+# Puts the desktop app into the apt repository of the Syncshell programs. The key
+# that signs it is only here, so the package is built apart from it.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version of syncshell-gui, such as 0.2.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: syncshell/syncshell-gui
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          scripts/deb.sh "$VERSION" dist
+        env:
+          VERSION: ${{ inputs.version }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/*.deb
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency: packages
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: dist
+      - run: |
+          sudo apt-get install -y -qq apt-utils createrepo-c
+          printf '%s\n' "$GPG_KEY" > "$RUNNER_TEMP/signing.asc"
+          GPG_KEY_PATH=$RUNNER_TEMP/signing.asc scripts/publish-linux.sh "$VERSION" syncshell-gui
+        env:
+          VERSION: ${{ inputs.version }}
+          GPG_KEY: ${{ secrets.GPG_KEY }}
+          PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}
