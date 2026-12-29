@@ -225,106 +225,23 @@ they are tested, also with real Syncthings.
 
 Press `?` for this list. The mouse works, too.
 
-| Key          | Action                                             |
-| ------------ | -------------------------------------------------- |
-| `1` `2` `3`  | Overview, Notifications, Conflicts                 |
-| `Tab`        | next view: Files, Folders, Devices; `Shift-Tab`    |
-|              | goes back, and `]` `[` do the same; from the       |
-|              | details all of them lead back to the list          |
-| `h` `l`      | to the list and to its details, also with the      |
-|              | arrow keys; in the file tree fold and unfold       |
-| `Ctrl-Left`  | make the list narrower, `Ctrl-Right` wider; also   |
-|              | `<` `>`, as macOS uses these keys itself           |
-| `j` `k`      | move up and down, also with the arrow keys         |
-| `Enter`      | from a list to its details; there do what is       |
-|              | selected, such as open the other view of a folder  |
-| `Ctrl-Enter` | open a folder in the file manager, or a file in    |
-|              | its program; `o` does the same in every terminal   |
-| `/`          | filter the list; in the file tree search all files |
-| `a`          | actions for the selection                          |
-| `p`          | pause or resume; on this device all folders        |
-| `s`          | rescan the selected folder or directory            |
-| `r`          | refresh                                            |
-| `Ctrl-P`     | global actions                                     |
-| `Ctrl-S`     | save a form                                        |
-| `Esc`        | go back                                            |
-| `q`          | quit                                               |
+All keys are on the
+[website](https://syncshell.io/docs/tui/reference/#keybindings).
 
 ### Options
 
-| Option                             | Use                                    |
-| ---------------------------------- | -------------------------------------- |
-| `-config FILE`                     | choose one of several local Syncthings |
-| `-endpoint URL -api-key-file FILE` | connect to a remote one                |
-| `-expected-device-id ID`           | refuse to connect to any other device  |
-| `-tls-certificate FILE`            | trust exactly this certificate         |
-| `-theme NAME`                      | `auto`, `dark`, `light`, theme `nord`  |
-| `-icons NAME`                      | `auto`, `nerd`, `unicode` or `ascii`   |
-| `-color MODE`                      | `auto`, `always` or `never`            |
-| `-intro=false`                     | start without the logo                 |
-| `-read-only`                       | look, but change nothing               |
-| `-default-config`                  | print a settings file to start from    |
-
-By default the TUI uses the colors of your terminal and follows them when they
-change, for example with an Omarchy theme. `Ctrl-P` switches the theme while it
-runs. Your own themes go to `~/.config/syncshell/themes/<name>/colors.toml`.
-
-The icons come from [Nerd Fonts](https://www.nerdfonts.com) where your terminal
-or an installed font has them, otherwise they are plain Unicode. If you see
-boxes, press `Ctrl-P` and choose **Icons**.
-
-For a remote Syncthing, keep the API key in a file that only you can read:
-
-```bash
-chmod 600 ~/.config/syncthing-api-key
-syncshell-tui -endpoint https://host.example:8384 \
-  -api-key-file ~/.config/syncthing-api-key
-```
+Remote Syncthings, themes, icons and colors: all options are on the
+[website](https://syncshell.io/docs/tui/reference/#options).
 
 ## Compared with other TUIs
 
 As of 28 December 2026, checked in the code of each program:
 [syncthingtui](https://github.com/Evidlo/syncthingtui) 1.0.3,
 [stui](https://github.com/corcoran/stui) 0.16.3 and
-[synctui](https://github.com/hertelukas/synctui) at `579b43d`. If
-something is wrong or outdated, please open an issue.
+[synctui](https://github.com/hertelukas/synctui) at `579b43d`. If something is
+wrong or outdated, please open an issue.
 
-|                                      | Syncshell  | syncthingtui | stui    | synctui    |
-| ------------------------------------ | ---------- | ------------ | ------- | ---------- |
-| Language                             | Go         | Go           | Rust    | Rust       |
-| Framework                            | Bubble Tea | Bubble Tea   | Ratatui | Ratatui    |
-| License                              | MIT        | GPL-3.0      | MIT     | Apache/MIT |
-| **Every day**                        |            |              |         |            |
-| Folders and devices, live            | ✅         | ✅           | 🟡 1    | 🟡 2       |
-| Pause, resume and rescan             | ✅         | ✅           | 🟡 1    | ❌         |
-| Out of sync files                    | ✅         | ❌           | ✅      | ❌         |
-| Failed files with the reason         | ✅         | ❌           | ❌      | ❌         |
-| Mouse                                | ✅         | ❌           | ❌      | ❌         |
-| **Files and conflicts**              |            |              |         |            |
-| Browse and search all files          | ✅         | ❌           | ✅      | ❌         |
-| Resolve sync conflicts (beta)        | ✅         | ❌           | ❌      | ❌         |
-| Restore old versions                 | ✅         | ❌           | ✅      | ❌         |
-| Preview files and images             | ❌         | ❌           | ✅      | ❌         |
-| Choose the sort order                | ❌         | ❌           | ✅      | ❌         |
-| **Set up and configuration**         |            |              |         |            |
-| Finds Syncthing by itself            | ✅         | ✅           | ❌      | ❌         |
-| Add folders and devices              | ✅         | ✅           | ❌      | 🟡 3       |
-| All folder and device settings       | ✅         | 🟡           | 🟡      | 🟡         |
-| Syncthing's own settings             | ✅         | ✅           | ❌      | ❌         |
-| Encrypted folders                    | ✅         | ❌           | ❌      | ❌         |
-| Device ID as a QR code               | ✅         | ✅           | ❌      | ✅         |
-| **Safety and verification**          |            |              |         |            |
-| Saves only changed fields            | ✅         | ❌           | ❌      | —          |
-| Confirms destructive actions         | ✅         | 🟡 4         | ✅      | —          |
-| Verifies TLS certificates            | ✅         | ❌           | ✅      | ✅         |
-| Formal state-machine models (TLA+)   | ✅         | ❌           | ❌      | ❌         |
-| End-to-end tests with real Syncthing | ✅         | ❌           | ❌      | ❌         |
-
-- 1: folders only, no devices.
-- 2: every folder starts as "Up to Date" until something changes.
-- 3: folders, and devices that ask to connect.
-- 4: confirms restart and shutdown, but removes folders and devices without
-  asking.
+The table is on the [website](https://syncshell.io/docs/tui/comparison/).
 
 ## Roadmap and prior releases
 
