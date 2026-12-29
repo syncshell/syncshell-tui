@@ -2,7 +2,7 @@
 
 Notable changes to Syncshell TUI are documented here.
 
-## Unreleased (0.1.6)
+## 0.1.6 - 2026-12-29
 
 - the same keys and headers in all tabs
 - answer notifications in their details
@@ -21,6 +21,8 @@ Notable changes to Syncshell TUI are documented here.
 - windows show their keys only in the footer, no longer twice
 - **About** shows the version of Syncshell TUI
 - no crash on a paste into a form that still loads
+- the logs of Syncthing 1.x open, too
+- apt finds the TUI on 32-bit ARM
 
 ## 0.1.5 - 2026-12-28
 
