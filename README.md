@@ -14,7 +14,7 @@
   <a href="https://github.com/syncshell/syncshell-tui/releases">
     <img
       alt="Latest version"
-      src="https://img.shields.io/github/v/tag/syncshell/syncshell-tui?sort=semver&amp;style=flat-square&amp;label=version&amp;logo=git&amp;logoColor=white&amp;labelColor=2e3440&amp;color=5e81ac"
+      src="https://img.shields.io/github/v/tag/syncshell/syncshell-tui?sort=semver&amp;style=flat-square&amp;label=&amp;logo=git&amp;logoColor=white&amp;labelColor=2e3440&amp;color=5e81ac"
     ></a>
   <a href="COMPATIBILITY.md">
     <img
@@ -29,7 +29,7 @@
   <a href="LICENSE">
     <img
       alt="License"
-      src="https://img.shields.io/github/license/syncshell/syncshell-tui?label=&amp;style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white&amp;labelColor=2e3440&amp;color=ebcb8b"
+      src="https://img.shields.io/github/license/syncshell/syncshell-tui?label=license&amp;style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white&amp;labelColor=2e3440&amp;color=ebcb8b"
     ></a>
 </p>
 
