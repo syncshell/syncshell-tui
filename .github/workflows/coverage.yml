@@ -1,0 +1,31 @@
+name: coverage
+
+# Apart from ci: only this job may ask GitHub for the identity that Codecov
+# accepts instead of a token.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27.x'
+          cache: true
+      - run: >-
+          go test -covermode=atomic -coverpkg=./internal/...,./cmd/...
+          -coverprofile="$RUNNER_TEMP/coverage.out" ./...
+      - uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        with:
+          disable_search: true
+          fail_ci_if_error: true
+          files: ${{ runner.temp }}/coverage.out
+          use_oidc: true
