@@ -29,7 +29,7 @@
   <a href="LICENSE">
     <img
       alt="License"
-      src="https://img.shields.io/github/license/syncshell/syncshell-tui?style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white&amp;labelColor=2e3440&amp;color=ebcb8b"
+      src="https://img.shields.io/github/license/syncshell/syncshell-tui?label=&amp;style=flat-square&amp;logo=opensourceinitiative&amp;logoColor=white&amp;labelColor=2e3440&amp;color=ebcb8b"
     ></a>
 </p>
 
