@@ -186,7 +186,8 @@ go install github.com/syncshell/syncshell-tui/cmd/syncshell-tui@latest
 </details>
 
 You can also download it from the
-[releases](https://github.com/syncshell/syncshell-tui/releases).
+[releases](https://github.com/syncshell/syncshell-tui/releases), which include
+files for FreeBSD.
 
 Your terminal needs at least 44 columns and 16 rows. Resolving conflicts and
 opening their folder only work on Linux for now. Everything else works on all
