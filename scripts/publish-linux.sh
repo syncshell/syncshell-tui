@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # publish-linux.sh VERSION [PROGRAM]: puts the .deb and .rpm files of dist/ into
 # the signed apt and dnf repository of all Syncshell programs on GitHub Pages.
-# Needs PACKAGES_KEY to push and GPG_KEY_PATH to sign, and apt-ftparchive and
-# createrepo_c.
+# Needs PACKAGES_KEY to push and GPG_KEY_PATH to sign, and apt-ftparchive,
+# createrepo_c, rpm and rpmsign.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 version=${1:?usage: publish-linux.sh VERSION [PROGRAM]} program=${2:-syncshell-tui}
@@ -14,6 +14,9 @@ printf '%s\n' "$PACKAGES_KEY" > "$work/key"; chmod 600 "$work/key"
 export GIT_SSH_COMMAND="ssh -i $work/key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -F /dev/null"
 export GNUPGHOME=$work/gpg; mkdir -m 700 "$GNUPGHOME"
 gpg --batch --quiet --import "$GPG_KEY_PATH"
+signer=$(gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')
+gpg --batch --armor --export > "$work/public.asc"
+rpmkeys --dbpath "$work/rpm" --import "$work/public.asc"
 
 git clone -q "${PACKAGES_REPOSITORY:-git@github.com:syncshell/packages.git}" "$work/site"
 cd "$work/site"
@@ -23,7 +26,15 @@ shopt -s nullglob
 files=("$dist/${program}_${version}"_*.deb "$dist/${program}_${version}"_*.rpm)
 [ ${#files[@]} -gt 0 ] || { echo "apt, dnf: no package of $program $version in dist/" >&2; exit 1; }
 for file in "${files[@]}"; do
-  case $file in *.deb) cp "$file" deb/pool/ ;; *) cp "$file" rpm/ ;; esac
+  case $file in *.deb) cp "$file" deb/pool/; continue ;; esac
+  cp "$file" rpm/
+  # GoReleaser has signed ours: they stay the files of the release.
+  signed='%{RSAHEADER:pgpsig}%{DSAHEADER:pgpsig}'
+  copy=rpm/${file##*/}
+  [ "$(rpm -qp --nosignature --qf "$signed" "$copy")" != "(none)(none)" ] ||
+    rpmsign --define "_gpg_name $signer" --define "__gpg $(command -v gpg)" --addsign "$copy" > /dev/null
+  rpmkeys --dbpath "$work/rpm" --checksig "$copy" | grep -q 'signatures OK$' ||
+    { echo "dnf: ${file##*/} is not signed with our key" >&2; exit 1; }
 done
 # apt-ftparchive finds the architecture in the name, and Debian calls it armhf.
 for file in deb/pool/*_armv7.deb; do mv "$file" "${file%_armv7.deb}_armhf.deb"; done

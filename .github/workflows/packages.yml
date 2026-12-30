@@ -1,7 +1,7 @@
 name: packages
 
-# Puts the desktop app into the apt repository of the Syncshell programs. The key
-# that signs it is only here, so the package is built apart from it.
+# Puts the desktop app into the apt and dnf repository of the Syncshell programs.
+# The key that signs it is only here, so the packages are built apart from it.
 on:
   workflow_dispatch:
     inputs:
@@ -31,7 +31,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: packages
-          path: dist/*.deb
+          path: |
+            dist/*.deb
+            dist/*.rpm
           if-no-files-found: error
 
   publish:
@@ -46,7 +48,7 @@ jobs:
           name: packages
           path: dist
       - run: |
-          sudo apt-get install -y -qq apt-utils createrepo-c
+          sudo apt-get install -y -qq apt-utils createrepo-c rpm
           printf '%s\n' "$GPG_KEY" > "$RUNNER_TEMP/signing.asc"
           GPG_KEY_PATH=$RUNNER_TEMP/signing.asc scripts/publish-linux.sh "$VERSION" syncshell-gui
         env:
