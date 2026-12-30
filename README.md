@@ -30,8 +30,9 @@
 
 A terminal interface for [Syncthing](https://github.com/syncthing/syncthing).
 See the state of every file, resolve sync conflicts and change any setting
-without a browser. Syncthing can run on your computer or on a remote one. Part
-of [Syncshell](https://github.com/syncshell/syncshell), but works without it.
+without a browser. Syncthing can run on your computer or on a remote one. The
+TUI is part of [Syncshell](https://github.com/syncshell/syncshell), but works on
+its own.
 
 ![Folders with their state on the left, details of the selected folder on the right](assets/overview.png)
 
@@ -78,18 +79,19 @@ https://github.com/user-attachments/assets/c16470c5-ad0b-4efa-83a6-2efde9675d4b
 
 ## What you get
 
-- **Every file and its state:** browse and search all folders, see what is
-  missing, newer or failed
+- **Every file and its state:** browse and search all folders, and see which
+  files are missing, outdated or failed
 - **Conflicts:** see both versions with their paths, open them and keep one
 - **Everything configurable:** all web UI settings (sharing, ignores,
   versioning, encryption)
 - **Live status:** state, connected devices, upload/download rates and uptime
-- **Careful:** asks before removing or overwriting anything
-- **Your terminal:** its colors and themes, Nerd Font icons, mouse and vim keys
-- **Easy to start:** finds Syncthing by itself, works over SSH, shows your
-  device ID as a QR code
+- **Asks first:** before it removes or overwrites anything
+- **Fits your terminal:** uses its colors, or a theme you pick, with Nerd Font
+  icons, mouse and vim keys
+- **Easy to start:** finds your Syncthing, works over SSH, and shows your device
+  ID as a QR code
 
-How it compares with other TUIs is [below](#compared-with-other-tuis).
+See also [how it compares with other TUIs](#compared-with-other-tuis).
 
 ## Quick start
 
@@ -97,16 +99,16 @@ How it compares with other TUIs is [below](#compared-with-other-tuis).
 syncshell-tui
 ```
 
-A local Syncthing is found automatically. If none has ever run, the TUI offers
-to start it.
+The TUI finds your local Syncthing on its own. If you have never started
+Syncthing, the TUI offers to do it for you.
 
 | Key             | Action                                                                     |
 | --------------- | -------------------------------------------------------------------------- |
 | `1-3`           | switch tabs: **Overview**, **Notifications** and **Sync Conflicts**        |
 | `Tab`           | switch views: **Files**, **Folders** and **Devices**, or leave the details |
 | `h`/`j`/`k`/`l` | select items, jump to details and back, or fold the file tree              |
-| `Enter`         | go to the details; there open the other view, fold headings or choose      |
-| `o`             | open a folder in your file manager or a file in its program (`Ctrl-Enter`) |
+| `Enter`         | go to the details, or open the selected entry there                        |
+| `o`             | open a folder in your file manager or a file in its app (`Ctrl-Enter`)     |
 | `a`             | actions for the selection: edit, share, ignores, versions or remove        |
 | `/`             | filter folders and devices, or search across all files                     |
 | `Ctrl+<-/->`    | resize the left and right panes                                            |
@@ -178,59 +180,59 @@ go install github.com/syncshell/syncshell-tui/cmd/syncshell-tui@latest
 
 </details>
 
-Or take a file from the
+You can also download it from the
 [releases](https://github.com/syncshell/syncshell-tui/releases).
 
-The TUI needs a terminal of at least 44 columns by 16 rows. All systems have the
-same features, except that resolving conflicts and opening their folder work on
-Linux only; see [COMPATIBILITY.md](COMPATIBILITY.md).
+Your terminal needs at least 44 columns and 16 rows. Resolving conflicts and
+opening their folder only work on Linux for now. Everything else works on all
+systems, see [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Features
 
 ### File tree
 
-The **Files** view shows every file with its state: what is on this device, as a
-full, partly filled or empty dot, and in green, yellow or red whether that is
-the latest version. A directory shows the worst of what is in it, so the way
-down leads to the file. The details compare the version on this device with the
-latest one, and say who can send it.
+The **Files** view shows the sync state of every file. The dot is filled if the
+file is on this device, and its color tells you if it is up to date. If
+something is wrong with a file, you also see it on the folders above it. Select
+a file to see your version next to the latest one, and which devices have it.
 
-The states are as of Syncthing's last scan. If Syncthing runs on another
-computer, the tree shows what it knows of the files, and cannot open them.
+The view is as recent as Syncthing's last scan. If you connect to a remote
+Syncthing, you can browse the files but not open them.
 
 ### Conflict resolution (beta)
 
-The **Conflicts** tab finds the sync conflicts in your folders. See both
-versions with path, size and date, open them in their program, and keep the one
-you want. The others go to the trash.
+The **Conflicts** tab lists the sync conflicts in all your folders. You see both
+versions with path, size and date, can open them, and keep the one you want. The
+others go to the trash.
 
-This is in beta and works only on Linux for now.
+This is in beta and only works on Linux for now.
 
 ### Safe with your data
 
-- Removing, overriding, reverting and restoring versions ask first and name what
-  will change
-- Saving a form sends only changed fields and never overwrites edits made
-  elsewhere
+- Before you remove, override, revert or restore something, the TUI tells you
+  what will change and asks you to confirm
+- When you save a form, it only sends the fields you changed, so it never
+  overwrites edits made elsewhere
 - Restoring a conflict file never overwrites an existing file
-- Keeping one version of a conflict asks first and moves the others to the trash
-- Removing a folder removes it from Syncthing; your files stay
+- When you keep one version of a conflict, the others go to the trash, and the
+  TUI asks you first
+- Removing a folder only removes it from Syncthing, your files stay
 
-[verification/](verification/README.md) describes the rules behind this and how
-they are tested, also with real Syncthings.
+See [verification/](verification/README.md) for how we test this, also with real
+Syncthing instances.
 
 ## Usage
 
 ### Keybindings
 
-Press `?` for this list. The mouse works, too.
-
-All keys are on the
-[website](https://syncshell.io/docs/tui/reference/#keybindings).
+Press `?` in the TUI to see all keys. They are also on the
+[website](https://syncshell.io/docs/tui/reference/#keybindings). The mouse
+works, too.
 
 ### Options
 
-Remote Syncthings, themes, icons and colors: all options are on the
+You can connect to a remote Syncthing, or change the theme, icons and colors.
+All options are on the
 [website](https://syncshell.io/docs/tui/reference/#options).
 
 ## Compared with other TUIs
@@ -249,7 +251,7 @@ Planned improvements:
 
 - **Large folders:** faster start, less memory and less load on Syncthing
 - **Older terminals:** few colors, and fonts without Nerd Font icons
-- **Keys:** the same ones in `tmux`, over SSH, on macOS and on Windows
+- **Keys:** make them work the same in `tmux`, over SSH, on macOS and on Windows
 - **Clipboard:** select text and copy it over SSH (OSC 52)
 - **Syncshell server:** control your Syncshell server (alpha)
 
@@ -264,14 +266,14 @@ scripts/verify.sh          # before a push, needs Java
 scripts/verify.sh --long   # before a release, needs bwrap and syncthing
 ```
 
-The end-to-end tests use throwaway Syncthings without a network. Your own is out
-of reach.
+The end-to-end tests start temporary Syncthing instances without network access.
+They never touch your own.
 
 ## Security and license
 
-The TUI runs with your permissions and sends nothing to anyone but Syncthing.
-The API key allows changing Syncthing's whole configuration, so the TUI reads it
-only from Syncthing's own configuration or from a private file, never from the
-command line.
+The TUI runs with your permissions and only talks to Syncthing. The API key
+gives full access to Syncthing's settings. That's why the TUI only reads it from
+Syncthing's own configuration or from a private file, never from the command
+line.
 
 Syncshell TUI is [MIT licensed](LICENSE).
