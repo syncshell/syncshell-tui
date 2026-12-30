@@ -1,7 +1,7 @@
 name: packages
 
-# Puts the desktop app into the apt and dnf repository of the Syncshell programs.
-# The key that signs it is only here, so the packages are built apart from it.
+# Puts the desktop app on the package channels of the Syncshell programs. The keys
+# are only here, so the packages are built apart from them.
 on:
   workflow_dispatch:
     inputs:
@@ -50,8 +50,12 @@ jobs:
       - run: |
           sudo apt-get install -y -qq apt-utils createrepo-c rpm
           printf '%s\n' "$GPG_KEY" > "$RUNNER_TEMP/signing.asc"
-          GPG_KEY_PATH=$RUNNER_TEMP/signing.asc scripts/publish-linux.sh "$VERSION" syncshell-gui
+          gh release download "v$VERSION" -R syncshell/syncshell-gui -D dist -p SHA256SUMS -p THIRD-PARTY-LICENSES.txt
+          GPG_KEY_PATH=$RUNNER_TEMP/signing.asc scripts/publish-channels.sh "$VERSION" syncshell-gui
         env:
           VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
           GPG_KEY: ${{ secrets.GPG_KEY }}
+          HOMEBREW_KEY: ${{ secrets.HOMEBREW_KEY }}
+          SCOOP_KEY: ${{ secrets.SCOOP_KEY }}
           PACKAGES_KEY: ${{ secrets.PACKAGES_KEY }}
