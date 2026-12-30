@@ -6,6 +6,11 @@
       alt="CI"
       src="https://img.shields.io/github/actions/workflow/status/syncshell/syncshell-tui/ci.yml?branch=dev&amp;event=push&amp;style=flat-square&amp;logo=github&amp;logoColor=white&amp;label=CI&amp;labelColor=2e3440"
     ></a>
+  <a href="https://app.codecov.io/gh/syncshell/syncshell-tui">
+    <img
+      alt="Test coverage"
+      src="https://img.shields.io/codecov/c/github/syncshell/syncshell-tui/main?label=coverage&amp;style=flat-square&amp;logo=codecov&amp;logoColor=white&amp;labelColor=2e3440&amp;color=F01F7A"
+    ></a>
   <a href="https://github.com/syncshell/syncshell-tui/releases">
     <img
       alt="Latest version"
