@@ -167,7 +167,11 @@ brew install syncshell/tap/syncshell-tui
 </details>
 
 <details>
-<summary><strong>Windows (Scoop)</strong></summary>
+<summary><strong>Windows (winget or Scoop)</strong></summary>
+
+```powershell
+winget install Syncshell.SyncshellTUI
+```
 
 ```powershell
 scoop bucket add syncshell https://github.com/syncshell/scoop-bucket
